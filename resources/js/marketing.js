@@ -1,0 +1,226 @@
+/**
+ * Marketing landing interactions (Alpine-free vanilla JS).
+ * Nav, showcase tabs, reveal-on-scroll, and contact form validation.
+ */
+
+function initNav() {
+    const header = document.querySelector('[data-mizan-nav]');
+    const toggle = document.querySelector('[data-mizan-nav-toggle]');
+    const panel = document.querySelector('[data-mizan-nav-panel]');
+    if (!header || !toggle || !panel) {
+        return;
+    }
+
+    const syncScroll = () => {
+        header.dataset.scrolled = window.scrollY > 12 ? 'true' : 'false';
+    };
+
+    syncScroll();
+    window.addEventListener('scroll', syncScroll, { passive: true });
+
+    toggle.addEventListener('click', () => {
+        const open = panel.hidden;
+        panel.hidden = !open;
+        toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+        header.dataset.open = open ? 'true' : 'false';
+    });
+
+    panel.querySelectorAll('a').forEach((link) => {
+        link.addEventListener('click', () => {
+            panel.hidden = true;
+            toggle.setAttribute('aria-expanded', 'false');
+            header.dataset.open = 'false';
+        });
+    });
+}
+
+function initReveal() {
+    const nodes = document.querySelectorAll('[data-mizan-reveal]');
+    if (!nodes.length || !('IntersectionObserver' in window)) {
+        nodes.forEach((el) => el.classList.add('is-visible'));
+        return;
+    }
+
+    const io = new IntersectionObserver(
+        (entries) => {
+            for (const entry of entries) {
+                if (!entry.isIntersecting) {
+                    continue;
+                }
+                const el = entry.target;
+                const delay = Number(el.getAttribute('data-delay') || 0);
+                window.setTimeout(() => el.classList.add('is-visible'), delay);
+                io.unobserve(el);
+            }
+        },
+        { threshold: 0.12 },
+    );
+
+    nodes.forEach((el) => io.observe(el));
+}
+
+function initShowcase() {
+    const root = document.querySelector('[data-mizan-showcase]');
+    if (!root) {
+        return;
+    }
+
+    const tabs = [...root.querySelectorAll('[data-showcase-tab]')];
+    const panels = [...root.querySelectorAll('[data-showcase-panel]')];
+    const urlEl = root.querySelector('[data-showcase-url]');
+
+    const activate = (index) => {
+        tabs.forEach((tab, i) => {
+            const on = i === index;
+            tab.setAttribute('aria-selected', on ? 'true' : 'false');
+            tab.classList.toggle('bg-gold', on);
+            tab.classList.toggle('text-navy', on);
+            tab.classList.toggle('text-navy-foreground/70', !on);
+        });
+        panels.forEach((panel, i) => {
+            panel.hidden = i !== index;
+        });
+        const active = tabs[index];
+        if (urlEl && active) {
+            urlEl.textContent = active.getAttribute('data-url') || 'app.mizan.sa';
+        }
+    };
+
+    tabs.forEach((tab, index) => {
+        tab.addEventListener('click', () => activate(index));
+    });
+
+    activate(0);
+}
+
+function initContactForm() {
+    const form = document.querySelector('[data-mizan-contact]');
+    if (!form) {
+        return;
+    }
+
+    const success = document.querySelector('[data-mizan-contact-success]');
+    const resetBtn = document.querySelector('[data-mizan-contact-reset]');
+    const activityTypes = ['تجارة', 'خدمات', 'مقاولات', 'تقنية', 'أخرى'];
+    const teamSizes = ['1–10', '11–50', '51–100', 'أكثر من 100'];
+    const needOptions = ['الحسابات', 'الفواتير', 'المبيعات والمشتريات', 'التقارير المالية', 'إدارة العمليات'];
+    const phoneRe = /^(?:\+?966|0)?5\d{8}$/;
+
+    const clearErrors = () => {
+        form.querySelectorAll('[data-error-for]').forEach((el) => {
+            el.textContent = '';
+            el.hidden = true;
+        });
+        form.querySelectorAll('[aria-invalid]').forEach((el) => el.removeAttribute('aria-invalid'));
+    };
+
+    const showError = (key, message) => {
+        const box = form.querySelector(`[data-error-for="${key}"]`);
+        const field = form.querySelector(`[name="${key}"], [data-field="${key}"]`);
+        if (box) {
+            box.textContent = message;
+            box.hidden = false;
+        }
+        if (field) {
+            field.setAttribute('aria-invalid', 'true');
+        }
+    };
+
+    const selectedChip = (field) =>
+        [...form.querySelectorAll(`[data-field="${field}"] [aria-checked="true"]`)].map((el) => el.dataset.value);
+
+    form.querySelectorAll('[data-chip]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const group = btn.closest('[data-field]');
+            const multi = group?.dataset.multi === 'true';
+            if (!group) {
+                return;
+            }
+
+            if (!multi) {
+                group.querySelectorAll('[data-chip]').forEach((el) => el.setAttribute('aria-checked', 'false'));
+                btn.setAttribute('aria-checked', 'true');
+            } else {
+                const on = btn.getAttribute('aria-checked') === 'true';
+                btn.setAttribute('aria-checked', on ? 'false' : 'true');
+            }
+
+            group.querySelectorAll('[data-chip]').forEach((el) => {
+                const on = el.getAttribute('aria-checked') === 'true';
+                el.classList.toggle('border-primary', on);
+                el.classList.toggle('bg-mint', on);
+                el.classList.toggle('font-semibold', on);
+                el.classList.toggle('text-primary', on);
+            });
+        });
+    });
+
+    form.addEventListener('submit', (event) => {
+        event.preventDefault();
+        clearErrors();
+
+        const data = new FormData(form);
+        const name = String(data.get('name') || '').trim();
+        const company = String(data.get('company') || '').trim();
+        const phone = String(data.get('phone') || '').trim();
+        const email = String(data.get('email') || '').trim();
+        const activity = selectedChip('activity')[0];
+        const size = selectedChip('size')[0];
+        const needs = selectedChip('needs');
+
+        let ok = true;
+        if (name.length < 3) {
+            showError('name', 'اكتب اسمك الكامل');
+            ok = false;
+        }
+        if (company.length < 2) {
+            showError('company', 'اكتب اسم المنشأة');
+            ok = false;
+        }
+        if (!phoneRe.test(phone)) {
+            showError('phone', 'رقم جوال سعودي غير صحيح، مثال: 05XXXXXXXX');
+            ok = false;
+        }
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+            showError('email', 'البريد الإلكتروني غير صحيح');
+            ok = false;
+        }
+        if (!activityTypes.includes(activity)) {
+            showError('activity', 'اختر نوع النشاط');
+            ok = false;
+        }
+        if (!teamSizes.includes(size)) {
+            showError('size', 'اختر عدد الموظفين');
+            ok = false;
+        }
+        if (!needs.length || needs.some((n) => !needOptions.includes(n))) {
+            showError('needs', 'اختر شيء واحد على الأقل');
+            ok = false;
+        }
+
+        if (!ok || !success) {
+            return;
+        }
+
+        form.hidden = true;
+        success.hidden = false;
+    });
+
+    resetBtn?.addEventListener('click', () => {
+        form.reset();
+        form.querySelectorAll('[data-chip]').forEach((el) => {
+            el.setAttribute('aria-checked', 'false');
+            el.classList.remove('border-primary', 'bg-mint', 'font-semibold', 'text-primary');
+        });
+        clearErrors();
+        success.hidden = true;
+        form.hidden = false;
+    });
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    initNav();
+    initReveal();
+    initShowcase();
+    initContactForm();
+});

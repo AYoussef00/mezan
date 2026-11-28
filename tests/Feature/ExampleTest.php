@@ -11,5 +11,6 @@ test('guests see the marketing home page', function () {
         ->assertOk()
         ->assertSee('MIZAN', false)
         ->assertSee(route('login'), false)
-        ->assertSee('دفاترك واضحة', false);
+        ->assertSee('خلّ إدارة أعمالك', false)
+        ->assertSee('ميزان', false);
 });

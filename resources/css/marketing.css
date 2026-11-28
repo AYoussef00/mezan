@@ -1,0 +1,206 @@
+@import 'tailwindcss';
+
+@source '../views/marketing';
+@source '../js/marketing.js';
+
+@theme inline {
+    --radius-sm: calc(var(--radius) - 4px);
+    --radius-md: calc(var(--radius) - 2px);
+    --radius-lg: var(--radius);
+    --radius-xl: calc(var(--radius) + 4px);
+    --radius-2xl: calc(var(--radius) + 8px);
+    --radius-3xl: calc(var(--radius) + 12px);
+    --color-background: var(--background);
+    --color-foreground: var(--foreground);
+    --color-card: var(--card);
+    --color-card-foreground: var(--card-foreground);
+    --color-primary: var(--primary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-secondary: var(--secondary);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-muted: var(--muted);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-accent: var(--accent);
+    --color-accent-foreground: var(--accent-foreground);
+    --color-destructive: var(--destructive);
+    --color-destructive-foreground: var(--destructive-foreground);
+    --color-border: var(--border);
+    --color-input: var(--input);
+    --color-ring: var(--ring);
+    --color-navy: var(--navy);
+    --color-navy-foreground: var(--navy-foreground);
+    --color-gold: var(--gold);
+    --color-mint: var(--mint);
+    --color-ivory: var(--ivory);
+    --font-sans: 'IBM Plex Sans Arabic', system-ui, sans-serif;
+    --font-display: 'Alexandria', 'IBM Plex Sans Arabic', sans-serif;
+    --shadow-soft: 0 1px 2px oklch(0.25 0.04 240 / 6%), 0 8px 24px -8px oklch(0.25 0.04 240 / 12%);
+    --shadow-float: 0 2px 4px oklch(0.25 0.04 240 / 6%), 0 24px 48px -16px oklch(0.25 0.04 240 / 24%);
+    --shadow-glow: 0 12px 32px -10px color-mix(in oklab, var(--primary) 55%, transparent);
+    --spacing-18: 4.5rem;
+}
+
+:root {
+    --radius: 0.75rem;
+    --background: oklch(0.982 0.006 95);
+    --foreground: oklch(0.27 0.014 240);
+    --card: oklch(1 0 0);
+    --card-foreground: oklch(0.27 0.014 240);
+    --primary: oklch(0.52 0.1 172);
+    --primary-foreground: oklch(1 0 0);
+    --secondary: oklch(0.945 0.03 165);
+    --secondary-foreground: oklch(0.29 0.045 235);
+    --muted: oklch(0.955 0.008 95);
+    --muted-foreground: oklch(0.5 0.02 240);
+    --accent: oklch(0.945 0.03 165);
+    --accent-foreground: oklch(0.29 0.045 235);
+    --destructive: oklch(0.577 0.2 27);
+    --destructive-foreground: oklch(1 0 0);
+    --border: oklch(0.91 0.01 95);
+    --input: oklch(0.89 0.012 95);
+    --ring: oklch(0.52 0.1 172);
+    --navy: oklch(0.29 0.045 235);
+    --navy-foreground: oklch(0.98 0.006 95);
+    --gold: oklch(0.73 0.08 80);
+    --mint: oklch(0.945 0.03 165);
+    --ivory: oklch(0.982 0.006 95);
+}
+
+@layer base {
+    * {
+        border-color: var(--color-border);
+    }
+
+    body {
+        background-color: var(--color-background);
+        color: var(--color-foreground);
+        font-family: var(--font-sans);
+        -webkit-font-smoothing: antialiased;
+    }
+
+    html {
+        scroll-behavior: smooth;
+        scroll-padding-top: 5rem;
+    }
+
+    h1,
+    h2,
+    h3,
+    h4 {
+        font-family: var(--font-display);
+        letter-spacing: -0.01em;
+    }
+}
+
+@utility pattern-geo {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cg fill='none' stroke='%23087F69' stroke-opacity='.09' stroke-width='1'%3E%3Cpath d='M32 6l7.6 18.4L58 32l-18.4 7.6L32 58l-7.6-18.4L6 32l18.4-7.6z'/%3E%3Crect x='17' y='17' width='30' height='30' transform='rotate(45 32 32)'/%3E%3C/g%3E%3C/svg%3E");
+}
+
+@utility pattern-geo-light {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cg fill='none' stroke='%23C6A66A' stroke-opacity='.16' stroke-width='1'%3E%3Cpath d='M32 6l7.6 18.4L58 32l-18.4 7.6L32 58l-7.6-18.4L6 32l18.4-7.6z'/%3E%3Crect x='17' y='17' width='30' height='30' transform='rotate(45 32 32)'/%3E%3C/g%3E%3C/svg%3E");
+}
+
+@utility bg-brand-gradient {
+    background-image:
+        radial-gradient(120% 80% at 85% 0%, color-mix(in oklab, var(--primary) 55%, transparent), transparent 60%),
+        linear-gradient(160deg, var(--navy), oklch(0.22 0.04 230));
+}
+
+@utility animate-float {
+    animation: mizan-float 7s ease-in-out infinite;
+}
+
+@utility animate-float-slow {
+    animation: mizan-float 9s ease-in-out infinite reverse;
+}
+
+@utility animate-grow {
+    transform-origin: bottom;
+    animation: mizan-grow 1.1s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@utility shadow-soft {
+    box-shadow: var(--shadow-soft);
+}
+
+@utility shadow-float {
+    box-shadow: var(--shadow-float);
+}
+
+@utility shadow-glow {
+    box-shadow: var(--shadow-glow);
+}
+
+@utility font-display {
+    font-family: var(--font-display);
+}
+
+@keyframes mizan-float {
+    0%,
+    100% {
+        transform: translateY(0);
+    }
+    50% {
+        transform: translateY(-10px);
+    }
+}
+
+@keyframes mizan-grow {
+    from {
+        transform: scaleY(0);
+    }
+    to {
+        transform: scaleY(1);
+    }
+}
+
+@keyframes mizan-fade-up {
+    from {
+        opacity: 0;
+        transform: translateY(1rem);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.mizan-fade-up {
+    animation: mizan-fade-up 0.7s ease-out both;
+}
+
+.mizan-fade-up-slow {
+    animation: mizan-fade-up 1s ease-out both;
+}
+
+.mizan-reveal {
+    opacity: 0;
+    transform: translateY(1.5rem);
+    transition:
+        opacity 0.7s ease-out,
+        transform 0.7s ease-out;
+}
+
+.mizan-reveal.is-visible {
+    opacity: 1;
+    transform: translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    html {
+        scroll-behavior: auto;
+    }
+
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+
+    .mizan-reveal {
+        opacity: 1;
+        transform: none;
+    }
+}

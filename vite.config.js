@@ -10,7 +10,9 @@ export default defineConfig({
         laravel({
             input: [
                 'resources/css/app.css',
+                'resources/css/marketing.css',
                 'resources/js/app.js',
+                'resources/js/marketing.js',
                 'resources/js/passkeys.js',
             ],
             refresh: true,
@@ -22,6 +24,12 @@ export default defineConfig({
                     weights: [600, 700, 800],
                 }),
                 bunny('Noto Sans Arabic', {
+                    weights: [400, 500, 600, 700],
+                }),
+                bunny('Alexandria', {
+                    weights: [500, 600, 700, 800],
+                }),
+                bunny('IBM Plex Sans Arabic', {
                     weights: [400, 500, 600, 700],
                 }),
             ],

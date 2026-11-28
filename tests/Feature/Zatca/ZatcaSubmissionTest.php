@@ -1,0 +1,176 @@
+<?php
+
+use App\Enums\AccountSubtype;
+use App\Enums\CompanyRole;
+use App\Enums\InvoiceStatus;
+use App\Enums\ZatcaSubmissionStatus;
+use App\Jobs\Zatca\SubmitSimplifiedInvoiceJob;
+use App\Models\Account;
+use App\Models\Company;
+use App\Models\Contact;
+use App\Models\Invoice;
+use App\Models\User;
+use App\Services\Posting\InvoicePoster;
+use App\Services\Zatca\TlvQrEncoder;
+use App\Services\Zatca\ZatcaCompanySettings;
+use App\Services\Zatca\ZatcaSubmissionService;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
+
+beforeEach(function () {
+    $this->company = Company::factory()->create([
+        'address_country' => 'SA',
+        'currency_code' => 'SAR',
+        'tax_number' => '300000000000003',
+        'name' => 'MIZAN Saudi',
+        'legal_name' => 'MIZAN Saudi LLC',
+        'timezone' => 'Asia/Riyadh',
+    ]);
+    app()->instance('current_company', $this->company);
+
+    ZatcaCompanySettings::for($this->company)->merge([
+        'enabled' => true,
+        'seller_name' => 'MIZAN Saudi LLC',
+        'environment' => 'simulation',
+    ]);
+
+    $this->customer = Contact::create([
+        'display_name' => 'Walk-in Customer',
+        'is_customer' => true,
+    ]);
+
+    $this->incomeAccount = Account::query()->where('subtype', AccountSubtype::Income->value)->first();
+});
+
+afterEach(function () {
+    app()->forgetInstance('current_company');
+});
+
+it('builds local TLV QR and XML when a Saudi invoice is processed without CSID', function () {
+    $invoice = Invoice::create([
+        'contact_id' => $this->customer->id,
+        'invoice_no' => 'SA-001',
+        'invoice_date' => now()->toDateString(),
+        'due_date' => now()->addDays(7)->toDateString(),
+        'currency_code' => 'SAR',
+        'status' => InvoiceStatus::Posted,
+        'posted_at' => now(),
+    ]);
+
+    $invoice->lines()->create([
+        'account_id' => $this->incomeAccount->id,
+        'description' => 'Service',
+        'quantity' => '1',
+        'unit_price_cents' => 10000,
+        'line_subtotal_cents' => 10000,
+        'line_tax_cents' => 1500,
+        'line_total_cents' => 11500,
+        'line_order' => 0,
+    ]);
+    $invoice->forceFill([
+        'subtotal_cents' => 10000,
+        'tax_cents' => 1500,
+        'total_cents' => 11500,
+    ])->save();
+
+    $result = app(ZatcaSubmissionService::class)->processPostedInvoice($invoice->fresh());
+
+    expect($result->zatca_status)->toBe(ZatcaSubmissionStatus::LocalOnly)
+        ->and($result->zatca_qr)->not->toBeEmpty()
+        ->and($result->zatca_invoice_hash)->not->toBeEmpty()
+        ->and($result->uuid)->not->toBeEmpty()
+        ->and($result->zatca_icv)->toBe(1);
+
+    $tags = app(TlvQrEncoder::class)->decode((string) $result->zatca_qr);
+    expect($tags[1])->toBe('MIZAN Saudi LLC')
+        ->and($tags[2])->toBe('300000000000003')
+        ->and($tags[4])->toBe('115.00')
+        ->and($tags[5])->toBe('15.00');
+
+    expect(ZatcaCompanySettings::for($this->company->fresh())->previousInvoiceHash())
+        ->toBe((string) $result->zatca_invoice_hash);
+});
+
+it('queues a ZATCA job when posting a Saudi invoice', function () {
+    Queue::fake();
+
+    $invoice = Invoice::create([
+        'contact_id' => $this->customer->id,
+        'invoice_no' => 'SA-002',
+        'invoice_date' => now()->toDateString(),
+        'due_date' => now()->addDays(7)->toDateString(),
+        'currency_code' => 'SAR',
+    ]);
+
+    $invoice->lines()->create([
+        'account_id' => $this->incomeAccount->id,
+        'description' => 'Service',
+        'quantity' => '1',
+        'unit_price_cents' => 5000,
+        'line_subtotal_cents' => 5000,
+        'line_tax_cents' => 0,
+        'line_total_cents' => 5000,
+        'line_order' => 0,
+    ]);
+
+    app(InvoicePoster::class)->post($invoice);
+
+    Queue::assertPushed(SubmitSimplifiedInvoiceJob::class, fn ($job) => $job->invoiceId === $invoice->id);
+    expect($invoice->fresh()->zatca_status)->toBe(ZatcaSubmissionStatus::Queued);
+});
+
+it('reports to Fatoora when CSID credentials are configured', function () {
+    Http::fake([
+        '*/invoices/reporting/single' => Http::response([
+            'reportingStatus' => 'REPORTED',
+            'validationResults' => ['warningMessages' => [], 'errorMessages' => []],
+        ], 200),
+    ]);
+
+    ZatcaCompanySettings::for($this->company)->merge([
+        'enabled' => true,
+        'csid' => 'test-csid-token',
+        'secret' => 'test-secret',
+        'certificate' => "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----",
+    ]);
+
+    $invoice = Invoice::create([
+        'contact_id' => $this->customer->id,
+        'invoice_no' => 'SA-003',
+        'invoice_date' => now()->toDateString(),
+        'due_date' => now()->addDays(7)->toDateString(),
+        'currency_code' => 'SAR',
+        'status' => InvoiceStatus::Posted,
+        'posted_at' => now(),
+        'subtotal_cents' => 10000,
+        'tax_cents' => 1500,
+        'total_cents' => 11500,
+    ]);
+    $invoice->lines()->create([
+        'account_id' => $this->incomeAccount->id,
+        'description' => 'Service',
+        'quantity' => '1',
+        'unit_price_cents' => 10000,
+        'line_subtotal_cents' => 10000,
+        'line_tax_cents' => 1500,
+        'line_total_cents' => 11500,
+        'line_order' => 0,
+    ]);
+
+    $result = app(ZatcaSubmissionService::class)->processPostedInvoice($invoice->fresh());
+
+    expect($result->zatca_status)->toBe(ZatcaSubmissionStatus::Reported)
+        ->and($result->zatca_submitted_at)->not->toBeNull();
+
+    Http::assertSent(fn ($request) => str_contains($request->url(), '/invoices/reporting/single'));
+});
+
+it('shows the ZATCA settings page for a Saudi owner', function () {
+    $user = User::factory()->create();
+    $this->company->members()->attach($user, ['role' => CompanyRole::Owner->value]);
+
+    $this->actingAs($user)
+        ->get(route('settings.zatca', ['company' => $this->company->slug]))
+        ->assertOk()
+        ->assertSee('data-test="zatca-settings"', false);
+});

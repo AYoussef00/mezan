@@ -1,0 +1,981 @@
+@import 'tailwindcss';
+@import '../../vendor/livewire/flux/dist/flux.css';
+
+@source '../views';
+@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+@source '../../vendor/livewire/flux/stubs/**/*.blade.php';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+[x-cloak] {
+    display: none !important;
+}
+
+/* Tidewater — Line Ledger palette. Values live in :root/.dark below; this
+ * block exposes them as Tailwind color utilities (bg-background, text-foreground,
+ * bg-primary, border-border, text-positive, …). */
+@theme inline {
+    --color-background: var(--background);
+    --color-foreground: var(--foreground);
+    --color-card: var(--card);
+    --color-card-foreground: var(--card-foreground);
+    --color-muted: var(--muted);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-secondary: var(--secondary);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-border: var(--border);
+    --color-input: var(--input);
+    --color-ring: var(--ring);
+    --color-primary: var(--primary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-positive: var(--positive);
+    --color-positive-foreground: var(--positive-foreground);
+    --color-destructive: var(--destructive);
+    --color-destructive-foreground: var(--destructive-foreground);
+    --color-warning: var(--warning);
+    --color-warning-foreground: var(--warning-foreground);
+    --color-warning-bg: var(--warning-bg);
+    --color-sidebar: var(--sidebar);
+    --color-sidebar-foreground: var(--sidebar-foreground);
+    --color-sidebar-border: var(--sidebar-border);
+}
+
+:root {
+    --radius: 0.875rem;
+    --background: oklch(0.992 0.003 210);
+    --foreground: oklch(0.23 0.028 235);
+    --card: oklch(1 0 0);
+    --card-foreground: oklch(0.23 0.028 235);
+    --muted: oklch(0.965 0.006 210);
+    --muted-foreground: oklch(0.53 0.02 228);
+    --secondary: oklch(0.95 0.006 210);
+    --secondary-foreground: oklch(0.34 0.02 230);
+    --border: oklch(0.915 0.008 215);
+    --input: oklch(0.915 0.008 215);
+    --ring: oklch(0.67 0.122 204);
+    --primary: oklch(0.67 0.122 204);
+    --primary-foreground: oklch(1 0 0);
+    --accent: oklch(0.31 0.035 233);
+    --accent-foreground: oklch(0.98 0.003 210);
+    --positive: oklch(0.63 0.15 152);
+    --positive-foreground: oklch(1 0 0);
+    --destructive: oklch(0.58 0.20 25);
+    --destructive-foreground: oklch(1 0 0);
+    --warning: oklch(0.74 0.10 75);
+    --warning-foreground: oklch(0.42 0.09 60);
+    --warning-bg: oklch(0.95 0.045 85);
+    --sidebar: oklch(0.985 0.004 210);
+    --sidebar-foreground: oklch(0.30 0.025 233);
+    --sidebar-border: oklch(0.91 0.008 215);
+}
+
+.dark {
+    --background: oklch(0.205 0.018 236);
+    --foreground: oklch(0.95 0.005 210);
+    --card: oklch(0.245 0.020 236);
+    --card-foreground: oklch(0.95 0.005 210);
+    --muted: oklch(0.275 0.018 236);
+    --muted-foreground: oklch(0.72 0.015 218);
+    --secondary: oklch(0.30 0.018 236);
+    --secondary-foreground: oklch(0.82 0.01 210);
+    --border: oklch(0.32 0.018 236);
+    --input: oklch(0.32 0.018 236);
+    --ring: oklch(0.75 0.12 200);
+    --primary: oklch(0.78 0.115 199);
+    --primary-foreground: oklch(0.20 0.03 236);
+    --accent: oklch(0.74 0.05 220);
+    --accent-foreground: oklch(0.20 0.03 235);
+    --positive: oklch(0.74 0.15 155);
+    --positive-foreground: oklch(0.18 0.03 160);
+    --destructive: oklch(0.64 0.18 25);
+    --destructive-foreground: oklch(1 0 0);
+    --warning: oklch(0.80 0.11 78);
+    --warning-foreground: oklch(0.91 0.08 85);
+    --warning-bg: oklch(0.30 0.05 80);
+    --sidebar: oklch(0.18 0.018 238);
+    --sidebar-foreground: oklch(0.85 0.01 210);
+    --sidebar-border: oklch(0.29 0.018 236);
+
+    /* Hold the teal Flux accent in dark mode. Flux's dist CSS ships a
+     * `.dark { --color-accent: white }`; this unlayered .dark rule sits later in
+     * source order and wins. var(--primary) resolves to the dark teal above. */
+    --color-accent: var(--primary);
+    --color-accent-content: var(--primary);
+    --color-accent-foreground: var(--primary-foreground);
+}
+
+@theme {
+    --font-sans: 'Instrument Sans', 'Noto Sans Arabic', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
+    --font-display: 'Syne', 'Noto Sans Arabic', 'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
+
+    --color-zinc-50: #fafafa;
+    --color-zinc-100: #f5f5f5;
+    --color-zinc-200: #e5e5e5;
+    --color-zinc-300: #d4d4d4;
+    --color-zinc-400: #a3a3a3;
+    --color-zinc-500: #737373;
+    --color-zinc-600: #525252;
+    --color-zinc-700: #404040;
+    --color-zinc-800: #262626;
+    --color-zinc-900: #171717;
+    --color-zinc-950: #0a0a0a;
+
+    /* Flux accent rebridged to the Tidewater teal. --primary is redefined inside
+     * .dark, so var() makes the accent track light/dark automatically — no
+     * separate dark override needed. */
+    --color-accent: var(--primary);
+    --color-accent-content: var(--primary);
+    --color-accent-foreground: var(--primary-foreground);
+}
+
+/*
+ * Brand teal accent, scoped to the auth layouts only (login/register/forgot
+ * password). Uses the navy logo color for foreground text — white-on-teal
+ * fails WCAG AA (~2.1:1) whereas navy-on-teal passes AAA (~8.4:1). Declared
+ * outside @layer so it wins over the .dark theme-layer accent for descendants.
+ */
+.auth-brand {
+    --color-accent: #21c6de;
+    --color-accent-content: #21c6de;
+    --color-accent-foreground: #0f1b2a;
+}
+
+@layer base {
+
+    *,
+    ::after,
+    ::before,
+    ::backdrop,
+    ::file-selector-button {
+        border-color: var(--color-gray-200, currentColor);
+    }
+}
+
+[data-flux-field]:not(ui-radio, ui-checkbox) {
+    @apply grid gap-2;
+}
+
+[data-flux-label] {
+    @apply  !mb-0 !leading-tight;
+}
+
+input:focus[data-flux-control],
+textarea:focus[data-flux-control],
+select:focus[data-flux-control] {
+    @apply outline-hidden ring-2 ring-accent ring-offset-2 ring-offset-accent-foreground;
+}
+
+/* A click anywhere in a date field opens its calendar (resources/js/date-picker.js);
+ * the icon keeps the pointer that says so. Dark mode needs nothing here:
+ * @fluxAppearance already sets `color-scheme: dark` on :root.dark. */
+input::-webkit-calendar-picker-indicator {
+    cursor: pointer;
+}
+
+/* Arabic / RTL: prefer Noto Sans Arabic for readable UI type, and keep
+ * numeric tables LTR so amounts and account codes stay visually stable. */
+[dir='rtl'] {
+    font-family: 'Noto Sans Arabic', 'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
+}
+
+[dir='rtl'] .tabular-nums,
+[dir='rtl'] [data-flux-input] input[type='number'],
+[dir='rtl'] input[inputmode='decimal'],
+[dir='rtl'] input[inputmode='numeric'] {
+    direction: ltr;
+    unicode-bidi: isolate;
+}
+
+/*
+ * Data tables: keep every header and cell stacked on the same vertical axis.
+ * Screens historically mixed physical text-left / text-right with the browser
+ * default (start), which drifts apart under dir=rtl. Center wins for LTR and
+ * RTL so titles and values sit under each other across the app.
+ * Scoped to app UI tables only — PDF/print templates use their own CSS.
+ * Avoid :where() here — Vite/Tailwind HMR was not applying those rules reliably.
+ */
+main table th,
+main table td,
+[data-flux-main] table th,
+[data-flux-main] table td,
+.overflow-x-auto table th,
+.overflow-x-auto table td {
+    text-align: center !important;
+    vertical-align: middle !important;
+}
+
+/* Sortable headers are full-width flex buttons; force them to match cell centering. */
+main table th button.flex,
+[data-flux-main] table th button.flex,
+.overflow-x-auto table th button.flex {
+    justify-content: center !important;
+}
+
+/* ─── App sidebar (CommerceOS-style structure) ───────────────────────────── */
+.mizan-sidebar {
+    --mizan-nav-accent: var(--color-accent-content, #0c7f91);
+}
+
+.mizan-sidebar [data-flux-sidebar-item] {
+    font-size: 0.875rem;
+}
+
+.mizan-sidebar [data-flux-sidebar-item][data-current] {
+    background-color: color-mix(in oklab, var(--mizan-nav-accent) 12%, white) !important;
+    border-color: transparent !important;
+    color: var(--mizan-nav-accent) !important;
+    font-weight: 600;
+}
+
+.dark .mizan-sidebar [data-flux-sidebar-item][data-current] {
+    background-color: color-mix(in oklab, var(--mizan-nav-accent) 22%, transparent) !important;
+}
+
+.mizan-sidebar [data-flux-sidebar-item][data-current]::before {
+    content: '';
+    position: absolute;
+    inset-block: 0.4rem;
+    inset-inline-start: 0;
+    width: 3px;
+    border-radius: 999px;
+    background: var(--mizan-nav-accent);
+}
+
+.mizan-sidebar [data-flux-sidebar-group] > button {
+    font-weight: 600;
+    color: color-mix(in oklab, var(--sidebar-foreground) 92%, transparent);
+}
+
+.mizan-sidebar__section-label {
+    letter-spacing: 0.08em;
+}
+
+.mizan-company-switcher__brand {
+    padding-inline: 0.15rem;
+}
+
+.mizan-company-switcher__logo {
+    display: block;
+    width: 78%;
+    height: auto;
+    max-height: 2.35rem;
+    object-fit: contain;
+    object-position: inline-start center;
+}
+
+/* ─── Auth cloud login (full-bleed) ──────────────────────────────────────── */
+.mizan-auth-cloud {
+    --mizan-auth-blue: #1a6fd4;
+    --mizan-auth-blue-deep: #0f4fa8;
+    position: relative;
+    min-height: 100svh;
+    overflow: clip;
+    color: white;
+    font-family: 'Noto Sans Arabic', var(--font-sans);
+}
+
+.mizan-auth-cloud__bg {
+    position: fixed;
+    inset: 0;
+    background-color: #0b1f2a;
+    background-position: center;
+    background-size: cover;
+    background-repeat: no-repeat;
+    transform: scale(1.02);
+}
+
+.mizan-auth-cloud__veil {
+    position: fixed;
+    inset: 0;
+    background:
+        linear-gradient(160deg, rgba(8, 28, 48, 0.78) 0%, rgba(12, 55, 78, 0.72) 48%, rgba(8, 36, 58, 0.82) 100%);
+}
+
+.mizan-auth-cloud__stage {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    min-height: 100svh;
+    align-items: center;
+    justify-content: center;
+    padding: 1.5rem;
+}
+
+.mizan-auth-cloud__panel {
+    width: min(100%, 24rem);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1.1rem;
+}
+
+.mizan-auth-cloud__brand {
+    display: block;
+    width: min(100%, 15rem);
+}
+
+.mizan-auth-cloud__logo {
+    display: block;
+    width: 100%;
+    height: auto;
+    max-height: 3.75rem;
+    object-fit: contain;
+    filter: drop-shadow(0 8px 24px rgba(0, 0, 0, 0.28));
+}
+
+.mizan-auth-cloud__eyebrow {
+    margin: 0;
+    font-size: 0.95rem;
+    font-weight: 500;
+    letter-spacing: 0.02em;
+    color: rgba(255, 255, 255, 0.92);
+}
+
+.mizan-auth-cloud__body {
+    width: 100%;
+}
+
+.mizan-auth-cloud__form :where(label),
+.mizan-auth-cloud__form :where([data-flux-label]) {
+    color: rgba(255, 255, 255, 0.9) !important;
+}
+
+.mizan-auth-cloud__form :where(input[type='email'], input[type='password'], input[type='text']) {
+    background: white !important;
+    color: #0b1f2a !important;
+    border-color: transparent !important;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+    min-height: 2.85rem;
+}
+
+.mizan-auth-cloud__form :where(input::placeholder) {
+    color: #8a97a5 !important;
+}
+
+.mizan-auth-cloud__remember :where(label),
+.mizan-auth-cloud__remember :where([data-flux-label]) {
+    color: rgba(255, 255, 255, 0.88) !important;
+}
+
+.mizan-auth-cloud__link {
+    color: #7ec8ff;
+    font-size: 0.85rem;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.mizan-auth-cloud__link:hover {
+    color: #b7e1ff;
+    text-decoration: underline;
+}
+
+.mizan-auth-cloud__submit {
+    display: inline-flex;
+    width: 100%;
+    align-items: center;
+    justify-content: center;
+    margin-top: 0.35rem;
+    padding: 0.85rem 1.25rem;
+    border: 0;
+    border-radius: 0.55rem;
+    background: linear-gradient(180deg, var(--mizan-auth-blue) 0%, var(--mizan-auth-blue-deep) 100%);
+    color: white;
+    font-size: 0.95rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    cursor: pointer;
+    box-shadow: 0 12px 28px rgba(15, 79, 168, 0.35);
+    transition: transform 160ms ease, filter 160ms ease;
+}
+
+.mizan-auth-cloud__submit:hover {
+    filter: brightness(1.06);
+    transform: translateY(-1px);
+}
+
+.mizan-auth-cloud__signup {
+    margin: 0.25rem 0 0;
+    text-align: center;
+    font-size: 0.9rem;
+    color: rgba(255, 255, 255, 0.88);
+}
+
+.mizan-auth-cloud__signup .mizan-auth-cloud__link {
+    margin-inline-start: 0.35rem;
+}
+
+.mizan-auth-cloud__langs {
+    margin-top: 0.25rem;
+}
+
+.mizan-auth-cloud__langs a {
+    color: rgba(255, 255, 255, 0.78) !important;
+}
+
+.mizan-auth-cloud__copy {
+    margin: 0.5rem 0 0;
+    text-align: center;
+    font-size: 0.72rem;
+    color: rgba(255, 255, 255, 0.55);
+}
+
+/* ─── Marketing home (Saudi-forward) ─────────────────────────────────────── */
+.mizan-marketing {
+    --mizan-ink: #0b1f2a;
+    --mizan-mist: #e7f3f4;
+    --mizan-foam: #f3fafa;
+    --mizan-teal: #1bb8cf;
+    --mizan-teal-deep: #0c7f91;
+    --mizan-palm: #0f6b4c;
+    --mizan-sand: #d9e6e4;
+    --mizan-line: color-mix(in oklab, var(--mizan-ink) 10%, transparent);
+    position: relative;
+    min-height: 100svh;
+    overflow-x: clip;
+    color: var(--mizan-ink);
+    background:
+        radial-gradient(110% 70% at 100% -10%, color-mix(in oklab, var(--mizan-teal) 26%, white) 0%, transparent 52%),
+        radial-gradient(80% 55% at -5% 105%, color-mix(in oklab, var(--mizan-palm) 12%, white) 0%, transparent 48%),
+        linear-gradient(168deg, #f7fcfc 0%, white 46%, var(--mizan-mist) 100%);
+    font-family: var(--font-sans);
+}
+
+[dir='rtl'] .mizan-marketing {
+    font-family: 'Noto Sans Arabic', var(--font-sans);
+}
+
+[dir='rtl'] .mizan-marketing__headline,
+[dir='rtl'] .mizan-marketing__section-title,
+[dir='rtl'] .mizan-marketing__close-title,
+[dir='rtl'] .mizan-marketing__steps strong {
+    font-family: 'Noto Sans Arabic', var(--font-display);
+}
+
+.mizan-marketing__glow {
+    pointer-events: none;
+    position: fixed;
+    inset: -18% auto auto -8%;
+    width: 52vw;
+    height: 52vw;
+    border-radius: 50%;
+    background: radial-gradient(circle, color-mix(in oklab, var(--mizan-teal) 30%, transparent), transparent 70%);
+    filter: blur(42px);
+    animation: mizan-drift 14s ease-in-out infinite alternate;
+}
+
+.mizan-marketing__pattern {
+    pointer-events: none;
+    position: fixed;
+    inset: 0;
+    opacity: 0.045;
+    background-image:
+        linear-gradient(30deg, var(--mizan-ink) 1px, transparent 1px),
+        linear-gradient(150deg, var(--mizan-ink) 1px, transparent 1px),
+        linear-gradient(90deg, var(--mizan-ink) 1px, transparent 1px);
+    background-size: 28px 48px, 28px 48px, 14px 14px;
+    mask-image: radial-gradient(ellipse at 70% 20%, black 20%, transparent 70%);
+}
+
+.mizan-marketing__nav {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 1.25rem clamp(1.25rem, 4vw, 3rem);
+}
+
+.mizan-marketing__logo {
+    height: 2.75rem;
+    width: auto;
+    max-width: 11rem;
+    object-fit: contain;
+}
+
+.mizan-marketing__nav-actions {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+}
+
+.mizan-marketing__btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 999px;
+    padding: 0.55rem 1.15rem;
+    font-size: 0.925rem;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    text-decoration: none;
+    transition: transform 180ms ease, background-color 180ms ease, color 180ms ease, box-shadow 180ms ease;
+}
+
+.mizan-marketing__btn--solid {
+    background: var(--mizan-ink);
+    color: white;
+    box-shadow: 0 10px 28px color-mix(in oklab, var(--mizan-ink) 22%, transparent);
+}
+
+.mizan-marketing__btn--solid:hover {
+    background: color-mix(in oklab, var(--mizan-ink) 88%, var(--mizan-teal));
+    transform: translateY(-1px);
+}
+
+.mizan-marketing__btn--ghost {
+    background: color-mix(in oklab, white 55%, transparent);
+    color: var(--mizan-ink);
+    border: 1px solid var(--mizan-line);
+    backdrop-filter: blur(8px);
+}
+
+.mizan-marketing__btn--ghost:hover {
+    border-color: color-mix(in oklab, var(--mizan-teal) 50%, var(--mizan-line));
+    transform: translateY(-1px);
+}
+
+.mizan-marketing__btn--lg {
+    padding: 0.85rem 1.45rem;
+    font-size: 1rem;
+}
+
+.mizan-marketing__hero {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    gap: clamp(2rem, 5vw, 3.5rem);
+    align-items: end;
+    min-height: calc(100svh - 5.5rem);
+    padding: clamp(1rem, 3vw, 2rem) clamp(1.25rem, 4vw, 3rem) clamp(2rem, 5vw, 3.5rem);
+}
+
+@media (min-width: 820px) {
+    .mizan-marketing__hero {
+        grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+        align-items: center;
+    }
+}
+
+.mizan-marketing__hero-copy {
+    max-width: 34rem;
+    animation: mizan-rise 700ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.mizan-marketing__name {
+    margin: 0 0 0.85rem;
+    font-family: var(--font-display);
+    font-size: clamp(3.4rem, 9vw, 6.5rem);
+    font-weight: 800;
+    line-height: 0.92;
+    letter-spacing: -0.04em;
+    background: linear-gradient(120deg, var(--mizan-ink) 20%, var(--mizan-teal-deep) 55%, var(--mizan-teal) 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+}
+
+[dir='rtl'] .mizan-marketing__name {
+    letter-spacing: 0;
+}
+
+.mizan-marketing__headline {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: clamp(1.55rem, 3.4vw, 2.35rem);
+    font-weight: 700;
+    line-height: 1.15;
+    letter-spacing: -0.025em;
+    color: var(--mizan-ink);
+}
+
+.mizan-marketing__lede {
+    margin: 1rem 0 0;
+    max-width: 32rem;
+    font-size: clamp(1rem, 1.5vw, 1.125rem);
+    line-height: 1.65;
+    color: color-mix(in oklab, var(--mizan-ink) 68%, white);
+}
+
+.mizan-marketing__cta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-top: 1.75rem;
+}
+
+.mizan-marketing__stage {
+    position: relative;
+    min-height: clamp(18rem, 48vw, 28rem);
+    animation: mizan-rise 900ms 120ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.mizan-marketing__stage-frame {
+    position: absolute;
+    inset: 0;
+    border: 1px solid var(--mizan-line);
+    border-radius: 1.5rem 1.5rem 0.75rem 0.75rem;
+    background:
+        linear-gradient(180deg, color-mix(in oklab, white 88%, var(--mizan-teal)) 0%, white 40%),
+        white;
+    box-shadow:
+        0 30px 80px color-mix(in oklab, var(--mizan-ink) 14%, transparent),
+        0 0 0 1px color-mix(in oklab, white 60%, transparent) inset;
+    overflow: hidden;
+    animation: mizan-float 7s ease-in-out infinite alternate;
+}
+
+.mizan-marketing__stage-bar {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.85rem 1rem;
+    border-bottom: 1px solid var(--mizan-line);
+    background: color-mix(in oklab, var(--mizan-mist) 70%, white);
+}
+
+.mizan-marketing__stage-bar span {
+    width: 0.55rem;
+    height: 0.55rem;
+    border-radius: 999px;
+    background: color-mix(in oklab, var(--mizan-ink) 18%, white);
+}
+
+.mizan-marketing__stage-bar span:nth-child(1) { background: #ff6b6b; }
+.mizan-marketing__stage-bar span:nth-child(2) { background: #f7c948; }
+.mizan-marketing__stage-bar span:nth-child(3) { background: #3ecf8e; }
+
+.mizan-marketing__stage-bar em {
+    margin-inline-start: auto;
+    font-style: normal;
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    color: color-mix(in oklab, var(--mizan-ink) 55%, white);
+}
+
+.mizan-marketing__stage-body {
+    display: grid;
+    grid-template-columns: 4.5rem 1fr;
+    height: calc(100% - 2.6rem);
+}
+
+.mizan-marketing__stage-side {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+    padding: 1rem 0.75rem;
+    border-inline-end: 1px solid var(--mizan-line);
+    background: color-mix(in oklab, var(--mizan-foam) 80%, white);
+}
+
+.mizan-marketing__stage-pill {
+    height: 0.7rem;
+    border-radius: 999px;
+    background: color-mix(in oklab, var(--mizan-ink) 10%, white);
+}
+
+.mizan-marketing__stage-pill.is-active {
+    background: linear-gradient(90deg, var(--mizan-teal), var(--mizan-teal-deep));
+}
+
+.mizan-marketing__stage-main {
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+    padding: 1rem;
+}
+
+.mizan-marketing__kpi {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.65rem;
+}
+
+.mizan-marketing__kpi-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    padding: 0.7rem 0.75rem;
+    border-radius: 0.85rem;
+    background: color-mix(in oklab, var(--mizan-mist) 55%, white);
+    border: 1px solid var(--mizan-line);
+}
+
+.mizan-marketing__kpi-card span {
+    font-size: 0.65rem;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: color-mix(in oklab, var(--mizan-ink) 55%, white);
+}
+
+.mizan-marketing__kpi-card strong {
+    font-family: var(--font-display);
+    font-size: clamp(0.95rem, 2vw, 1.25rem);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+}
+
+.mizan-marketing__chart {
+    flex: 1;
+    min-height: 7rem;
+    border-radius: 0.9rem;
+    border: 1px solid var(--mizan-line);
+    background: linear-gradient(180deg, white, var(--mizan-foam));
+    overflow: hidden;
+}
+
+.mizan-marketing__chart svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+}
+
+.mizan-marketing__chart-fill {
+    fill: color-mix(in oklab, var(--mizan-teal) 22%, white);
+}
+
+.mizan-marketing__chart-line {
+    fill: none;
+    stroke: var(--mizan-teal-deep);
+    stroke-width: 3;
+    stroke-linecap: round;
+    stroke-dasharray: 420;
+    stroke-dashoffset: 420;
+    animation: mizan-draw 2.2s 0.4s ease forwards;
+}
+
+.mizan-marketing__rows {
+    display: grid;
+    gap: 0.45rem;
+}
+
+.mizan-marketing__rows div {
+    height: 0.55rem;
+    border-radius: 999px;
+    background: color-mix(in oklab, var(--mizan-ink) 8%, white);
+}
+
+.mizan-marketing__rows div:nth-child(1) { width: 92%; }
+.mizan-marketing__rows div:nth-child(2) { width: 78%; }
+.mizan-marketing__rows div:nth-child(3) { width: 86%; }
+.mizan-marketing__rows div:nth-child(4) { width: 64%; }
+
+.mizan-marketing__section,
+.mizan-marketing__journey,
+.mizan-marketing__ksa,
+.mizan-marketing__close {
+    position: relative;
+    z-index: 1;
+    padding: clamp(2.75rem, 7vw, 5rem) clamp(1.25rem, 4vw, 3rem);
+    border-top: 1px solid var(--mizan-line);
+}
+
+.mizan-marketing__section {
+    background: color-mix(in oklab, white 78%, var(--mizan-mist));
+}
+
+.mizan-marketing__journey {
+    background: linear-gradient(180deg, white, color-mix(in oklab, var(--mizan-foam) 80%, white));
+}
+
+.mizan-marketing__ksa {
+    background:
+        radial-gradient(90% 80% at 100% 0%, color-mix(in oklab, var(--mizan-palm) 10%, white), transparent 55%),
+        color-mix(in oklab, white 70%, var(--mizan-sand));
+}
+
+.mizan-marketing__eyebrow {
+    margin: 0 0 0.65rem;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--mizan-teal-deep);
+}
+
+.mizan-marketing__section-title {
+    margin: 0;
+    max-width: 34rem;
+    font-family: var(--font-display);
+    font-size: clamp(1.45rem, 3.2vw, 2.15rem);
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    line-height: 1.2;
+}
+
+.mizan-marketing__section-copy {
+    margin: 0.9rem 0 0;
+    max-width: 40rem;
+    font-size: 1.08rem;
+    line-height: 1.75;
+    color: color-mix(in oklab, var(--mizan-ink) 70%, white);
+}
+
+.mizan-marketing__steps {
+    list-style: none;
+    margin: 2rem 0 0;
+    padding: 0;
+    display: grid;
+    gap: 1rem;
+}
+
+@media (min-width: 860px) {
+    .mizan-marketing__steps {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 1.25rem;
+    }
+}
+
+.mizan-marketing__steps li {
+    position: relative;
+    padding: 1.25rem 1.2rem 1.3rem;
+    border: 1px solid var(--mizan-line);
+    border-radius: 1.1rem;
+    background: color-mix(in oklab, white 88%, var(--mizan-mist));
+    counter-increment: mizan-step;
+}
+
+.mizan-marketing__steps {
+    counter-reset: mizan-step;
+}
+
+.mizan-marketing__steps li::before {
+    content: counter(mizan-step);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    margin-bottom: 0.75rem;
+    border-radius: 999px;
+    background: linear-gradient(135deg, var(--mizan-teal), var(--mizan-teal-deep));
+    color: white;
+    font-size: 0.85rem;
+    font-weight: 700;
+}
+
+.mizan-marketing__steps strong {
+    display: block;
+    margin-bottom: 0.35rem;
+    font-family: var(--font-display);
+    font-size: 1.15rem;
+}
+
+.mizan-marketing__steps span {
+    display: block;
+    font-size: 0.98rem;
+    line-height: 1.6;
+    color: color-mix(in oklab, var(--mizan-ink) 68%, white);
+}
+
+.mizan-marketing__ksa-list {
+    margin: 1.5rem 0 0;
+    padding: 0;
+    list-style: none;
+    display: grid;
+    gap: 0.85rem;
+    max-width: 42rem;
+}
+
+.mizan-marketing__ksa-list li {
+    position: relative;
+    padding-inline-start: 1.35rem;
+    font-size: 1.05rem;
+    line-height: 1.65;
+    color: color-mix(in oklab, var(--mizan-ink) 78%, white);
+}
+
+.mizan-marketing__ksa-list li::before {
+    content: '';
+    position: absolute;
+    inset-inline-start: 0;
+    top: 0.55rem;
+    width: 0.55rem;
+    height: 0.55rem;
+    border-radius: 2px;
+    background: linear-gradient(135deg, var(--mizan-palm), var(--mizan-teal-deep));
+    transform: rotate(45deg);
+}
+
+.mizan-marketing__close {
+    text-align: center;
+    background: linear-gradient(180deg, color-mix(in oklab, var(--mizan-ink) 92%, var(--mizan-teal)), var(--mizan-ink));
+    color: white;
+    border-top: 0;
+}
+
+.mizan-marketing__close-title {
+    margin: 0 auto;
+    max-width: 28rem;
+    font-family: var(--font-display);
+    font-size: clamp(1.55rem, 3.4vw, 2.25rem);
+    font-weight: 700;
+    letter-spacing: -0.03em;
+}
+
+.mizan-marketing__close-copy {
+    margin: 0.85rem auto 0;
+    max-width: 32rem;
+    font-size: 1.05rem;
+    line-height: 1.65;
+    color: color-mix(in oklab, white 78%, var(--mizan-teal));
+}
+
+.mizan-marketing__close .mizan-marketing__cta {
+    justify-content: center;
+}
+
+.mizan-marketing__close .mizan-marketing__btn--solid {
+    background: white;
+    color: var(--mizan-ink);
+    box-shadow: 0 12px 30px color-mix(in oklab, black 28%, transparent);
+}
+
+.mizan-marketing__close .mizan-marketing__btn--solid:hover {
+    background: var(--mizan-foam);
+}
+
+.mizan-marketing__footer {
+    position: relative;
+    z-index: 1;
+    padding: 1.25rem clamp(1.25rem, 4vw, 3rem) 2rem;
+}
+
+@keyframes mizan-rise {
+    from { opacity: 0; transform: translateY(18px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes mizan-float {
+    from { transform: translateY(0); }
+    to { transform: translateY(-8px); }
+}
+
+@keyframes mizan-drift {
+    from { transform: translate3d(0, 0, 0); }
+    to { transform: translate3d(8%, 12%, 0); }
+}
+
+@keyframes mizan-draw {
+    to { stroke-dashoffset: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .mizan-marketing__glow,
+    .mizan-marketing__hero-copy,
+    .mizan-marketing__stage,
+    .mizan-marketing__stage-frame,
+    .mizan-marketing__chart-line {
+        animation: none !important;
+    }
+
+    .mizan-marketing__chart-line {
+        stroke-dashoffset: 0;
+    }
+}
+
+/* \[:where(&)\]:size-4 {
+    @apply size-4;
+} */

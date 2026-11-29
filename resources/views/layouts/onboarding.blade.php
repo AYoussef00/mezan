@@ -6,7 +6,7 @@
     <body class="min-h-screen bg-white antialiased dark:bg-linear-to-b dark:from-neutral-950 dark:to-neutral-900">
         <div class="flex min-h-svh flex-col items-center gap-6 p-4 md:p-8">
             <a href="{{ route('home') }}" class="flex items-center gap-2 font-medium" wire:navigate>
-                <x-app-logo-icon class="h-12 w-auto max-w-[200px] object-contain" />
+                <x-app-logo-icon class="text-[1.3rem]" />
                 <span class="sr-only">{{ config('app.name', 'MIZAN') }}</span>
             </a>
 

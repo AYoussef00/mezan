@@ -34,41 +34,26 @@ new class extends Component {
 @php
     $current = $this->currentCompany();
     $appName = (string) config('app.name', 'MIZAN');
-    $logo = (string) (config('brand.logo') ?: config('brand.logo_dark'));
-    $logoDark = (string) (config('brand.logo_dark') ?: config('brand.logo'));
-    $mark = file_exists(public_path('logo/mizan-mark.png')) ? '/logo/mizan-mark.png' : $logo;
-    $markLight = file_exists(public_path('logo/mizan-mark-light.png')) ? '/logo/mizan-mark-light.png' : $logoDark;
 @endphp
 <div class="mizan-company-switcher w-full min-w-0" data-test="company-switcher">
-    {{-- Platform wordmark above the company name. Dual imgs use !important
-         display so the component CSS `display:block` cannot stack both. --}}
+    {{-- Platform wordmark above the company name --}}
     <a
         href="{{ route('dashboard') }}"
         wire:navigate
         class="mizan-company-switcher__brand mb-3 block w-full in-data-flux-sidebar-collapsed-desktop:hidden"
         aria-label="{{ $appName }}"
     >
-        <img
-            src="{{ $logo }}"
-            alt="{{ $appName }}"
-            class="mizan-company-switcher__logo dark:!hidden"
-        />
-        <img
-            src="{{ $logoDark }}"
-            alt="{{ $appName }}"
-            class="mizan-company-switcher__logo !hidden dark:!block"
-        />
+        <x-brand-wordmark class="mizan-company-switcher__logo" />
     </a>
 
-    {{-- Collapsed desktop: square mark only --}}
+    {{-- Collapsed desktop: single-letter mark --}}
     <a
         href="{{ route('dashboard') }}"
         wire:navigate
         class="mb-2 hidden size-10 items-center justify-center in-data-flux-sidebar-collapsed-desktop:flex"
         aria-label="{{ $appName }}"
     >
-        <img src="{{ $mark }}" alt="{{ $appName }}" class="size-8 object-contain dark:!hidden" />
-        <img src="{{ $markLight }}" alt="{{ $appName }}" class="size-8 object-contain !hidden dark:!block" />
+        <x-brand-wordmark mark />
     </a>
 
     <flux:dropdown position="bottom" align="start">

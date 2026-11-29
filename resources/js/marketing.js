@@ -102,9 +102,9 @@ function initContactForm() {
     const root = form.closest('#register') || form.parentElement || document;
     const success = root.querySelector('[data-mizan-contact-success]');
     const resetBtn = root.querySelector('[data-mizan-contact-reset]');
-    const activityTypes = ['تجارة', 'خدمات', 'مقاولات', 'تقنية', 'أخرى'];
+    const activityTypes = ['تجارة', 'خدمات', 'مقاولات', 'تقنية', 'نشاط آخر'];
     const teamSizes = ['1–10', '11–50', '51–100', 'أكثر من 100'];
-    const needOptions = ['الحسابات', 'الفواتير', 'المبيعات والمشتريات', 'التقارير المالية', 'إدارة العمليات'];
+    const needOptions = ['الحسابات المالية', 'الفواتير والمستحقات', 'المبيعات والمشتريات', 'التقارير المالية', 'إدارة العمليات'];
     const phoneRe = /^(?:\+?966|0)?5\d{8}$/;
 
     const clearErrors = () => {
@@ -113,6 +113,18 @@ function initContactForm() {
             el.hidden = true;
         });
         form.querySelectorAll('[aria-invalid]').forEach((el) => el.removeAttribute('aria-invalid'));
+    };
+
+    const clearError = (key) => {
+        const box = form.querySelector(`[data-error-for="${key}"]`);
+        const field = form.querySelector(`[name="${key}"], [data-field="${key}"]`);
+        if (box) {
+            box.textContent = '';
+            box.hidden = true;
+        }
+        if (field) {
+            field.removeAttribute('aria-invalid');
+        }
     };
 
     const showError = (key, message) => {
@@ -153,6 +165,25 @@ function initContactForm() {
                 el.classList.toggle('font-semibold', on);
                 el.classList.toggle('text-primary', on);
             });
+
+            const key = group.dataset.field;
+            if (!key) {
+                return;
+            }
+
+            const picked = selectedChip(key);
+            if ((key === 'needs' && picked.length > 0) || (key !== 'needs' && picked.length === 1)) {
+                clearError(key);
+            }
+        });
+    });
+
+    ['name', 'company', 'phone', 'email'].forEach((key) => {
+        const input = form.querySelector(`[name="${key}"]`);
+        input?.addEventListener('input', () => {
+            if (String(input.value || '').trim() !== '') {
+                clearError(key);
+            }
         });
     });
 
@@ -191,11 +222,11 @@ function initContactForm() {
             ok = false;
         }
         if (!teamSizes.includes(size)) {
-            showError('size', 'اختر عدد الموظفين');
+            showError('size', 'اختر عدد العاملين');
             ok = false;
         }
         if (!needs.length || needs.some((n) => !needOptions.includes(n))) {
-            showError('needs', 'اختر شيء واحد على الأقل');
+            showError('needs', 'اختر جانب واحد على الأقل');
             ok = false;
         }
 
@@ -247,6 +278,10 @@ function initContactForm() {
 
             form.hidden = true;
             success.hidden = false;
+            if (typeof window.mizanTrack === 'function') {
+                window.mizanTrack('generate_lead', { form_id: 'interest_request' });
+                window.mizanTrack('form_submit', { form_id: 'interest_request' });
+            }
         } catch {
             showError('email', 'تعذر الاتصال بالخادم، حاول مرة أخرى.');
         } finally {
@@ -254,6 +289,21 @@ function initContactForm() {
                 submitBtn.disabled = false;
             }
         }
+    });
+
+    let formStarted = false;
+    const markFormStart = () => {
+        if (formStarted) {
+            return;
+        }
+        formStarted = true;
+        if (typeof window.mizanTrack === 'function') {
+            window.mizanTrack('form_start', { form_id: 'interest_request' });
+        }
+    };
+    form.addEventListener('focusin', markFormStart);
+    form.querySelectorAll('[data-chip]').forEach((btn) => {
+        btn.addEventListener('click', markFormStart);
     });
 
     resetBtn?.addEventListener('click', () => {
@@ -265,6 +315,32 @@ function initContactForm() {
         clearErrors();
         success.hidden = true;
         form.hidden = false;
+        formStarted = false;
+    });
+}
+
+function initCtaTracking() {
+    document.querySelectorAll('[data-mizan-cta]').forEach((el) => {
+        el.addEventListener('click', () => {
+            if (typeof window.mizanTrack !== 'function') {
+                return;
+            }
+            window.mizanTrack('cta_click', {
+                cta_id: el.getAttribute('data-mizan-cta') || 'unknown',
+            });
+        });
+    });
+
+    document.querySelectorAll('a[href^="tel:"], a[href^="mailto:"]').forEach((el) => {
+        el.addEventListener('click', () => {
+            if (typeof window.mizanTrack !== 'function') {
+                return;
+            }
+            const href = el.getAttribute('href') || '';
+            window.mizanTrack('contact_click', {
+                channel: href.startsWith('tel:') ? 'phone' : 'email',
+            });
+        });
     });
 }
 
@@ -273,4 +349,5 @@ document.addEventListener('DOMContentLoaded', () => {
     initReveal();
     initShowcase();
     initContactForm();
+    initCtaTracking();
 });

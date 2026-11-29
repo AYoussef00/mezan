@@ -19,7 +19,7 @@
         @endforeach
     </aside>
     <div class="min-w-0 flex-1 p-3 sm:p-4">
-        @include('marketing.partials.top-bar', ['title' => 'إدارة الفواتير'])
+        @include('marketing.partials.top-bar', ['title' => 'تابع فواتيرك وحالة كل مستحق.'])
         <div class="mb-2 grid grid-cols-3 gap-2">
             @foreach ([['l' => 'مدفوعة', 'v' => 284300], ['l' => 'مستحقة', 'v' => 96450], ['l' => 'متأخرة', 'v' => 12950]] as $k)
                 <div class="rounded-lg border bg-card p-2.5">

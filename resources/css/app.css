@@ -109,6 +109,7 @@
 @theme {
     --font-sans: 'Instrument Sans', 'Noto Sans Arabic', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
     --font-display: 'Syne', 'Noto Sans Arabic', 'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
+    --font-brand: 'ITC Avant Garde Gothic', 'Avant Garde', 'Century Gothic', 'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
 
     --color-zinc-50: #fafafa;
     --color-zinc-100: #f5f5f5;
@@ -256,14 +257,35 @@ main table th button.flex,
     padding-inline: 0.1rem;
 }
 
-.mizan-company-switcher__logo {
+/* Platform wordmark image */
+.mizan-wordmark {
+    display: inline-flex;
+    align-items: center;
+    white-space: nowrap;
+    user-select: none;
+}
+
+.mizan-wordmark__image {
     display: block;
+    height: 100%;
     width: auto;
-    max-width: 9.5rem;
-    height: auto;
-    max-height: 2.75rem;
-    object-fit: contain;
-    object-position: inline-start center;
+    max-width: none;
+}
+
+.mizan-wordmark--light .mizan-wordmark__image {
+    filter: brightness(0) invert(1);
+}
+
+.mizan-wordmark--mark {
+    height: 1.25rem;
+}
+
+.mizan-company-switcher__logo.mizan-wordmark {
+    height: 1.2rem;
+}
+
+.mizan-auth-cloud__logo.mizan-wordmark {
+    height: 1.3rem;
 }
 
 /* ─── Auth cloud login (marketing-aligned) ──────────────────────────────── */
@@ -337,20 +359,11 @@ main table th button.flex,
 
 .mizan-auth-cloud__brand {
     display: block;
-    width: min(100%, 14rem);
     margin-bottom: 1.75rem;
 }
 
-.mizan-auth-cloud__logo {
-    display: block;
-    width: 100%;
-    height: auto;
-    max-height: 3.5rem;
-    object-fit: contain;
-}
-
-.mizan-auth-cloud__logo--light {
-    filter: drop-shadow(0 8px 24px rgba(0, 0, 0, 0.28));
+.mizan-auth-cloud__logo.mizan-wordmark--light {
+    text-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
 }
 
 .mizan-auth-cloud__eyebrow {

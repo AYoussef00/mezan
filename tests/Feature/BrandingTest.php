@@ -7,15 +7,16 @@ test('the login screen uses the marketing-aligned cloud layout', function () {
     $response = $this->get(route('login'));
 
     $response->assertOk();
-    $response->assertSee('/logo/mizan-logo-dark.png', false);
-    $response->assertSee('/logo/mizan-logo.png', false);
+    $response->assertSee('mizan-wordmark', false);
+    $response->assertSee('/logo/mezan-wordmark-v3.png', false);
+    $response->assertDontSee('/logo/mizan-logo.png', false);
     $response->assertSee('mizan-auth-cloud', false);
     $response->assertSee('mizan-auth-cloud__brand-panel', false);
     $response->assertSee('data-test="language-switcher"', false);
     $response->assertDontSee('/images/auth-login-bg.jpg', false);
 });
 
-test('a deployment can point the login logo somewhere else', function () {
+test('the login wordmark stays text even when brand logo paths are configured', function () {
     config([
         'brand.logo' => '/storage/brand/logo.png',
         'brand.logo_dark' => '/storage/brand/logo-dark.png',
@@ -24,21 +25,10 @@ test('a deployment can point the login logo somewhere else', function () {
     $response = $this->get(route('login'));
 
     $response->assertOk();
-    $response->assertSee('/storage/brand/logo-dark.png', false);
-    $response->assertSee('/storage/brand/logo.png', false);
-    $response->assertDontSee('/logo/mizan-logo-dark.png', false);
-});
-
-test('login falls back to the light logo when no dark mark is configured', function () {
-    config([
-        'brand.logo' => '/storage/brand/logo.png',
-        'brand.logo_dark' => null,
-    ]);
-
-    $response = $this->get(route('login'));
-
-    $response->assertOk();
-    $response->assertSee('/storage/brand/logo.png', false);
+    $response->assertSee('mizan-wordmark', false);
+    $response->assertSee('/logo/mezan-wordmark-v3.png', false);
+    $response->assertDontSee('/storage/brand/logo.png', false);
+    $response->assertDontSee('/storage/brand/logo-dark.png', false);
 });
 
 test('the browser tab follows the app name', function () {

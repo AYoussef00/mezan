@@ -2,8 +2,6 @@
 
 @php
     $appName = (string) config('app.name', 'MIZAN');
-    $brandLogo = (string) (config('brand.logo') ?: config('brand.logo_dark'));
-    $brandLogoDark = (string) (config('brand.logo_dark') ?: config('brand.logo'));
 @endphp
 
 <!DOCTYPE html>
@@ -17,11 +15,7 @@
                 <div class="mizan-auth-cloud__brand-pattern" aria-hidden="true"></div>
                 <div class="mizan-auth-cloud__brand-copy">
                     <a href="{{ route('home') }}" class="mizan-auth-cloud__brand" wire:navigate>
-                        <img
-                            src="{{ $brandLogoDark }}"
-                            alt="{{ $appName }}"
-                            class="mizan-auth-cloud__logo mizan-auth-cloud__logo--light"
-                        />
+                        <x-brand-wordmark light class="mizan-auth-cloud__logo" />
                     </a>
                     <p class="mizan-auth-cloud__eyebrow">{{ __('MIZAN Cloud Login') }}</p>
                     <h1 class="mizan-auth-cloud__headline">{{ __('Clarity in the numbers. Confidence in every decision.') }}</h1>
@@ -44,11 +38,7 @@
 
                 <div class="mizan-auth-cloud__panel">
                     <a href="{{ route('home') }}" class="mizan-auth-cloud__mobile-brand" wire:navigate>
-                        <img
-                            src="{{ $brandLogo }}"
-                            alt="{{ $appName }}"
-                            class="mizan-auth-cloud__logo"
-                        />
+                        <x-brand-wordmark class="mizan-auth-cloud__logo" />
                     </a>
 
                     <div class="mizan-auth-cloud__card">

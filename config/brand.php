@@ -24,10 +24,10 @@ return [
     |
     */
 
-    'logo' => env('BRAND_LOGO', '/logo/mizan-logo.png'),
+    'logo' => env('BRAND_LOGO', '/logo/mezan-wordmark-v3.png'),
 
     // Dark UI variant: same mark with lifted wordmark so navy text stays readable.
-    'logo_dark' => env('BRAND_LOGO_DARK', '/logo/mizan-logo-dark.png'),
+    'logo_dark' => env('BRAND_LOGO_DARK', '/logo/mezan-wordmark-v3.png'),
 
     /*
     |--------------------------------------------------------------------------

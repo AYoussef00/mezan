@@ -34,6 +34,7 @@
     --color-ivory: var(--ivory);
     --font-sans: 'IBM Plex Sans Arabic', system-ui, sans-serif;
     --font-display: 'Alexandria', 'IBM Plex Sans Arabic', sans-serif;
+    --font-brand: 'ITC Avant Garde Gothic', 'Avant Garde', 'Century Gothic', 'IBM Plex Sans Arabic', system-ui, sans-serif;
     --shadow-soft: 0 1px 2px oklch(0.25 0.04 240 / 6%), 0 8px 24px -8px oklch(0.25 0.04 240 / 12%);
     --shadow-float: 0 2px 4px oklch(0.25 0.04 240 / 6%), 0 24px 48px -16px oklch(0.25 0.04 240 / 24%);
     --shadow-glow: 0 12px 32px -10px color-mix(in oklab, var(--primary) 55%, transparent);
@@ -135,6 +136,39 @@
 
 @utility font-display {
     font-family: var(--font-display);
+}
+
+@utility font-brand {
+    font-family: var(--font-brand);
+}
+
+/* Platform wordmark image */
+.mizan-wordmark {
+    display: inline-flex;
+    align-items: center;
+    white-space: nowrap;
+    user-select: none;
+}
+
+.mizan-wordmark__image {
+    display: block;
+    height: 100%;
+    width: auto;
+    max-width: none;
+}
+
+.mizan-wordmark--light .mizan-wordmark__image {
+    filter: brightness(0) invert(1);
+}
+
+.mizan-wordmark--header {
+    height: 1.125rem;
+}
+
+@media (min-width: 640px) {
+    .mizan-wordmark--header {
+        height: 1.25rem;
+    }
 }
 
 @keyframes mizan-float {

@@ -9,12 +9,15 @@ test('guests see the marketing home page', function () {
     $this->withCookie(Locales::COOKIE, 'ar')
         ->get(route('home'))
         ->assertOk()
-        ->assertSee('MIZAN', false)
+        ->assertSee('mizan-wordmark', false)
+        ->assertSee('/logo/mezan-wordmark-v3.png', false)
         ->assertSee(route('login'), false)
-        ->assertSee('خلّ إدارة أعمالك', false)
+        ->assertSee('تعرف على وضع منشأتك', false)
+        ->assertSee('برنامج محاسبة سحابي للشركات في السعودية', false)
         ->assertSee('ميزان', false)
         ->assertSee('id="register"', false)
         ->assertSee('data-mizan-contact', false)
-        ->assertSee('أرسل طلب التسجيل', false)
+        ->assertSee('اطلب تفعيل الحساب', false)
+        ->assertSee('rel="canonical"', false)
         ->assertDontSee(route('register'), false);
 });

@@ -13,6 +13,9 @@ use App\Http\Controllers\Estimates\PrintEstimateController;
 use App\Http\Controllers\Health\ExchangeRateHealthController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\InterestRequestController;
+use App\Http\Controllers\MarketingLandingController;
+use App\Http\Controllers\RobotsController;
+use App\Http\Controllers\SitemapController;
 use App\Http\Controllers\Inbound\InboundEmailController;
 use App\Http\Controllers\Invoices\PrintCreditMemoController;
 use App\Http\Controllers\Invoices\PrintInvoiceController;
@@ -52,6 +55,22 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 
 Route::get('/', HomeController::class)->name('home');
+
+Route::get('robots.txt', RobotsController::class)->name('robots');
+Route::get('sitemap.xml', SitemapController::class)->name('sitemap');
+
+foreach ([
+    'accounting-software',
+    'invoicing',
+    'financial-reports',
+    'sales-and-purchases',
+    'vat-management',
+    'multi-company-accounting',
+] as $marketingSlug) {
+    Route::get($marketingSlug, MarketingLandingController::class)
+        ->defaults('slug', $marketingSlug)
+        ->name('marketing.'.$marketingSlug);
+}
 
 // Public marketing interest form (hero “سجّل اهتمامك”). Throttled; no auth.
 Route::post('interest-requests', [InterestRequestController::class, 'store'])

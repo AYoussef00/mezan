@@ -59,6 +59,10 @@ Route::get('/', HomeController::class)->name('home');
 Route::get('robots.txt', RobotsController::class)->name('robots');
 Route::get('sitemap.xml', SitemapController::class)->name('sitemap');
 
+// Shown after a disabled account tries to sign in (or a live session is locked
+// out). Guest-reachable on purpose — EnsureUserIsActive signs the user out first.
+Route::livewire('account-disabled', 'pages::auth.account-disabled')->name('account.disabled');
+
 foreach ([
     'accounting-software',
     'invoicing',

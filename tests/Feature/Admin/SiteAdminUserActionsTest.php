@@ -193,7 +193,8 @@ it('renders the row actions and the disabled attribution', function () {
         ->assertSee('Disable account')
         ->assertSee('Send password reset')
         ->assertSee('Reset 2FA')
-        ->assertSee('Mark email verified');
+        ->assertSee('Mark email verified')
+        ->assertSee('data-test="user-active-toggle"', false);
 
     $target->forceFill([
         'disabled_at' => now(),
@@ -204,7 +205,24 @@ it('renders the row actions and the disabled attribution', function () {
     Livewire::test('pages::admin.users')
         ->assertSee('Enable account')
         ->assertSee('ada@example.com')
-        ->assertSee('Spam');
+        ->assertSee('Spam')
+        ->assertSee('data-test="user-active-toggle"', false);
+});
+
+it('toggles a user account off and on from the active switch', function () {
+    $target = User::factory()->create(['name' => 'Toggle Target']);
+
+    Livewire::test('pages::admin.users')
+        ->call('toggleDisabled', $target->id)
+        ->assertSee('Off');
+
+    expect($target->fresh()->isDisabled())->toBeTrue();
+
+    Livewire::test('pages::admin.users')
+        ->call('toggleDisabled', $target->id)
+        ->assertSee('On');
+
+    expect($target->fresh()->isDisabled())->toBeFalse();
 });
 
 it('filters by disabled status', function () {

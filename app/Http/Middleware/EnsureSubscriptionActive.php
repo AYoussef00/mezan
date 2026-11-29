@@ -36,6 +36,7 @@ class EnsureSubscriptionActive
     {
         if ($request->routeIs(
             'subscription.expired',
+            'account.disabled',
             'logout',
             'login',
             'register',

@@ -50,6 +50,7 @@ class EnsureLegalAcceptance
             // reach regardless (signing out, re-authenticating).
             'legal.accept',
             'subscription.expired',
+            'account.disabled',
             'logout',
             'login',
             'register',

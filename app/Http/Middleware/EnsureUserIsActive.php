@@ -5,7 +5,6 @@ namespace App\Http\Middleware;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Laravel\Fortify\Fortify;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -14,8 +13,8 @@ use Symfony\Component\HttpFoundation\Response;
  * This is the authoritative gate for the account lockout: it catches every way
  * into the app — password login, the two-factor challenge, passkey login, and
  * sessions that were already open when the account was disabled. The login
- * pipeline step (EnsureUserIsNotDisabled) only exists so the login form itself
- * shows a proper error instead of bouncing on the following request.
+ * pipeline step (EnsureUserIsNotDisabled) sends a fresh login attempt to the
+ * dedicated account-disabled page instead of completing the session.
  *
  * Livewire's XHR endpoint is in the `web` group too, so an in-flight component
  * action is bounced as well. This cannot help on routes/api.php: API keys
@@ -40,8 +39,6 @@ class EnsureUserIsActive
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        return redirect()->route('login')->withErrors([
-            Fortify::username() => __('This account has been disabled. Contact support if you believe this is a mistake.'),
-        ]);
+        return redirect()->route('account.disabled');
     }
 }

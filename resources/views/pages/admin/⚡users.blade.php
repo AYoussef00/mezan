@@ -447,10 +447,8 @@ new #[Title('Site Admin — Users')] class extends Component {
                         <div class="font-medium">{{ $user->name }}</div>
                         <div class="text-sm text-muted-foreground">{{ $user->email }}</div>
                     </div>
-                    <div class="flex flex-col items-end gap-1">
-                        @if ($user->isDisabled())
-                            <flux:badge color="red" size="sm">{{ __('Disabled') }}</flux:badge>
-                        @endif
+                    <div class="flex flex-col items-end gap-2">
+                        @include('pages.admin.partials.user-active-toggle', ['user' => $user])
                         @if ($user->site_admin)
                             <flux:badge color="purple" size="sm">{{ __('Site admin') }}</flux:badge>
                         @endif
@@ -492,6 +490,7 @@ new #[Title('Site Admin — Users')] class extends Component {
                 <tr>
                     <th class="px-4 py-2 text-left font-medium">{{ __('Name') }}</th>
                     <th class="px-4 py-2 text-left font-medium">{{ __('Email') }}</th>
+                    <th class="px-4 py-2 text-left font-medium">{{ __('Account') }}</th>
                     <th class="px-4 py-2 text-left font-medium">{{ __('Status') }}</th>
                     <th class="px-4 py-2 text-left font-medium">{{ __('Plan') }}</th>
                     <th class="px-4 py-2 text-left font-medium">{{ __('2FA') }}</th>
@@ -505,6 +504,9 @@ new #[Title('Site Admin — Users')] class extends Component {
                     <tr wire:key="user-row-{{ $user->id }}" data-test="user-row" class="@if($user->isDisabled()) opacity-60 @endif">
                         <td class="px-4 py-2 font-medium">{{ $user->name }}</td>
                         <td class="px-4 py-2 text-muted-foreground">{{ $user->email }}</td>
+                        <td class="px-4 py-2">
+                            @include('pages.admin.partials.user-active-toggle', ['user' => $user])
+                        </td>
                         <td class="px-4 py-2">
                             <div class="flex flex-wrap items-center gap-1">
                                 @if ($user->isDisabled())
@@ -539,7 +541,7 @@ new #[Title('Site Admin — Users')] class extends Component {
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="8" class="px-4 py-8 text-center text-muted-foreground">{{ __('No users found.') }}</td></tr>
+                    <tr><td colspan="9" class="px-4 py-8 text-center text-muted-foreground">{{ __('No users found.') }}</td></tr>
                 @endforelse
             </tbody>
         </table>

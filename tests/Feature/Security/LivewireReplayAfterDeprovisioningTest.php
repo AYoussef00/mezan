@@ -197,7 +197,7 @@ it('still signs out a disabled account that replays a snapshot', function () {
 
     $wasActive = $this->bank->fresh()->is_active;
 
-    livewireReplay($snapshot, [['toggleActive', $this->bank->id]])->assertRedirect(route('login'));
+    livewireReplay($snapshot, [['toggleActive', $this->bank->id]])->assertRedirect(route('account.disabled'));
 
     expect($this->bank->fresh()->is_active)->toBe($wasActive);
 });

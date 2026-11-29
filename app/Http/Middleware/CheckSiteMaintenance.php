@@ -29,6 +29,7 @@ class CheckSiteMaintenance
     private const ALLOWED_PATHS = [
         'login',
         'logout',
+        'account-disabled',
         'two-factor-challenge',
         'forgot-password',
         'reset-password',

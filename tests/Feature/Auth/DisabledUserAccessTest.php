@@ -16,7 +16,7 @@ it('signs out a user who is disabled mid-session', function () {
 
     $this->actingAs($user)
         ->get(route('companies.picker'))
-        ->assertRedirect(route('login'));
+        ->assertRedirect(route('account.disabled'));
 
     expect(Auth::check())->toBeFalse();
 });
@@ -28,9 +28,16 @@ it('refuses a login with correct credentials once disabled', function () {
     $this->post(route('login'), [
         'email' => 'locked@example.com',
         'password' => 'password',
-    ])->assertSessionHasErrors('email');
+    ])->assertRedirect(route('account.disabled'));
 
     $this->assertGuest();
+});
+
+it('shows the account-disabled page with customer-service contact details', function () {
+    $this->get(route('account.disabled'))
+        ->assertOk()
+        ->assertSee('data-test="account-disabled-page"', false)
+        ->assertSee('data-test="account-disabled-contact"', false);
 });
 
 it('lets the user back in once re-enabled', function () {
@@ -38,7 +45,7 @@ it('lets the user back in once re-enabled', function () {
     $user->forceFill(['disabled_at' => now()])->save();
 
     $this->post(route('login'), ['email' => 'freed@example.com', 'password' => 'password'])
-        ->assertSessionHasErrors('email');
+        ->assertRedirect(route('account.disabled'));
 
     $user->forceFill(['disabled_at' => null])->save();
 

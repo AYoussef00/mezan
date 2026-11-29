@@ -32,6 +32,7 @@ Disallow: /portal/
 Disallow: /docs
 Disallow: /livewire
 Disallow: /interest-requests
+Disallow: /account-disabled
 
 Sitemap: {$sitemap}
 

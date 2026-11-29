@@ -254,7 +254,12 @@ main table th button.flex,
 }
 
 .mizan-company-switcher__brand {
-    padding-inline: 0.1rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    padding-block: 0.35rem 0.15rem;
+    padding-inline: 0.35rem;
 }
 
 /* Platform wordmark image */
@@ -281,7 +286,12 @@ main table th button.flex,
 }
 
 .mizan-company-switcher__logo.mizan-wordmark {
-    height: 1.2rem;
+    height: 2.1rem;
+    max-width: 100%;
+}
+
+.mizan-company-switcher__logo .mizan-wordmark__image {
+    max-width: 100%;
 }
 
 .mizan-auth-cloud__logo.mizan-wordmark {

@@ -4,6 +4,7 @@ use App\Enums\InterestRequestStatus;
 use App\Models\InterestRequest;
 use App\Models\User;
 use App\Support\InterestRequestOptions;
+use Illuminate\Support\Facades\Schema;
 use Laravel\Fortify\Features;
 use Livewire\Livewire;
 
@@ -11,8 +12,9 @@ beforeEach(function () {
     $this->skipUnlessFortifyHas(Features::twoFactorAuthentication());
 });
 
-it('stores a marketing interest request from the public form', function () {
-    $payload = [
+function validInterestPayload(): array
+{
+    return [
         'name' => 'عبدالله السبيعي',
         'company' => 'مؤسسة الأفق',
         'phone' => '0512345678',
@@ -21,8 +23,10 @@ it('stores a marketing interest request from the public form', function () {
         'team_size' => InterestRequestOptions::TEAM_SIZES[0],
         'needs' => [InterestRequestOptions::NEEDS[0], InterestRequestOptions::NEEDS[1]],
     ];
+}
 
-    $this->postJson(route('interest-requests.store'), $payload)
+it('stores a marketing interest request from the public form', function () {
+    $this->postJson(route('interest-requests.store'), validInterestPayload())
         ->assertCreated()
         ->assertJsonPath('message', 'تم استلام طلبك بنجاح.');
 
@@ -30,6 +34,20 @@ it('stores a marketing interest request from the public form', function () {
         'email' => 'abdullah@example.com',
         'company_name' => 'مؤسسة الأفق',
         'status' => InterestRequestStatus::New->value,
+    ]);
+});
+
+it('creates the interest_requests table if it is missing then stores the lead', function () {
+    Schema::dropIfExists('interest_requests');
+    expect(Schema::hasTable('interest_requests'))->toBeFalse();
+
+    $this->postJson(route('interest-requests.store'), validInterestPayload())
+        ->assertCreated()
+        ->assertJsonPath('message', 'تم استلام طلبك بنجاح.');
+
+    $this->assertDatabaseHas('interest_requests', [
+        'email' => 'abdullah@example.com',
+        'company_name' => 'مؤسسة الأفق',
     ]);
 });
 

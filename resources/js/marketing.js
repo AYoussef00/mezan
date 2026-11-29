@@ -244,6 +244,7 @@ function initContactForm() {
             const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
             const response = await fetch('/interest-requests', {
                 method: 'POST',
+                credentials: 'same-origin',
                 headers: {
                     Accept: 'application/json',
                     'Content-Type': 'application/json',
@@ -272,9 +273,13 @@ function initContactForm() {
                     shown = true;
                 });
                 if (!shown) {
-                    const message = payload.message && payload.message !== 'Server Error'
-                        ? payload.message
-                        : genericSubmitError;
+                    const rawMessage = payload.message || '';
+                    let message = genericSubmitError;
+                    if (rawMessage === 'CSRF token mismatch.') {
+                        message = 'انتهت صلاحية الجلسة. حدّث الصفحة وحاول مرة ثانية.';
+                    } else if (rawMessage && rawMessage !== 'Server Error') {
+                        message = rawMessage;
+                    }
                     showError('email', message);
                 }
                 return;

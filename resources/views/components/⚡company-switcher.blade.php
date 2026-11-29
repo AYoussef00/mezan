@@ -40,20 +40,20 @@ new class extends Component {
     <a
         href="{{ route('dashboard') }}"
         wire:navigate
-        class="mizan-company-switcher__brand mb-3 block w-full in-data-flux-sidebar-collapsed-desktop:hidden"
+        class="mizan-company-switcher__brand mb-3 w-full in-data-flux-sidebar-collapsed-desktop:hidden"
         aria-label="{{ $appName }}"
     >
         <x-brand-wordmark class="mizan-company-switcher__logo" />
     </a>
 
-    {{-- Collapsed desktop: single-letter mark --}}
+    {{-- Collapsed desktop: compact mark --}}
     <a
         href="{{ route('dashboard') }}"
         wire:navigate
         class="mb-2 hidden size-10 items-center justify-center in-data-flux-sidebar-collapsed-desktop:flex"
         aria-label="{{ $appName }}"
     >
-        <x-brand-wordmark mark />
+        <x-brand-wordmark mark class="mizan-company-switcher__logo--collapsed" />
     </a>
 
     <flux:dropdown position="bottom" align="start">

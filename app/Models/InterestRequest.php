@@ -7,6 +7,8 @@ use Database\Factories\InterestRequestFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Schema;
+use Throwable;
 
 /**
  * A signup / interest lead submitted from the public marketing form.
@@ -88,6 +90,14 @@ class InterestRequest extends Model
 
     public static function newCount(): int
     {
-        return static::query()->where('status', InterestRequestStatus::New)->count();
+        try {
+            if (! Schema::hasTable((new static)->getTable())) {
+                return 0;
+            }
+
+            return static::query()->where('status', InterestRequestStatus::New)->count();
+        } catch (Throwable) {
+            return 0;
+        }
     }
 }

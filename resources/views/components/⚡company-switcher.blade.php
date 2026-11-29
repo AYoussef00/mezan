@@ -33,23 +33,30 @@ new class extends Component {
 
 @php
     $current = $this->currentCompany();
-    // Sidebar is a light canvas (#FAF9F5) — always use the dark wordmark once.
-    // (A dual light/dark <img> pair was stacking because CSS `display:block`
-    // overrode Tailwind's `hidden` / `dark:hidden` utilities.)
+    $appName = (string) config('app.name', 'MIZAN');
     $logo = (string) (config('brand.logo') ?: config('brand.logo_dark'));
+    $logoDark = (string) (config('brand.logo_dark') ?: config('brand.logo'));
+    $mark = file_exists(public_path('logo/mizan-mark.png')) ? '/logo/mizan-mark.png' : $logo;
+    $markLight = file_exists(public_path('logo/mizan-mark-light.png')) ? '/logo/mizan-mark-light.png' : $logoDark;
 @endphp
 <div class="mizan-company-switcher w-full min-w-0" data-test="company-switcher">
-    {{-- Single MIZAN wordmark above the company name --}}
+    {{-- Platform wordmark above the company name. Dual imgs use !important
+         display so the component CSS `display:block` cannot stack both. --}}
     <a
         href="{{ route('dashboard') }}"
         wire:navigate
         class="mizan-company-switcher__brand mb-3 block w-full in-data-flux-sidebar-collapsed-desktop:hidden"
-        aria-label="{{ config('app.name', 'MIZAN') }}"
+        aria-label="{{ $appName }}"
     >
         <img
             src="{{ $logo }}"
-            alt="{{ config('app.name', 'MIZAN') }}"
-            class="mizan-company-switcher__logo"
+            alt="{{ $appName }}"
+            class="mizan-company-switcher__logo dark:!hidden"
+        />
+        <img
+            src="{{ $logoDark }}"
+            alt="{{ $appName }}"
+            class="mizan-company-switcher__logo !hidden dark:!block"
         />
     </a>
 
@@ -58,13 +65,10 @@ new class extends Component {
         href="{{ route('dashboard') }}"
         wire:navigate
         class="mb-2 hidden size-10 items-center justify-center in-data-flux-sidebar-collapsed-desktop:flex"
-        aria-label="{{ config('app.name', 'MIZAN') }}"
+        aria-label="{{ $appName }}"
     >
-        <img
-            src="{{ file_exists(public_path('logo/mizan-mark.png')) ? '/logo/mizan-mark.png' : $logo }}"
-            alt="{{ config('app.name', 'MIZAN') }}"
-            class="size-8 object-contain"
-        />
+        <img src="{{ $mark }}" alt="{{ $appName }}" class="size-8 object-contain dark:!hidden" />
+        <img src="{{ $markLight }}" alt="{{ $appName }}" class="size-8 object-contain !hidden dark:!block" />
     </a>
 
     <flux:dropdown position="bottom" align="start">

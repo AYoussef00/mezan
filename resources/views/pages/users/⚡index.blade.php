@@ -2,6 +2,7 @@
 
 use App\Actions\Users\ProvisionUser;
 use App\Enums\SecurityEvent;
+use App\Enums\SubscriptionBillingCycle;
 use App\Models\Company;
 use App\Models\SubscriptionPlan;
 use App\Models\User;
@@ -36,6 +37,8 @@ new #[Title('Users')] class extends Component {
 
     public string $subscription_ends_at = '';
 
+    public string $billing_cycle = 'yearly';
+
     public function mount(Company $company): void
     {
         // Same gate as the sidebar item — company Admin/Owner alone is not enough.
@@ -44,6 +47,7 @@ new #[Title('Users')] class extends Component {
         $this->company = $company;
         $this->subscription_starts_at = now()->toDateString();
         $this->subscription_ends_at = now()->addYear()->toDateString();
+        $this->billing_cycle = SubscriptionBillingCycle::Yearly->value;
     }
 
     public function updatedSearch(): void
@@ -57,10 +61,12 @@ new #[Title('Users')] class extends Component {
             return;
         }
 
-        // Default a year from the start date when picking a plan; admin can still edit.
-        if ($this->subscription_ends_at === '' || $this->subscription_ends_at <= $this->subscription_starts_at) {
-            $this->subscription_ends_at = \Illuminate\Support\Carbon::parse($this->subscription_starts_at)->addYear()->toDateString();
-        }
+        $this->syncEndsFromCycle();
+    }
+
+    public function updatedBillingCycle(string $value): void
+    {
+        $this->syncEndsFromCycle();
     }
 
     public function createUser(ProvisionUser $provisioner, SecurityLogRecorder $recorder): void
@@ -75,24 +81,44 @@ new #[Title('Users')] class extends Component {
             'subscription_plan_id' => $this->subscription_plan_id,
             'subscription_starts_at' => $this->subscription_starts_at,
             'subscription_ends_at' => $this->subscription_ends_at,
-        ]);
+            'billing_cycle' => $this->billing_cycle,
+        ], $this->company);
 
         $recorder->record(SecurityEvent::UserUpdatedByAdmin, $user, metadata: [
             'action' => 'provisioned',
             'actor' => Auth::user()?->email,
             'subscription_plan_id' => $user->subscription_plan_id,
             'subscription_ends_at' => optional($user->subscription_ends_at)?->toDateString(),
+            'subscription_invoice_id' => $user->subscription_invoice_id,
+            'billing_cycle' => $this->billing_cycle,
         ]);
+
+        $invoiceNo = $user->subscriptionInvoice?->invoice_no;
 
         $this->reset('name', 'email', 'password', 'password_confirmation', 'subscription_plan_id');
         $this->subscription_starts_at = now()->toDateString();
+        $this->billing_cycle = SubscriptionBillingCycle::Yearly->value;
         $this->subscription_ends_at = now()->addYear()->toDateString();
         $this->resetPage();
 
         Flux::toast(
             variant: 'success',
-            text: __(':name can sign in now and will land on company setup.', ['name' => $user->name]),
+            text: $invoiceNo
+                ? __(':name can sign in now. Sales invoice :invoice was posted.', ['name' => $user->name, 'invoice' => $invoiceNo])
+                : __(':name can sign in now and will land on company setup.', ['name' => $user->name]),
         );
+    }
+
+    private function syncEndsFromCycle(): void
+    {
+        if ($this->subscription_starts_at === '') {
+            return;
+        }
+
+        $start = \Illuminate\Support\Carbon::parse($this->subscription_starts_at);
+        $this->subscription_ends_at = $this->billing_cycle === SubscriptionBillingCycle::Monthly->value
+            ? $start->copy()->addMonth()->toDateString()
+            : $start->copy()->addYear()->toDateString();
     }
 
     #[Computed]
@@ -109,7 +135,7 @@ new #[Title('Users')] class extends Component {
     public function users()
     {
         return User::query()
-            ->with('subscriptionPlan')
+            ->with(['subscriptionPlan', 'subscriptionInvoice'])
             ->withCount('companies')
             ->when($this->search !== '', function ($query) {
                 $term = '%'.$this->search.'%';
@@ -164,7 +190,7 @@ new #[Title('Users')] class extends Component {
             />
         </div>
 
-        <div class="grid gap-4 sm:grid-cols-3">
+        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <flux:select wire:model.live="subscription_plan_id" :label="__('Subscription plan')" required data-test="provision-plan">
                 <flux:select.option value="">{{ __('Select a plan') }}</flux:select.option>
                 @foreach ($this->plans as $plan)
@@ -173,9 +199,17 @@ new #[Title('Users')] class extends Component {
                     </flux:select.option>
                 @endforeach
             </flux:select>
+            <flux:select wire:model.live="billing_cycle" :label="__('Billing cycle')" required data-test="provision-cycle">
+                @foreach (SubscriptionBillingCycle::cases() as $cycle)
+                    <flux:select.option value="{{ $cycle->value }}">{{ $cycle->label() }}</flux:select.option>
+                @endforeach
+            </flux:select>
             <flux:input wire:model="subscription_starts_at" type="date" :label="__('Subscription starts')" required data-test="provision-starts" />
             <flux:input wire:model="subscription_ends_at" type="date" :label="__('Subscription ends')" required data-test="provision-ends" />
         </div>
+        <flux:text class="text-sm text-muted-foreground">
+            {{ __('A posted sales invoice for the plan price will be created in this organization and counted in sales.') }}
+        </flux:text>
 
         @if ($this->plans->isEmpty())
             <flux:callout variant="warning" icon="exclamation-triangle">
@@ -211,6 +245,7 @@ new #[Title('Users')] class extends Component {
                     <th class="px-4 py-2 text-left">{{ __('Username (email)') }}</th>
                     <th class="px-4 py-2 text-left">{{ __('Status') }}</th>
                     <th class="px-4 py-2 text-left">{{ __('Plan') }}</th>
+                    <th class="px-4 py-2 text-left">{{ __('Invoice') }}</th>
                     <th class="px-4 py-2 text-left">{{ __('Ends') }}</th>
                     <th class="px-4 py-2 text-left">{{ __('Joined') }}</th>
                 </tr>
@@ -235,12 +270,13 @@ new #[Title('Users')] class extends Component {
                             @endif
                         </td>
                         <td class="px-4 py-2 text-muted-foreground">{{ $user->subscriptionPlan?->name ?? '—' }}</td>
+                        <td class="px-4 py-2 text-muted-foreground">{{ $user->subscriptionInvoice?->invoice_no ?? '—' }}</td>
                         <td class="px-4 py-2 text-muted-foreground">{{ $user->subscription_ends_at?->format('Y-m-d') ?? '—' }}</td>
                         <td class="px-4 py-2 text-muted-foreground">{{ $user->created_at?->timezone(config('app.timezone'))->format('Y-m-d') }}</td>
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="6" class="px-4 py-6 text-center text-muted-foreground">{{ __('No users yet.') }}</td>
+                        <td colspan="7" class="px-4 py-6 text-center text-muted-foreground">{{ __('No users yet.') }}</td>
                     </tr>
                 @endforelse
             </tbody>

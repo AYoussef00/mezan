@@ -1,6 +1,9 @@
 <?php
 
 use App\Enums\CompanyRole;
+use App\Enums\InvoiceStatus;
+use App\Enums\SubscriptionBillingCycle;
+use App\Models\Invoice;
 use App\Models\SubscriptionPlan;
 use App\Models\User;
 use Livewire\Livewire;
@@ -39,6 +42,7 @@ it('lets a site admin provision a user without a company', function () {
         ->set('password', 'password')
         ->set('password_confirmation', 'password')
         ->set('subscription_plan_id', (string) $this->plan->id)
+        ->set('billing_cycle', SubscriptionBillingCycle::Yearly->value)
         ->set('subscription_starts_at', now()->toDateString())
         ->set('subscription_ends_at', now()->addYear()->toDateString())
         ->call('createUser')
@@ -51,7 +55,14 @@ it('lets a site admin provision a user without a company', function () {
         ->and($user->email_verified_at)->not->toBeNull()
         ->and($user->site_admin)->toBeFalse()
         ->and($user->subscription_plan_id)->toBe($this->plan->id)
-        ->and($user->subscription_ends_at?->toDateString())->toBe(now()->addYear()->toDateString());
+        ->and($user->subscription_ends_at?->toDateString())->toBe(now()->addYear()->toDateString())
+        ->and($user->subscription_invoice_id)->not->toBeNull();
+
+    $invoice = Invoice::query()->findOrFail($user->subscription_invoice_id);
+
+    expect($invoice->company_id)->toBe($this->company->id)
+        ->and($invoice->status)->toBe(InvoiceStatus::Posted)
+        ->and($invoice->total_cents)->toBe((int) round(((float) $this->plan->yearly_price) * 100));
 });
 
 it('sends a provisioned user to company setup on login', function () {
@@ -61,6 +72,7 @@ it('sends a provisioned user to company setup on login', function () {
         ->set('password', 'password')
         ->set('password_confirmation', 'password')
         ->set('subscription_plan_id', (string) $this->plan->id)
+        ->set('billing_cycle', SubscriptionBillingCycle::Yearly->value)
         ->set('subscription_starts_at', now()->toDateString())
         ->set('subscription_ends_at', now()->addYear()->toDateString())
         ->call('createUser')

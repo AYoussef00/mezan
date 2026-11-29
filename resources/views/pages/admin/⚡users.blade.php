@@ -1,7 +1,9 @@
 <?php
 
+use App\Actions\Users\BillProvisionedSubscription;
 use App\Concerns\ProfileValidationRules;
 use App\Enums\SecurityEvent;
+use App\Enums\SubscriptionBillingCycle;
 use App\Models\SubscriptionPlan;
 use App\Models\User;
 use App\Support\Locales;
@@ -51,6 +53,10 @@ new #[Title('Site Admin — Users')] class extends Component {
     public string $subscription_starts_at = '';
 
     public string $subscription_ends_at = '';
+
+    public string $billing_cycle = 'yearly';
+
+    public bool $issue_invoice = true;
 
     public string $disableReason = '';
 
@@ -102,6 +108,8 @@ new #[Title('Site Admin — Users')] class extends Component {
         $this->subscription_plan_id = $user->subscription_plan_id ? (string) $user->subscription_plan_id : '';
         $this->subscription_starts_at = optional($user->subscription_starts_at)?->toDateString() ?? '';
         $this->subscription_ends_at = optional($user->subscription_ends_at)?->toDateString() ?? '';
+        $this->billing_cycle = SubscriptionBillingCycle::Yearly->value;
+        $this->issue_invoice = true;
 
         Flux::modal('user-form')->show();
     }
@@ -110,7 +118,7 @@ new #[Title('Site Admin — Users')] class extends Component {
      * Save the name/email edit. Profile fields are fillable; subscription
      * columns are force-filled so they cannot be mass-assigned elsewhere.
      */
-    public function saveUser(SecurityLogRecorder $recorder): void
+    public function saveUser(SecurityLogRecorder $recorder, BillProvisionedSubscription $biller): void
     {
         abort_unless(auth()->user()?->site_admin, 404);
 
@@ -130,8 +138,12 @@ new #[Title('Site Admin — Users')] class extends Component {
                 'required_with:subscription_plan_id',
                 'after_or_equal:subscription_starts_at',
             ],
+            'billing_cycle' => ['required', Rule::enum(SubscriptionBillingCycle::class)],
+            'issue_invoice' => ['boolean'],
         ]);
         $validated['locale'] = filled($validated['locale'] ?? null) ? $validated['locale'] : null;
+
+        $previousEnds = optional($user->subscription_ends_at)?->toDateString();
 
         $user->fill(collect($validated)->only(['name', 'email', 'locale'])->all());
 
@@ -149,15 +161,46 @@ new #[Title('Site Admin — Users')] class extends Component {
             'subscription_ends_at' => $validated['subscription_ends_at'] ?: null,
         ])->save();
 
+        $invoiceNo = null;
+        $shouldBill = $this->issue_invoice
+            && filled($validated['subscription_plan_id'])
+            && filled($validated['subscription_ends_at'])
+            && (
+                $user->subscription_invoice_id === null
+                || $previousEnds !== $validated['subscription_ends_at']
+            );
+
+        if ($shouldBill) {
+            $billingCompany = auth()->user()?->currentCompany;
+            abort_unless($billingCompany !== null, 422);
+
+            $plan = SubscriptionPlan::query()->findOrFail((int) $validated['subscription_plan_id']);
+            $invoice = $biller->handle(
+                user: $user->fresh(),
+                plan: $plan,
+                cycle: SubscriptionBillingCycle::from($validated['billing_cycle']),
+                company: $billingCompany,
+                invoiceDate: $validated['subscription_starts_at'] ?: now()->toDateString(),
+            );
+            $invoiceNo = $invoice->invoice_no;
+            $user->refresh();
+        }
+
         $recorder->record(SecurityEvent::UserUpdatedByAdmin, $user, metadata: [
             'action' => 'profile_updated',
             'actor' => auth()->user()?->email,
             'subscription_plan_id' => $user->subscription_plan_id,
             'subscription_ends_at' => optional($user->subscription_ends_at)?->toDateString(),
+            'subscription_invoice_id' => $user->subscription_invoice_id,
         ]);
 
         Flux::modal('user-form')->close();
-        Flux::toast(variant: 'success', text: __('User updated.'));
+        Flux::toast(
+            variant: 'success',
+            text: $invoiceNo
+                ? __('User updated. Sales invoice :invoice was posted.', ['invoice' => $invoiceNo])
+                : __('User updated.'),
+        );
     }
 
     /* @chisel-email-verification */
@@ -534,9 +577,22 @@ new #[Title('Site Admin — Users')] class extends Component {
                 @endforeach
             </flux:select>
             <div class="grid gap-4 sm:grid-cols-2">
+                <flux:select wire:model="billing_cycle" :label="__('Billing cycle')" data-test="user-cycle">
+                    @foreach (SubscriptionBillingCycle::cases() as $cycle)
+                        <flux:select.option value="{{ $cycle->value }}">{{ $cycle->label() }}</flux:select.option>
+                    @endforeach
+                </flux:select>
+                <div class="flex items-end pb-1">
+                    <flux:switch wire:model="issue_invoice" :label="__('Post sales invoice')" />
+                </div>
+            </div>
+            <div class="grid gap-4 sm:grid-cols-2">
                 <flux:input wire:model="subscription_starts_at" type="date" :label="__('Starts')" data-test="user-starts" />
                 <flux:input wire:model="subscription_ends_at" type="date" :label="__('Ends')" data-test="user-ends" />
             </div>
+            <flux:text class="text-sm text-muted-foreground">
+                {{ __('When enabled, a posted invoice for the plan price is created in your current organization.') }}
+            </flux:text>
 
             {{-- @chisel-email-verification --}}
             <flux:text class="text-sm text-muted-foreground">

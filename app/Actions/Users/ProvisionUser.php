@@ -4,6 +4,9 @@ namespace App\Actions\Users;
 
 use App\Concerns\PasswordValidationRules;
 use App\Concerns\ProfileValidationRules;
+use App\Enums\SubscriptionBillingCycle;
+use App\Models\Company;
+use App\Models\SubscriptionPlan;
 use App\Models\User;
 use App\Support\Legal\LegalDocuments;
 use Illuminate\Support\Facades\Validator;
@@ -20,10 +23,15 @@ use Illuminate\Validation\ValidationException;
  *
  * Every provisioned login must be tied to an active subscription plan with
  * start and end dates — expired accounts are held on the renew screen.
+ * A posted sales invoice is booked in the operator company for the plan price.
  */
 class ProvisionUser
 {
     use PasswordValidationRules, ProfileValidationRules;
+
+    public function __construct(
+        private readonly BillProvisionedSubscription $biller,
+    ) {}
 
     /**
      * @param  array{
@@ -33,12 +41,14 @@ class ProvisionUser
      *     password_confirmation?: string,
      *     subscription_plan_id: int|string,
      *     subscription_starts_at: string,
-     *     subscription_ends_at: string
+     *     subscription_ends_at: string,
+     *     billing_cycle: string
      * }  $input
+     * @param  Company  $billingCompany  Organization books that record the sale
      *
      * @throws ValidationException
      */
-    public function handle(array $input): User
+    public function handle(array $input, Company $billingCompany): User
     {
         $validated = Validator::make($input, [
             ...$this->profileRules(),
@@ -50,7 +60,11 @@ class ProvisionUser
             ],
             'subscription_starts_at' => ['required', 'date'],
             'subscription_ends_at' => ['required', 'date', 'after_or_equal:subscription_starts_at'],
+            'billing_cycle' => ['required', Rule::enum(SubscriptionBillingCycle::class)],
         ])->validate();
+
+        $plan = SubscriptionPlan::query()->findOrFail((int) $validated['subscription_plan_id']);
+        $cycle = SubscriptionBillingCycle::from($validated['billing_cycle']);
 
         $user = User::create([
             'name' => $validated['name'],
@@ -63,7 +77,7 @@ class ProvisionUser
         // Subscription columns are not mass-assignable.
         $user->forceFill([
             'email_verified_at' => now(),
-            'subscription_plan_id' => (int) $validated['subscription_plan_id'],
+            'subscription_plan_id' => $plan->id,
             'subscription_starts_at' => $validated['subscription_starts_at'],
             'subscription_ends_at' => $validated['subscription_ends_at'],
         ])->save();
@@ -71,6 +85,14 @@ class ProvisionUser
         $legal = app(LegalDocuments::class);
         $legal->record($user, $legal->requiring()->pluck('key')->all());
 
-        return $user;
+        $this->biller->handle(
+            user: $user->fresh(),
+            plan: $plan,
+            cycle: $cycle,
+            company: $billingCompany,
+            invoiceDate: $validated['subscription_starts_at'],
+        );
+
+        return $user->fresh();
     }
 }

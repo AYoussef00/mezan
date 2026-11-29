@@ -90,6 +90,16 @@ class User extends Authenticatable implements HasLocalePreference, MustVerifyEma
     }
 
     /**
+     * The most recent platform-subscription sales invoice booked for this login.
+     *
+     * @return BelongsTo<Invoice, $this>
+     */
+    public function subscriptionInvoice(): BelongsTo
+    {
+        return $this->belongsTo(Invoice::class, 'subscription_invoice_id');
+    }
+
+    /**
      * Whether this account must renew before using the app.
      *
      * Site admins are never gated. Users with no end date are treated as

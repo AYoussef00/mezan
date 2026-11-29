@@ -1,6 +1,9 @@
 @props(['heading' => '', 'subheading' => '', 'contentClass' => 'max-w-4xl'])
 
-@php($openTicketCount = \App\Models\SupportTicket::query()->where('status', \App\Enums\SupportTicketStatus::Open)->count())
+@php
+    $openTicketCount = \App\Models\SupportTicket::query()->where('status', \App\Enums\SupportTicketStatus::Open)->count();
+    $newInterestRequestCount = \App\Models\InterestRequest::newCount();
+@endphp
 
 <section class="w-full">
     <div class="relative mb-6 w-full">
@@ -18,6 +21,17 @@
                 <flux:navlist.item icon="envelope" :href="route('admin.mail')" :current="request()->routeIs('admin.mail')" wire:navigate>{{ __('Email') }}</flux:navlist.item>
                 <flux:navlist.item icon="users" :href="route('admin.users')" :current="request()->routeIs('admin.users')" wire:navigate>{{ __('Users') }}</flux:navlist.item>
                 <flux:navlist.item icon="credit-card" :href="route('admin.plans')" :current="request()->routeIs('admin.plans')" wire:navigate>{{ __('Subscriptions') }}</flux:navlist.item>
+                <flux:navlist.item
+                    icon="inbox"
+                    :href="route('admin.requests')"
+                    :current="request()->routeIs('admin.requests')"
+                    :badge="$newInterestRequestCount > 0 ? $newInterestRequestCount : null"
+                    badge-color="red"
+                    badge:variant="solid"
+                    badge:class="!inline-flex !h-5 !min-w-5 !items-center !justify-center !rounded-full !px-1.5"
+                    wire:navigate
+                    data-test="admin-nav-requests"
+                >{{ __('Requests') }}</flux:navlist.item>
                 <flux:navlist.item icon="lifebuoy" :href="route('admin.support')" :current="request()->routeIs('admin.support*')" :badge="$openTicketCount > 0 ? $openTicketCount : null" badge-color="amber" wire:navigate>{{ __('Support') }}</flux:navlist.item>
                 <flux:navlist.item icon="building-office-2" :href="route('admin.companies')" :current="request()->routeIs('admin.companies')" wire:navigate>{{ __('Companies') }}</flux:navlist.item>
             </flux:navlist>

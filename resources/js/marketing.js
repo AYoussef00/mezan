@@ -156,7 +156,7 @@ function initContactForm() {
         });
     });
 
-    form.addEventListener('submit', (event) => {
+    form.addEventListener('submit', async (event) => {
         event.preventDefault();
         clearErrors();
 
@@ -203,8 +203,57 @@ function initContactForm() {
             return;
         }
 
-        form.hidden = true;
-        success.hidden = false;
+        const submitBtn = form.querySelector('button[type="submit"]');
+        if (submitBtn) {
+            submitBtn.disabled = true;
+        }
+
+        try {
+            const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+            const response = await fetch('/interest-requests', {
+                method: 'POST',
+                headers: {
+                    Accept: 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': csrf,
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+                body: JSON.stringify({
+                    name,
+                    company,
+                    phone,
+                    email,
+                    activity,
+                    team_size: size,
+                    needs,
+                }),
+            });
+
+            if (!response.ok) {
+                const payload = await response.json().catch(() => ({}));
+                const errors = payload.errors || {};
+                let shown = false;
+                Object.entries(errors).forEach(([key, messages]) => {
+                    const field = key === 'team_size' ? 'size' : key.replace(/\.\d+$/, '');
+                    const message = Array.isArray(messages) ? messages[0] : String(messages);
+                    showError(field, message);
+                    shown = true;
+                });
+                if (!shown) {
+                    showError('email', payload.message || 'تعذر إرسال الطلب، حاول مرة أخرى.');
+                }
+                return;
+            }
+
+            form.hidden = true;
+            success.hidden = false;
+        } catch {
+            showError('email', 'تعذر الاتصال بالخادم، حاول مرة أخرى.');
+        } finally {
+            if (submitBtn) {
+                submitBtn.disabled = false;
+            }
+        }
     });
 
     resetBtn?.addEventListener('click', () => {

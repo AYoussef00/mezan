@@ -41,7 +41,7 @@
 }
 
 :root {
-    /* Brand canvas — #FAF9F5 (warm ivory). Action accent stays teal for contrast. */
+    /* Brand canvas — #FAF9F5 (warm ivory). Action accent: brand violet #430FF6. */
     --mizan-canvas: #faf9f5;
     --radius: 0.875rem;
     --background: var(--mizan-canvas);
@@ -54,8 +54,8 @@
     --secondary-foreground: oklch(0.34 0.02 230);
     --border: color-mix(in srgb, var(--mizan-canvas) 55%, #d9d4c8);
     --input: color-mix(in srgb, var(--mizan-canvas) 55%, #d9d4c8);
-    --ring: oklch(0.52 0.1 172);
-    --primary: oklch(0.52 0.1 172);
+    --ring: oklch(0.47 0.29 275);
+    --primary: oklch(0.47 0.29 275);
     --primary-foreground: oklch(1 0 0);
     --accent: oklch(0.31 0.035 233);
     --accent-foreground: var(--mizan-canvas);
@@ -82,9 +82,9 @@
     --secondary-foreground: oklch(0.82 0.01 210);
     --border: oklch(0.32 0.018 236);
     --input: oklch(0.32 0.018 236);
-    --ring: oklch(0.75 0.12 200);
-    --primary: oklch(0.78 0.115 199);
-    --primary-foreground: oklch(0.20 0.03 236);
+    --ring: oklch(0.72 0.22 275);
+    --primary: oklch(0.72 0.22 275);
+    --primary-foreground: oklch(0.20 0.05 275);
     --accent: oklch(0.74 0.05 220);
     --accent-foreground: oklch(0.20 0.03 235);
     --positive: oklch(0.74 0.15 155);
@@ -98,9 +98,9 @@
     --sidebar-foreground: oklch(0.85 0.01 210);
     --sidebar-border: oklch(0.29 0.018 236);
 
-    /* Hold the teal Flux accent in dark mode. Flux's dist CSS ships a
+    /* Hold the brand violet Flux accent in dark mode. Flux's dist CSS ships a
      * `.dark { --color-accent: white }`; this unlayered .dark rule sits later in
-     * source order and wins. var(--primary) resolves to the dark teal above. */
+     * source order and wins. var(--primary) resolves to the dark violet above. */
     --color-accent: var(--primary);
     --color-accent-content: var(--primary);
     --color-accent-foreground: var(--primary-foreground);
@@ -122,24 +122,22 @@
     --color-zinc-900: #171717;
     --color-zinc-950: #0a0a0a;
 
-    /* Flux accent rebridged to the Tidewater teal. --primary is redefined inside
-     * .dark, so var() makes the accent track light/dark automatically — no
-     * separate dark override needed. */
+    /* Flux accent rebridged to brand violet #430FF6. --primary is redefined
+     * inside .dark, so var() makes the accent track light/dark automatically. */
     --color-accent: var(--primary);
     --color-accent-content: var(--primary);
     --color-accent-foreground: var(--primary-foreground);
 }
 
 /*
- * Brand teal accent, scoped to the auth layouts only (login/register/forgot
- * password). Uses the navy logo color for foreground text — white-on-teal
- * fails WCAG AA (~2.1:1) whereas navy-on-teal passes AAA (~8.4:1). Declared
- * outside @layer so it wins over the .dark theme-layer accent for descendants.
+ * Brand violet accent, scoped to the auth layouts only (login/register/forgot
+ * password). White on #430FF6 clears WCAG AA for UI chrome. Declared outside
+ * @layer so it wins over the .dark theme-layer accent for descendants.
  */
 .auth-brand {
-    --color-accent: #21c6de;
-    --color-accent-content: #21c6de;
-    --color-accent-foreground: #0f1b2a;
+    --color-accent: #430ff6;
+    --color-accent-content: #430ff6;
+    --color-accent-foreground: #ffffff;
 }
 
 @layer base {
@@ -215,7 +213,7 @@ main table th button.flex,
 
 /* ─── App sidebar (CommerceOS-style structure) ───────────────────────────── */
 .mizan-sidebar {
-    --mizan-nav-accent: var(--color-accent-content, #0c7f91);
+    --mizan-nav-accent: var(--color-accent-content, #430ff6);
 }
 
 .mizan-sidebar [data-flux-sidebar-item] {
@@ -270,10 +268,10 @@ main table th button.flex,
 .mizan-auth-cloud {
     --mizan-navy: oklch(0.29 0.045 235);
     --mizan-navy-fg: oklch(0.98 0.006 95);
-    --mizan-primary: oklch(0.52 0.1 172);
+    --mizan-primary: oklch(0.47 0.29 275);
     --mizan-primary-fg: #fff;
     --mizan-gold: oklch(0.73 0.08 80);
-    --mizan-mint: oklch(0.945 0.03 165);
+    --mizan-mint: oklch(0.95 0.04 275);
     --mizan-ivory: #faf9f5;
     --mizan-border: color-mix(in srgb, #faf9f5 55%, #d9d4c8);
     --mizan-muted: oklch(0.5 0.02 240);
@@ -432,7 +430,7 @@ main table th button.flex,
     inset: 0;
     pointer-events: none;
     mask-image: radial-gradient(70% 60% at 70% 20%, black, transparent);
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cg fill='none' stroke='%23087F69' stroke-opacity='.09' stroke-width='1'%3E%3Cpath d='M32 6l7.6 18.4L58 32l-18.4 7.6L32 58l-7.6-18.4L6 32l18.4-7.6z'/%3E%3Crect x='17' y='17' width='30' height='30' transform='rotate(45 32 32)'/%3E%3C/g%3E%3C/svg%3E");
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cg fill='none' stroke='%23430FF6' stroke-opacity='.09' stroke-width='1'%3E%3Cpath d='M32 6l7.6 18.4L58 32l-18.4 7.6L32 58l-7.6-18.4L6 32l18.4-7.6z'/%3E%3Crect x='17' y='17' width='30' height='30' transform='rotate(45 32 32)'/%3E%3C/g%3E%3C/svg%3E");
 }
 
 .mizan-auth-cloud__toolbar {

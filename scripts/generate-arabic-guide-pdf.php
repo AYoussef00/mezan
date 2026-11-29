@@ -142,7 +142,7 @@ $pdf->Rect(0, 289, 210, 8, 'F');
 
 $pdf->SetY(70);
 $pdf->SetFont('dejavusans', 'B', 16);
-$pdf->writeHTML('<div dir="rtl" style="text-align:center;font-size:16pt;font-weight:bold;color:#21c6de;">دليل مرجعي للأقسام والشاشات</div>', true, false, true, false, '');
+$pdf->writeHTML('<div dir="rtl" style="text-align:center;font-size:16pt;font-weight:bold;color:#430ff6;">دليل مرجعي للأقسام والشاشات</div>', true, false, true, false, '');
 $pdf->Ln(4);
 $pdf->SetFont('dejavusans', 'B', 24);
 $pdf->writeHTML('<div dir="rtl" style="text-align:center;font-size:24pt;font-weight:bold;color:#ffffff;">شرح كل خانة في نظام <span dir="ltr">MIZAN</span></div>', true, false, true, false, '');

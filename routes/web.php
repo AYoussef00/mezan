@@ -12,6 +12,7 @@ use App\Http\Controllers\EditLockController;
 use App\Http\Controllers\Estimates\PrintEstimateController;
 use App\Http\Controllers\Health\ExchangeRateHealthController;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\InterestRequestController;
 use App\Http\Controllers\Inbound\InboundEmailController;
 use App\Http\Controllers\Invoices\PrintCreditMemoController;
 use App\Http\Controllers\Invoices\PrintInvoiceController;
@@ -51,6 +52,11 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 
 Route::get('/', HomeController::class)->name('home');
+
+// Public marketing interest form (hero “سجّل اهتمامك”). Throttled; no auth.
+Route::post('interest-requests', [InterestRequestController::class, 'store'])
+    ->middleware('throttle:10,1')
+    ->name('interest-requests.store');
 
 // Public liveness probe for the daily provider FX rate fetch (rates:fetch).
 // 200 when every active foreign currency pair is fresh, 503 when any is stale.

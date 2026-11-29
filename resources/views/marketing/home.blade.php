@@ -19,9 +19,9 @@
         ['q' => 'كيف أبدأ؟', 'a' => 'عبّ نموذج التسجيل في أعلى الصفحة، وفريقنا يتواصل معك ويفتح لك الحساب ويرتب عرض توضيحي يناسب نشاطك.'],
     ];
 
-    $activityTypes = ['تجارة', 'خدمات', 'مقاولات', 'تقنية', 'أخرى'];
-    $teamSizes = ['1–10', '11–50', '51–100', 'أكثر من 100'];
-    $needOptions = ['الحسابات', 'الفواتير', 'المبيعات والمشتريات', 'التقارير المالية', 'إدارة العمليات'];
+    $activityTypes = \App\Support\InterestRequestOptions::ACTIVITIES;
+    $teamSizes = \App\Support\InterestRequestOptions::TEAM_SIZES;
+    $needOptions = \App\Support\InterestRequestOptions::NEEDS;
 
     $inputClass = 'h-12 w-full rounded-lg border border-input bg-card px-4 text-sm outline-none transition placeholder:text-muted-foreground/60 focus:border-primary focus:ring-4 focus:ring-primary/10';
 @endphp
@@ -30,6 +30,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>ميزان | خلّ إدارة أعمالك أوضح وحساباتك أرتب</title>
     <meta name="description" content="ميزان يجمع حساباتك وفواتيرك وتقاريرك المالية في منصة سحابية واحدة مصممة للأعمال في السعودية.">
     <meta property="og:title" content="ميزان | محاسبة وإدارة أعمال سحابية">

@@ -3,13 +3,16 @@
 use App\Models\User;
 use App\Support\Legal\LegalDocuments;
 
-test('the login screen uses the cloud mark and full-bleed background', function () {
+test('the login screen uses the marketing-aligned cloud layout', function () {
     $response = $this->get(route('login'));
 
     $response->assertOk();
     $response->assertSee('/logo/mizan-logo-dark.png', false);
-    $response->assertSee('/images/auth-login-bg.jpg', false);
+    $response->assertSee('/logo/mizan-logo.png', false);
     $response->assertSee('mizan-auth-cloud', false);
+    $response->assertSee('mizan-auth-cloud__brand-panel', false);
+    $response->assertSee('data-test="language-switcher"', false);
+    $response->assertDontSee('/images/auth-login-bg.jpg', false);
 });
 
 test('a deployment can point the login logo somewhere else', function () {
@@ -22,6 +25,7 @@ test('a deployment can point the login logo somewhere else', function () {
 
     $response->assertOk();
     $response->assertSee('/storage/brand/logo-dark.png', false);
+    $response->assertSee('/storage/brand/logo.png', false);
     $response->assertDontSee('/logo/mizan-logo-dark.png', false);
 });
 

@@ -1,6 +1,6 @@
 <x-layouts::auth.cloud :title="__('Log in')">
     <div class="mizan-auth-cloud__form flex flex-col gap-5">
-        <x-auth-session-status class="text-center text-white" :status="session('status')" />
+        <x-auth-session-status class="text-center text-primary" :status="session('status')" />
 
         <x-passkey-verify />
 

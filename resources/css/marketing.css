@@ -41,8 +41,10 @@
 }
 
 :root {
+    /* Brand canvas — #FAF9F5 */
+    --mizan-canvas: #faf9f5;
     --radius: 0.75rem;
-    --background: oklch(0.982 0.006 95);
+    --background: var(--mizan-canvas);
     --foreground: oklch(0.27 0.014 240);
     --card: oklch(1 0 0);
     --card-foreground: oklch(0.27 0.014 240);
@@ -50,20 +52,20 @@
     --primary-foreground: oklch(1 0 0);
     --secondary: oklch(0.945 0.03 165);
     --secondary-foreground: oklch(0.29 0.045 235);
-    --muted: oklch(0.955 0.008 95);
+    --muted: color-mix(in srgb, var(--mizan-canvas) 88%, #ebe6da);
     --muted-foreground: oklch(0.5 0.02 240);
     --accent: oklch(0.945 0.03 165);
     --accent-foreground: oklch(0.29 0.045 235);
     --destructive: oklch(0.577 0.2 27);
     --destructive-foreground: oklch(1 0 0);
-    --border: oklch(0.91 0.01 95);
-    --input: oklch(0.89 0.012 95);
+    --border: color-mix(in srgb, var(--mizan-canvas) 55%, #d9d4c8);
+    --input: color-mix(in srgb, var(--mizan-canvas) 45%, #d4cfc2);
     --ring: oklch(0.52 0.1 172);
     --navy: oklch(0.29 0.045 235);
-    --navy-foreground: oklch(0.98 0.006 95);
+    --navy-foreground: var(--mizan-canvas);
     --gold: oklch(0.73 0.08 80);
     --mint: oklch(0.945 0.03 165);
-    --ivory: oklch(0.982 0.006 95);
+    --ivory: var(--mizan-canvas);
 }
 
 @layer base {

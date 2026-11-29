@@ -56,6 +56,7 @@ class EnsureUserHasCompany
             // screen by EnsureLegalAcceptance (which runs first); that screen
             // must stay reachable even before they have a company.
             'legal.accept',
+            'subscription.expired',
             // Email verification now comes *before* onboarding: the welcome
             // wizard sits behind the `verified` middleware, which bounces an
             // unverified user to verification.notice. Without these exemptions

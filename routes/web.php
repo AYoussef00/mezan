@@ -89,6 +89,10 @@ Route::middleware(['auth'])->group(function () {
     // route middleware, so adding `verified` here would bounce a user who owes
     // legal acceptance between the two screens.
     Route::livewire('legal/accept', 'pages::legal.accept')->name('legal.accept');
+
+    // Subscription renew gate — reachable while EnsureSubscriptionActive holds
+    // expired accounts off the rest of the app.
+    Route::livewire('subscription/expired', 'pages::subscription.expired')->name('subscription.expired');
 });
 
 // Edit-lock leases (resources/js/edit-lock.js): the open edit page's heartbeat

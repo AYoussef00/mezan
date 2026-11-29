@@ -11,8 +11,10 @@ use Illuminate\Contracts\Translation\HasLocalePreference;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
+use Illuminate\Support\Carbon;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Str;
 use Laravel\Fortify\Contracts\PasskeyUser;
@@ -60,6 +62,8 @@ class User extends Authenticatable implements HasLocalePreference, MustVerifyEma
             'escape_goes_back' => 'boolean',
             'site_admin' => 'boolean',
             'disabled_at' => 'datetime',
+            'subscription_starts_at' => 'date',
+            'subscription_ends_at' => 'date',
         ];
     }
 
@@ -72,6 +76,46 @@ class User extends Authenticatable implements HasLocalePreference, MustVerifyEma
     public function isDisabled(): bool
     {
         return $this->disabled_at !== null;
+    }
+
+    /**
+     * The plan currently assigned to this login (nullable for site admins /
+     * grandfathered accounts without a plan yet).
+     *
+     * @return BelongsTo<SubscriptionPlan, $this>
+     */
+    public function subscriptionPlan(): BelongsTo
+    {
+        return $this->belongsTo(SubscriptionPlan::class);
+    }
+
+    /**
+     * Whether this account must renew before using the app.
+     *
+     * Site admins are never gated. Users with no end date are treated as
+     * unassigned/legacy and are not blocked here — provisioning requires a
+     * plan + dates for new accounts.
+     */
+    public function subscriptionRequiresRenewal(): bool
+    {
+        if ($this->site_admin) {
+            return false;
+        }
+
+        if ($this->subscription_ends_at === null) {
+            return false;
+        }
+
+        /** @var Carbon $ends */
+        $ends = $this->subscription_ends_at;
+
+        // Inclusive of the end date: access remains valid through that calendar day.
+        return $ends->copy()->endOfDay()->isPast();
+    }
+
+    public function subscriptionIsActive(): bool
+    {
+        return ! $this->subscriptionRequiresRenewal();
     }
 
     /**

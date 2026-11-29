@@ -33,23 +33,24 @@ new class extends Component {
 
 @php
     $current = $this->currentCompany();
-    $logo = (string) config('brand.logo');
-    $logoDark = (string) config('brand.logo_dark');
+    // Sidebar is a light canvas (#FAF9F5) — always use the dark wordmark once.
+    // (A dual light/dark <img> pair was stacking because CSS `display:block`
+    // overrode Tailwind's `hidden` / `dark:hidden` utilities.)
+    $logo = (string) (config('brand.logo') ?: config('brand.logo_dark'));
 @endphp
 <div class="mizan-company-switcher w-full min-w-0" data-test="company-switcher">
-    {{-- Full-width MIZAN wordmark above the company name --}}
+    {{-- Single MIZAN wordmark above the company name --}}
     <a
         href="{{ route('dashboard') }}"
         wire:navigate
-        class="mizan-company-switcher__brand mb-2 block w-full in-data-flux-sidebar-collapsed-desktop:hidden"
+        class="mizan-company-switcher__brand mb-3 block w-full in-data-flux-sidebar-collapsed-desktop:hidden"
         aria-label="{{ config('app.name', 'MIZAN') }}"
     >
-        @if ($logoDark !== '')
-            <img src="{{ $logo }}" alt="{{ config('app.name', 'MIZAN') }}" class="mizan-company-switcher__logo dark:hidden" />
-            <img src="{{ $logoDark }}" alt="{{ config('app.name', 'MIZAN') }}" class="mizan-company-switcher__logo hidden dark:block" />
-        @else
-            <img src="{{ $logo }}" alt="{{ config('app.name', 'MIZAN') }}" class="mizan-company-switcher__logo" />
-        @endif
+        <img
+            src="{{ $logo }}"
+            alt="{{ config('app.name', 'MIZAN') }}"
+            class="mizan-company-switcher__logo"
+        />
     </a>
 
     {{-- Collapsed desktop: square mark only --}}

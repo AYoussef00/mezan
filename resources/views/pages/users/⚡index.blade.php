@@ -3,6 +3,7 @@
 use App\Actions\Users\ProvisionUser;
 use App\Enums\SecurityEvent;
 use App\Models\Company;
+use App\Models\SubscriptionPlan;
 use App\Models\User;
 use App\Services\Audit\SecurityLogRecorder;
 use Flux\Flux;
@@ -29,17 +30,37 @@ new #[Title('Users')] class extends Component {
 
     public string $password_confirmation = '';
 
+    public string $subscription_plan_id = '';
+
+    public string $subscription_starts_at = '';
+
+    public string $subscription_ends_at = '';
+
     public function mount(Company $company): void
     {
         // Same gate as the sidebar item — company Admin/Owner alone is not enough.
         abort_unless(Auth::user()?->can('access-site-admin'), 404);
 
         $this->company = $company;
+        $this->subscription_starts_at = now()->toDateString();
+        $this->subscription_ends_at = now()->addYear()->toDateString();
     }
 
     public function updatedSearch(): void
     {
         $this->resetPage();
+    }
+
+    public function updatedSubscriptionPlanId(string $value): void
+    {
+        if ($value === '' || $this->subscription_starts_at === '') {
+            return;
+        }
+
+        // Default a year from the start date when picking a plan; admin can still edit.
+        if ($this->subscription_ends_at === '' || $this->subscription_ends_at <= $this->subscription_starts_at) {
+            $this->subscription_ends_at = \Illuminate\Support\Carbon::parse($this->subscription_starts_at)->addYear()->toDateString();
+        }
     }
 
     public function createUser(ProvisionUser $provisioner, SecurityLogRecorder $recorder): void
@@ -51,14 +72,21 @@ new #[Title('Users')] class extends Component {
             'email' => $this->email,
             'password' => $this->password,
             'password_confirmation' => $this->password_confirmation,
+            'subscription_plan_id' => $this->subscription_plan_id,
+            'subscription_starts_at' => $this->subscription_starts_at,
+            'subscription_ends_at' => $this->subscription_ends_at,
         ]);
 
         $recorder->record(SecurityEvent::UserUpdatedByAdmin, $user, metadata: [
             'action' => 'provisioned',
             'actor' => Auth::user()?->email,
+            'subscription_plan_id' => $user->subscription_plan_id,
+            'subscription_ends_at' => optional($user->subscription_ends_at)?->toDateString(),
         ]);
 
-        $this->reset('name', 'email', 'password', 'password_confirmation');
+        $this->reset('name', 'email', 'password', 'password_confirmation', 'subscription_plan_id');
+        $this->subscription_starts_at = now()->toDateString();
+        $this->subscription_ends_at = now()->addYear()->toDateString();
         $this->resetPage();
 
         Flux::toast(
@@ -68,9 +96,20 @@ new #[Title('Users')] class extends Component {
     }
 
     #[Computed]
+    public function plans()
+    {
+        return SubscriptionPlan::query()
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->get();
+    }
+
+    #[Computed]
     public function users()
     {
         return User::query()
+            ->with('subscriptionPlan')
             ->withCount('companies')
             ->when($this->search !== '', function ($query) {
                 $term = '%'.$this->search.'%';
@@ -125,8 +164,30 @@ new #[Title('Users')] class extends Component {
             />
         </div>
 
+        <div class="grid gap-4 sm:grid-cols-3">
+            <flux:select wire:model.live="subscription_plan_id" :label="__('Subscription plan')" required data-test="provision-plan">
+                <flux:select.option value="">{{ __('Select a plan') }}</flux:select.option>
+                @foreach ($this->plans as $plan)
+                    <flux:select.option value="{{ $plan->id }}">
+                        {{ $plan->name }} — {{ $plan->formatMonthlyPrice() }}/{{ __('mo') }}
+                    </flux:select.option>
+                @endforeach
+            </flux:select>
+            <flux:input wire:model="subscription_starts_at" type="date" :label="__('Subscription starts')" required data-test="provision-starts" />
+            <flux:input wire:model="subscription_ends_at" type="date" :label="__('Subscription ends')" required data-test="provision-ends" />
+        </div>
+
+        @if ($this->plans->isEmpty())
+            <flux:callout variant="warning" icon="exclamation-triangle">
+                {{ __('Create at least one active subscription plan in Site Admin → Subscriptions before provisioning users.') }}
+                <x-slot:actions>
+                    <flux:button size="sm" :href="route('admin.plans')" wire:navigate>{{ __('Manage plans') }}</flux:button>
+                </x-slot:actions>
+            </flux:callout>
+        @endif
+
         <div class="flex justify-end">
-            <flux:button variant="primary" type="submit" data-test="provision-submit">
+            <flux:button variant="primary" type="submit" data-test="provision-submit" :disabled="$this->plans->isEmpty()">
                 {{ __('Create user') }}
             </flux:button>
         </div>
@@ -149,6 +210,8 @@ new #[Title('Users')] class extends Component {
                     <th class="px-4 py-2 text-left">{{ __('Name') }}</th>
                     <th class="px-4 py-2 text-left">{{ __('Username (email)') }}</th>
                     <th class="px-4 py-2 text-left">{{ __('Status') }}</th>
+                    <th class="px-4 py-2 text-left">{{ __('Plan') }}</th>
+                    <th class="px-4 py-2 text-left">{{ __('Ends') }}</th>
                     <th class="px-4 py-2 text-left">{{ __('Joined') }}</th>
                 </tr>
             </thead>
@@ -163,17 +226,21 @@ new #[Title('Users')] class extends Component {
                         </td>
                         <td class="px-4 py-2">{{ $user->email }}</td>
                         <td class="px-4 py-2">
-                            @if ($user->companies_count === 0)
+                            @if ($user->subscriptionRequiresRenewal())
+                                <flux:badge size="sm" color="red" data-test="status-expired">{{ __('Expired') }}</flux:badge>
+                            @elseif ($user->companies_count === 0)
                                 <flux:badge size="sm" color="amber" data-test="status-pending-setup">{{ __('Pending setup') }}</flux:badge>
                             @else
                                 <flux:badge size="sm" color="green" data-test="status-active">{{ __('Has company') }}</flux:badge>
                             @endif
                         </td>
+                        <td class="px-4 py-2 text-muted-foreground">{{ $user->subscriptionPlan?->name ?? '—' }}</td>
+                        <td class="px-4 py-2 text-muted-foreground">{{ $user->subscription_ends_at?->format('Y-m-d') ?? '—' }}</td>
                         <td class="px-4 py-2 text-muted-foreground">{{ $user->created_at?->timezone(config('app.timezone'))->format('Y-m-d') }}</td>
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="4" class="px-4 py-6 text-center text-muted-foreground">{{ __('No users yet.') }}</td>
+                        <td colspan="6" class="px-4 py-6 text-center text-muted-foreground">{{ __('No users yet.') }}</td>
                     </tr>
                 @endforelse
             </tbody>

@@ -2,6 +2,7 @@
 
 use App\Concerns\ProfileValidationRules;
 use App\Enums\SecurityEvent;
+use App\Models\SubscriptionPlan;
 use App\Models\User;
 use App\Support\Locales;
 use App\Services\Audit\SecurityLogRecorder;
@@ -9,6 +10,7 @@ use App\Services\Security\AccessRevoker;
 use Flux\Flux;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Password;
+use Illuminate\Validation\Rule;
 use Laravel\Fortify\Actions\DisableTwoFactorAuthentication;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
@@ -43,6 +45,12 @@ new #[Title('Site Admin — Users')] class extends Component {
     public string $email = '';
 
     public string $locale = '';
+
+    public string $subscription_plan_id = '';
+
+    public string $subscription_starts_at = '';
+
+    public string $subscription_ends_at = '';
 
     public string $disableReason = '';
 
@@ -91,13 +99,16 @@ new #[Title('Site Admin — Users')] class extends Component {
         $this->name = $user->name;
         $this->email = $user->email;
         $this->locale = $user->locale ?? '';
+        $this->subscription_plan_id = $user->subscription_plan_id ? (string) $user->subscription_plan_id : '';
+        $this->subscription_starts_at = optional($user->subscription_starts_at)?->toDateString() ?? '';
+        $this->subscription_ends_at = optional($user->subscription_ends_at)?->toDateString() ?? '';
 
         Flux::modal('user-form')->show();
     }
 
     /**
-     * Save the name/email edit. Both columns are ordinary fillable profile
-     * fields — the privilege columns are never touched from here.
+     * Save the name/email edit. Profile fields are fillable; subscription
+     * columns are force-filled so they cannot be mass-assigned elsewhere.
      */
     public function saveUser(SecurityLogRecorder $recorder): void
     {
@@ -105,10 +116,24 @@ new #[Title('Site Admin — Users')] class extends Component {
 
         $user = User::findOrFail($this->editingId);
 
-        $validated = $this->validate($this->profileRules($user->id));
+        $validated = $this->validate([
+            ...$this->profileRules($user->id),
+            'subscription_plan_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('subscription_plans', 'id'),
+            ],
+            'subscription_starts_at' => ['nullable', 'date', 'required_with:subscription_plan_id'],
+            'subscription_ends_at' => [
+                'nullable',
+                'date',
+                'required_with:subscription_plan_id',
+                'after_or_equal:subscription_starts_at',
+            ],
+        ]);
         $validated['locale'] = filled($validated['locale'] ?? null) ? $validated['locale'] : null;
 
-        $user->fill($validated);
+        $user->fill(collect($validated)->only(['name', 'email', 'locale'])->all());
 
         /* @chisel-email-verification */
         // A changed address is unproven until the new one is confirmed — same
@@ -118,11 +143,17 @@ new #[Title('Site Admin — Users')] class extends Component {
         }
         /* @end-chisel-email-verification */
 
-        $user->save();
+        $user->forceFill([
+            'subscription_plan_id' => $validated['subscription_plan_id'] ?: null,
+            'subscription_starts_at' => $validated['subscription_starts_at'] ?: null,
+            'subscription_ends_at' => $validated['subscription_ends_at'] ?: null,
+        ])->save();
 
         $recorder->record(SecurityEvent::UserUpdatedByAdmin, $user, metadata: [
             'action' => 'profile_updated',
             'actor' => auth()->user()?->email,
+            'subscription_plan_id' => $user->subscription_plan_id,
+            'subscription_ends_at' => optional($user->subscription_ends_at)?->toDateString(),
         ]);
 
         Flux::modal('user-form')->close();
@@ -310,9 +341,19 @@ new #[Title('Site Admin — Users')] class extends Component {
     }
 
     #[Computed]
+    public function plans()
+    {
+        return SubscriptionPlan::query()
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->get();
+    }
+
+    #[Computed]
     public function users()
     {
         return User::query()
+            ->with('subscriptionPlan')
             ->withCount('companies')
             ->when($this->statusFilter === 'active', fn ($q) => $q->whereNull('disabled_at'))
             ->when($this->statusFilter === 'disabled', fn ($q) => $q->whereNotNull('disabled_at'))
@@ -376,6 +417,11 @@ new #[Title('Site Admin — Users')] class extends Component {
                     <flux:badge :color="$user->hasEnabledTwoFactorAuthentication() ? 'green' : 'zinc'" size="sm">
                         {{ $user->hasEnabledTwoFactorAuthentication() ? __('2FA on') : __('2FA off') }}
                     </flux:badge>
+                    @if ($user->subscriptionRequiresRenewal())
+                        <flux:badge color="amber" size="sm">{{ __('Subscription expired') }}</flux:badge>
+                    @elseif ($user->subscriptionPlan)
+                        <span>{{ $user->subscriptionPlan->name }} · {{ $user->subscription_ends_at?->isoFormat('ll') }}</span>
+                    @endif
                     <span>{{ trans_choice(':count company|:count companies', $user->companies_count, ['count' => $user->companies_count]) }}</span>
                     <span>{{ __('Joined :date', ['date' => $user->created_at?->isoFormat('ll')]) }}</span>
                 </div>
@@ -404,6 +450,7 @@ new #[Title('Site Admin — Users')] class extends Component {
                     <th class="px-4 py-2 text-left font-medium">{{ __('Name') }}</th>
                     <th class="px-4 py-2 text-left font-medium">{{ __('Email') }}</th>
                     <th class="px-4 py-2 text-left font-medium">{{ __('Status') }}</th>
+                    <th class="px-4 py-2 text-left font-medium">{{ __('Plan') }}</th>
                     <th class="px-4 py-2 text-left font-medium">{{ __('2FA') }}</th>
                     <th class="px-4 py-2 text-right font-medium">{{ __('Companies') }}</th>
                     <th class="px-4 py-2 text-left font-medium">{{ __('Joined') }}</th>
@@ -419,6 +466,8 @@ new #[Title('Site Admin — Users')] class extends Component {
                             <div class="flex flex-wrap items-center gap-1">
                                 @if ($user->isDisabled())
                                     <flux:badge color="red" size="sm" data-test="user-disabled-badge">{{ __('Disabled') }}</flux:badge>
+                                @elseif ($user->subscriptionRequiresRenewal())
+                                    <flux:badge color="amber" size="sm">{{ __('Expired') }}</flux:badge>
                                 @else
                                     <flux:badge color="green" size="sm">{{ __('Active') }}</flux:badge>
                                 @endif
@@ -426,6 +475,14 @@ new #[Title('Site Admin — Users')] class extends Component {
                                     <flux:badge color="purple" size="sm">{{ __('Site admin') }}</flux:badge>
                                 @endif
                             </div>
+                        </td>
+                        <td class="px-4 py-2 text-muted-foreground">
+                            @if ($user->subscriptionPlan)
+                                <div>{{ $user->subscriptionPlan->name }}</div>
+                                <div class="text-xs">{{ $user->subscription_ends_at?->isoFormat('ll') ?? '—' }}</div>
+                            @else
+                                —
+                            @endif
                         </td>
                         <td class="px-4 py-2">
                             <flux:badge :color="$user->hasEnabledTwoFactorAuthentication() ? 'green' : 'zinc'" size="sm">
@@ -439,7 +496,7 @@ new #[Title('Site Admin — Users')] class extends Component {
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="7" class="px-4 py-8 text-center text-muted-foreground">{{ __('No users found.') }}</td></tr>
+                    <tr><td colspan="8" class="px-4 py-8 text-center text-muted-foreground">{{ __('No users found.') }}</td></tr>
                 @endforelse
             </tbody>
         </table>
@@ -464,6 +521,22 @@ new #[Title('Site Admin — Users')] class extends Component {
                     <flux:select.option :value="$code">{{ $label }}</flux:select.option>
                 @endforeach
             </flux:select>
+
+            <flux:separator variant="subtle" />
+
+            <flux:heading size="sm">{{ __('Subscription') }}</flux:heading>
+            <flux:select wire:model="subscription_plan_id" :label="__('Plan')" data-test="user-plan">
+                <flux:select.option value="">{{ __('No plan') }}</flux:select.option>
+                @foreach ($this->plans as $plan)
+                    <flux:select.option value="{{ $plan->id }}">
+                        {{ $plan->name }}@if (! $plan->is_active) ({{ __('inactive') }})@endif
+                    </flux:select.option>
+                @endforeach
+            </flux:select>
+            <div class="grid gap-4 sm:grid-cols-2">
+                <flux:input wire:model="subscription_starts_at" type="date" :label="__('Starts')" data-test="user-starts" />
+                <flux:input wire:model="subscription_ends_at" type="date" :label="__('Ends')" data-test="user-ends" />
+            </div>
 
             {{-- @chisel-email-verification --}}
             <flux:text class="text-sm text-muted-foreground">

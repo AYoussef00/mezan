@@ -25,6 +25,8 @@ class DatabaseSeeder extends Seeder
 
         // User::factory(10)->create();
 
+        $this->call(SubscriptionPlanSeeder::class);
+
         // The seeded test user doubles as the platform site admin so the admin
         // portal is reachable in local/QA environments (mirrors how the first
         // registered user is granted the role in production).

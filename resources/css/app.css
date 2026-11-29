@@ -253,14 +253,15 @@ main table th button.flex,
 }
 
 .mizan-company-switcher__brand {
-    padding-inline: 0.15rem;
+    padding-inline: 0.1rem;
 }
 
 .mizan-company-switcher__logo {
     display: block;
-    width: 78%;
+    width: auto;
+    max-width: 9.5rem;
     height: auto;
-    max-height: 2.35rem;
+    max-height: 2.75rem;
     object-fit: contain;
     object-position: inline-start center;
 }

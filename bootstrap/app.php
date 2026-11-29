@@ -10,6 +10,7 @@ use App\Http\Middleware\EnsureApiAbility;
 use App\Http\Middleware\EnsureCompanyMembership;
 use App\Http\Middleware\EnsureLegalAcceptance;
 use App\Http\Middleware\EnsurePortalAudience;
+use App\Http\Middleware\EnsureSubscriptionActive;
 use App\Http\Middleware\EnsureUserHasCompany;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\RecordRequestStart;
@@ -77,6 +78,7 @@ return Application::configure(basePath: dirname(__DIR__))
             SecurityHeaders::class,
             CheckSiteMaintenance::class,
             EnsureUserIsActive::class,
+            EnsureSubscriptionActive::class,
             EnsureLegalAcceptance::class,
             EnsureUserHasCompany::class,
             SetCompanyUrlDefaults::class,

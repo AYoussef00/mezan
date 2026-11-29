@@ -1,12 +1,18 @@
 <?php
 
 use App\Enums\CompanyRole;
+use App\Models\SubscriptionPlan;
 use App\Models\User;
 use Livewire\Livewire;
 
 beforeEach(function () {
     $this->admin = User::factory()->siteAdmin()->create(['email' => 'admin@example.com']);
     $this->company = $this->admin->currentCompany;
+    $this->plan = SubscriptionPlan::factory()->create([
+        'name' => 'Starter',
+        'slug' => 'starter',
+        'is_active' => true,
+    ]);
     $this->actingAs($this->admin);
 });
 
@@ -32,6 +38,9 @@ it('lets a site admin provision a user without a company', function () {
         ->set('email', 'owner@example.com')
         ->set('password', 'password')
         ->set('password_confirmation', 'password')
+        ->set('subscription_plan_id', (string) $this->plan->id)
+        ->set('subscription_starts_at', now()->toDateString())
+        ->set('subscription_ends_at', now()->addYear()->toDateString())
         ->call('createUser')
         ->assertHasNoErrors();
 
@@ -40,7 +49,9 @@ it('lets a site admin provision a user without a company', function () {
     expect($user->name)->toBe('New Owner')
         ->and($user->companies()->count())->toBe(0)
         ->and($user->email_verified_at)->not->toBeNull()
-        ->and($user->site_admin)->toBeFalse();
+        ->and($user->site_admin)->toBeFalse()
+        ->and($user->subscription_plan_id)->toBe($this->plan->id)
+        ->and($user->subscription_ends_at?->toDateString())->toBe(now()->addYear()->toDateString());
 });
 
 it('sends a provisioned user to company setup on login', function () {
@@ -49,6 +60,9 @@ it('sends a provisioned user to company setup on login', function () {
         ->set('email', 'setup@example.com')
         ->set('password', 'password')
         ->set('password_confirmation', 'password')
+        ->set('subscription_plan_id', (string) $this->plan->id)
+        ->set('subscription_starts_at', now()->toDateString())
+        ->set('subscription_ends_at', now()->addYear()->toDateString())
         ->call('createUser')
         ->assertHasNoErrors();
 

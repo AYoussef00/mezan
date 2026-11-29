@@ -49,6 +49,7 @@ class EnsureLegalAcceptance
             // The acceptance screen itself, plus the auth routes a user needs to
             // reach regardless (signing out, re-authenticating).
             'legal.accept',
+            'subscription.expired',
             'logout',
             'login',
             'register',

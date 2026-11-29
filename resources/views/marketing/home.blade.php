@@ -1,8 +1,7 @@
 @php
     $sar = fn (int $n) => number_format($n, 0, '.', ',').' ر.س';
-    $canRegister = \Laravel\Fortify\Features::enabled(\Laravel\Fortify\Features::registration())
-        && (\App\Support\SiteSettings::registrationsEnabled() || ! \App\Models\User::query()->exists());
-    $registerUrl = $canRegister ? route('register') : '#contact';
+    // Public self-serve signup is closed — leads go to the hero interest form.
+    $registerUrl = '#register';
 
     $navLinks = [
         ['href' => '#home', 'label' => 'الرئيسية'],
@@ -10,13 +9,14 @@
         ['href' => '#solutions', 'label' => 'الحلول'],
         ['href' => '#how', 'label' => 'كيف يعمل'],
         ['href' => '#faq', 'label' => 'الأسئلة الشائعة'],
+        ['href' => '#register', 'label' => 'سجّل اهتمامك'],
     ];
 
     $faqItems = [
         ['q' => 'هل ميزان مناسب للمنشآت الصغيرة؟', 'a' => 'أكيد. ميزان يناسب المنشآت من موظف واحد إلى الشركات الكبيرة، وتقدر تبدأ باللي تحتاجه وتتوسع مع نموك.'],
         ['q' => 'هل أحتاج أنزّل برنامج على جهازي؟', 'a' => 'لا، ميزان منصة سحابية تشتغل من المتصفح، وتقدر توصل لحساباتك من أي مكان.'],
         ['q' => 'هل أقدر أدير أكثر من منشأة؟', 'a' => 'نعم، تقدر تدير أكثر من شركة أو فرع من حساب واحد مع فصل كامل للبيانات.'],
-        ['q' => 'كيف أبدأ؟', 'a' => 'عبّ نموذج التواصل، وفريقنا يتواصل معك ويرتب لك عرض توضيحي يناسب نشاطك.'],
+        ['q' => 'كيف أبدأ؟', 'a' => 'عبّ نموذج التسجيل في أعلى الصفحة، وفريقنا يتواصل معك ويفتح لك الحساب ويرتب عرض توضيحي يناسب نشاطك.'],
     ];
 
     $activityTypes = ['تجارة', 'خدمات', 'مقاولات', 'تقنية', 'أخرى'];
@@ -138,8 +138,8 @@
                         ميزان يجمع حساباتك وعملياتك المالية في منصة واحدة، عشان تتابع أداء منشأتك، وتنظم فواتيرك، وتاخذ قراراتك بثقة.
                     </p>
                     <div class="mt-9 flex flex-col gap-3 sm:flex-row">
-                        <a href="#contact" class="group inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-glow transition duration-300 hover:-translate-y-0.5 hover:bg-primary/90">
-                            خلّنا نتواصل
+                        <a href="#register" class="group inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-glow transition duration-300 hover:-translate-y-0.5 hover:bg-primary/90">
+                            ابدأ رحلتك
                             @include('marketing.partials.icon', ['name' => 'arrow-left', 'class' => 'size-4 transition group-hover:-translate-x-1'])
                         </a>
                         <a href="#features" class="inline-flex h-12 items-center justify-center rounded-lg border bg-card px-6 text-sm font-semibold text-navy transition hover:border-primary/40 hover:text-primary">اكتشف مميزات ميزان</a>
@@ -148,11 +148,11 @@
                         <span class="grid size-8 place-items-center rounded-full bg-mint">
                             @include('marketing.partials.icon', ['name' => 'shield-check', 'class' => 'size-4 text-primary'])
                         </span>
-                        كل أعمالك المالية في مكان واحد
+                        سجّل اهتمامك، وفريقنا يرتّب لك حسابك
                     </div>
                 </div>
 
-                <div class="relative mizan-fade-up-slow">
+                <div id="register" class="relative mizan-fade-up-slow scroll-mt-28">
                     <div class="overflow-hidden rounded-xl border bg-card shadow-float">
                         <div class="flex items-center gap-3 border-b bg-muted/70 px-3 py-2" dir="ltr">
                             <div class="flex gap-1.5">
@@ -160,42 +160,97 @@
                                 <i class="size-2.5 rounded-full bg-border" aria-hidden="true"></i>
                                 <i class="size-2.5 rounded-full bg-border" aria-hidden="true"></i>
                             </div>
-                            <div class="mx-auto rounded-md bg-card px-6 py-0.5 text-[10px] text-muted-foreground">app.mizan.sa/dashboard</div>
+                            <div class="mx-auto rounded-md bg-card px-6 py-0.5 text-[10px] text-muted-foreground">mizan.sa/register-interest</div>
                         </div>
-                        <div class="h-[340px] sm:h-[460px]">
-                            @include('marketing.partials.screen-dashboard')
+
+                        <div class="relative p-5 sm:p-7">
+                            <div class="absolute -left-10 top-8 size-36 rounded-full bg-mint/70 blur-2xl" aria-hidden="true"></div>
+                            <div class="absolute -right-8 bottom-6 size-28 rounded-full bg-gold/20 blur-2xl" aria-hidden="true"></div>
+
+                            <div data-mizan-contact-success class="relative flex min-h-[380px] flex-col items-center justify-center text-center" hidden>
+                                <span class="grid size-16 place-items-center rounded-full bg-mint text-primary">
+                                    @include('marketing.partials.icon', ['name' => 'check-circle', 'class' => 'size-8'])
+                                </span>
+                                <h3 class="mt-6 text-2xl font-bold text-navy">وصلنا طلبك</h3>
+                                <p class="mt-3 max-w-sm leading-8 text-muted-foreground">شكرًا لثقتك بميزان. بنتواصل معك قريبًا ونرتّب لك الحساب.</p>
+                                <button type="button" data-mizan-contact-reset class="mt-6 text-sm font-semibold text-primary underline-offset-4 hover:underline">إرسال طلب جديد</button>
+                            </div>
+
+                            <form data-mizan-contact class="relative space-y-4" novalidate>
+                                <div>
+                                    <p class="inline-flex items-center gap-2 text-xs font-semibold tracking-wide text-primary">
+                                        <span class="size-1.5 rotate-45 bg-gold" aria-hidden="true"></span>
+                                        سجّل اهتمامك
+                                    </p>
+                                    <h2 class="mt-2 text-2xl font-bold text-navy">جاهز تبدأ مع ميزان؟</h2>
+                                    <p class="mt-2 text-sm leading-7 text-muted-foreground">عبّ البيانات، وفريقنا يفتح لك الحساب ويرتّب عرض توضيحي يناسب نشاطك.</p>
+                                </div>
+
+                                <div class="grid gap-4 sm:grid-cols-2">
+                                    <div class="space-y-1.5">
+                                        <label for="name" class="text-sm font-semibold text-navy">الاسم الكامل</label>
+                                        <input id="name" name="name" type="text" class="{{ $inputClass }}" placeholder="مثال: عبدالله السبيعي" autocomplete="name">
+                                        <p data-error-for="name" class="text-xs text-destructive" hidden role="alert"></p>
+                                    </div>
+                                    <div class="space-y-1.5">
+                                        <label for="company" class="text-sm font-semibold text-navy">اسم المنشأة</label>
+                                        <input id="company" name="company" type="text" class="{{ $inputClass }}" placeholder="مثال: مؤسسة الأفق التجارية" autocomplete="organization">
+                                        <p data-error-for="company" class="text-xs text-destructive" hidden role="alert"></p>
+                                    </div>
+                                    <div class="space-y-1.5">
+                                        <label for="phone" class="text-sm font-semibold text-navy">رقم الجوال</label>
+                                        <input id="phone" name="phone" type="tel" dir="ltr" class="{{ $inputClass }} text-right" placeholder="05XXXXXXXX" autocomplete="tel">
+                                        <p data-error-for="phone" class="text-xs text-destructive" hidden role="alert"></p>
+                                    </div>
+                                    <div class="space-y-1.5">
+                                        <label for="email" class="text-sm font-semibold text-navy">البريد الإلكتروني</label>
+                                        <input id="email" name="email" type="email" dir="ltr" class="{{ $inputClass }} text-right" placeholder="name@company.sa" autocomplete="email">
+                                        <p data-error-for="email" class="text-xs text-destructive" hidden role="alert"></p>
+                                    </div>
+                                </div>
+
+                                <div class="space-y-1.5">
+                                    <span class="text-sm font-semibold text-navy">نوع النشاط</span>
+                                    <div data-field="activity" class="flex flex-wrap gap-2" role="radiogroup" aria-label="نوع النشاط">
+                                        @foreach ($activityTypes as $type)
+                                            <button type="button" data-chip data-value="{{ $type }}" aria-checked="false" class="rounded-lg border border-border px-3 py-1.5 text-sm transition hover:border-primary/40">{{ $type }}</button>
+                                        @endforeach
+                                    </div>
+                                    <p data-error-for="activity" class="text-xs text-destructive" hidden role="alert"></p>
+                                </div>
+
+                                <div class="space-y-1.5">
+                                    <span class="text-sm font-semibold text-navy">عدد الموظفين</span>
+                                    <div data-field="size" class="flex flex-wrap gap-2" role="radiogroup" aria-label="عدد الموظفين">
+                                        @foreach ($teamSizes as $size)
+                                            <button type="button" data-chip data-value="{{ $size }}" aria-checked="false" class="rounded-lg border border-border px-3 py-1.5 text-sm transition hover:border-primary/40">{{ $size }}</button>
+                                        @endforeach
+                                    </div>
+                                    <p data-error-for="size" class="text-xs text-destructive" hidden role="alert"></p>
+                                </div>
+
+                                <div class="space-y-1.5">
+                                    <span class="text-sm font-semibold text-navy">وش أكثر شيء تحتاج تنظمه؟</span>
+                                    <div data-field="needs" data-multi="true" class="flex flex-wrap gap-2" role="group" aria-label="احتياجات المنشأة">
+                                        @foreach ($needOptions as $need)
+                                            <button type="button" data-chip data-value="{{ $need }}" aria-checked="false" class="rounded-lg border border-border px-3 py-1.5 text-sm transition hover:border-primary/40">{{ $need }}</button>
+                                        @endforeach
+                                    </div>
+                                    <p data-error-for="needs" class="text-xs text-destructive" hidden role="alert"></p>
+                                </div>
+
+                                <button type="submit" class="group inline-flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-primary font-semibold text-primary-foreground shadow-glow transition hover:-translate-y-0.5 hover:bg-primary/90">
+                                    أرسل طلب التسجيل
+                                    <span class="inline-block transition group-hover:-translate-x-1" aria-hidden="true">←</span>
+                                </button>
+                                <p class="text-center text-xs leading-6 text-muted-foreground">ما في إنشاء حساب ذاتي — فريق ميزان يفعّل حسابك بعد مراجعة الطلب.</p>
+                            </form>
                         </div>
                     </div>
 
-                    <div class="absolute right-2 -top-6 z-10 w-44 animate-float rounded-xl border bg-card/95 p-3 shadow-float backdrop-blur sm:-right-8">
-                        <p class="text-[11px] text-muted-foreground">إيراداتك</p>
-                        <p class="font-display text-base font-bold text-navy">{{ $sar(1284500) }}</p>
-                        @include('marketing.partials.sparkline', ['up' => true, 'class' => 'mt-1 w-full'])
-                    </div>
-
-                    <div class="absolute -left-3 top-1/3 z-10 hidden w-40 animate-float-slow rounded-xl border bg-card/95 p-3 shadow-float backdrop-blur sm:block lg:-left-10">
-                        <p class="text-[11px] text-muted-foreground">المصروفات</p>
-                        <p class="font-display text-base font-bold text-navy">{{ $sar(742180) }}</p>
-                        @include('marketing.partials.sparkline', ['up' => false, 'class' => 'mt-1 w-full'])
-                    </div>
-
-                    <div class="absolute -bottom-8 right-6 z-10 w-52 animate-float-slow rounded-xl border bg-card/95 p-3 shadow-float backdrop-blur">
-                        <div class="flex items-center justify-between">
-                            <p class="text-[11px] text-muted-foreground">الفواتير</p>
-                            @include('marketing.partials.status-pill', ['status' => 'مدفوعة'])
-                        </div>
-                        <p class="mt-1 font-display text-sm font-bold text-navy">INV-2048 · {{ $sar(18450) }}</p>
-                        <div class="mt-2 h-1.5 rounded-full bg-muted">
-                            <div class="h-full w-4/5 rounded-full bg-primary"></div>
-                        </div>
-                    </div>
-
-                    <div class="absolute -bottom-6 left-4 z-10 hidden w-44 animate-float rounded-xl border bg-navy p-3 text-navy-foreground shadow-float sm:block">
-                        <p class="text-[11px] text-navy-foreground/70">التدفق النقدي</p>
-                        <p class="font-display text-base font-bold text-gold" dir="ltr">+ 18.2%</p>
-                        <div class="mt-1 h-10 [&_span]:hidden">
-                            @include('marketing.partials.cashflow-chart')
-                        </div>
+                    <div class="absolute -left-3 top-1/4 z-10 hidden w-36 animate-float-slow rounded-xl border bg-navy p-3 text-navy-foreground shadow-float sm:block lg:-left-8">
+                        <p class="text-[11px] text-navy-foreground/70">رد خلال</p>
+                        <p class="font-display text-base font-bold text-gold">يوم عمل</p>
                     </div>
                 </div>
             </div>
@@ -509,11 +564,11 @@
                 <div class="mizan-reveal relative mx-auto max-w-3xl" data-mizan-reveal>
                     <h2 class="text-3xl font-bold leading-snug sm:text-5xl sm:leading-tight">خلّ أرقامك تتكلم... وخلّ ميزان يرتّب الباقي.</h2>
                     <p class="mx-auto mt-6 max-w-xl text-lg leading-9 text-navy-foreground/80">خلّنا نعرّفك على ميزان، ونساعدك تعرف كيف ممكن يسهّل إدارة حسابات منشأتك.</p>
-                    <a href="#contact" class="group mt-9 inline-flex h-14 items-center justify-center gap-2 rounded-lg bg-gold px-9 text-base font-semibold text-navy transition duration-300 hover:-translate-y-0.5 hover:bg-gold/90">
-                        تواصل معنا الآن
+                    <a href="#register" class="group mt-9 inline-flex h-14 items-center justify-center gap-2 rounded-lg bg-gold px-9 text-base font-semibold text-navy transition duration-300 hover:-translate-y-0.5 hover:bg-gold/90">
+                        ابدأ رحلتك
                         @include('marketing.partials.icon', ['name' => 'arrow-left', 'class' => 'size-4 transition group-hover:-translate-x-1'])
                     </a>
-                    <p class="mt-5 text-sm text-navy-foreground/65">فريقنا جاهز يسمع احتياجك ويشرح لك الحل المناسب.</p>
+                    <p class="mt-5 text-sm text-navy-foreground/65">سجّل اهتمامك، وفريقنا يرتّب لك الحساب والعرض التوضيحي.</p>
                 </div>
             </div>
         </section>
@@ -545,93 +600,23 @@
         {{-- Contact --}}
         <section id="contact" class="py-20">
             <div class="mx-auto max-w-6xl px-5 lg:px-8">
-                <div class="mizan-reveal mb-10 max-w-2xl" data-mizan-reveal>
-                    <p class="inline-flex items-center gap-2 text-xs font-semibold tracking-wide text-primary">
-                        <span class="size-1.5 rotate-45 bg-gold" aria-hidden="true"></span>
-                        تواصل معنا
-                    </p>
-                    <h2 class="mt-4 text-3xl font-bold text-navy sm:text-4xl">خلّنا نتعرف على نشاطك.</h2>
-                    <p class="mt-4 text-lg leading-8 text-muted-foreground">عطنا نبذة بسيطة عن منشأتك، وفريق ميزان بيتواصل معك.</p>
-                </div>
-
-                <div class="grid overflow-hidden rounded-2xl border border-border bg-card shadow-float lg:grid-cols-[minmax(0,1fr)_360px]">
-                    <div class="p-6 sm:p-10">
-                        <div data-mizan-contact-success class="flex min-h-[420px] flex-col items-center justify-center text-center" hidden>
-                            <span class="grid size-16 place-items-center rounded-full bg-mint text-primary">
-                                @include('marketing.partials.icon', ['name' => 'check-circle', 'class' => 'size-8'])
-                            </span>
-                            <h3 class="mt-6 text-2xl font-bold text-navy">وصلنا طلبك</h3>
-                            <p class="mt-3 max-w-sm leading-8 text-muted-foreground">وصلنا طلبك، شكرًا لثقتك بميزان. بنتواصل معك قريبًا.</p>
-                            <button type="button" data-mizan-contact-reset class="mt-6 text-sm font-semibold text-primary underline-offset-4 hover:underline">إرسال طلب جديد</button>
-                        </div>
-
-                        <form data-mizan-contact class="space-y-5" novalidate>
-                            <div class="grid gap-5 sm:grid-cols-2">
-                                <div class="space-y-1.5">
-                                    <label for="name" class="text-sm font-semibold text-navy">الاسم الكامل</label>
-                                    <input id="name" name="name" type="text" class="{{ $inputClass }}" placeholder="مثال: عبدالله السبيعي" autocomplete="name">
-                                    <p data-error-for="name" class="text-xs text-destructive" hidden role="alert"></p>
-                                </div>
-                                <div class="space-y-1.5">
-                                    <label for="company" class="text-sm font-semibold text-navy">اسم المنشأة</label>
-                                    <input id="company" name="company" type="text" class="{{ $inputClass }}" placeholder="مثال: مؤسسة الأفق التجارية" autocomplete="organization">
-                                    <p data-error-for="company" class="text-xs text-destructive" hidden role="alert"></p>
-                                </div>
-                                <div class="space-y-1.5">
-                                    <label for="phone" class="text-sm font-semibold text-navy">رقم الجوال</label>
-                                    <input id="phone" name="phone" type="tel" dir="ltr" class="{{ $inputClass }} text-right" placeholder="05XXXXXXXX" autocomplete="tel">
-                                    <p data-error-for="phone" class="text-xs text-destructive" hidden role="alert"></p>
-                                </div>
-                                <div class="space-y-1.5">
-                                    <label for="email" class="text-sm font-semibold text-navy">البريد الإلكتروني</label>
-                                    <input id="email" name="email" type="email" dir="ltr" class="{{ $inputClass }} text-right" placeholder="name@company.sa" autocomplete="email">
-                                    <p data-error-for="email" class="text-xs text-destructive" hidden role="alert"></p>
-                                </div>
-                            </div>
-
-                            <div class="space-y-1.5">
-                                <span class="text-sm font-semibold text-navy">نوع النشاط</span>
-                                <div data-field="activity" class="flex flex-wrap gap-2" role="radiogroup" aria-label="نوع النشاط">
-                                    @foreach ($activityTypes as $type)
-                                        <button type="button" data-chip data-value="{{ $type }}" aria-checked="false" class="rounded-lg border border-border px-3.5 py-2 text-sm transition hover:border-primary/40">{{ $type }}</button>
-                                    @endforeach
-                                </div>
-                                <p data-error-for="activity" class="text-xs text-destructive" hidden role="alert"></p>
-                            </div>
-
-                            <div class="space-y-1.5">
-                                <span class="text-sm font-semibold text-navy">عدد الموظفين</span>
-                                <div data-field="size" class="flex flex-wrap gap-2" role="radiogroup" aria-label="عدد الموظفين">
-                                    @foreach ($teamSizes as $size)
-                                        <button type="button" data-chip data-value="{{ $size }}" aria-checked="false" class="rounded-lg border border-border px-3.5 py-2 text-sm transition hover:border-primary/40">{{ $size }}</button>
-                                    @endforeach
-                                </div>
-                                <p data-error-for="size" class="text-xs text-destructive" hidden role="alert"></p>
-                            </div>
-
-                            <div class="space-y-1.5">
-                                <span class="text-sm font-semibold text-navy">وش أكثر شيء تحتاج تنظمه في منشأتك؟</span>
-                                <div data-field="needs" data-multi="true" class="flex flex-wrap gap-2" role="group" aria-label="احتياجات المنشأة">
-                                    @foreach ($needOptions as $need)
-                                        <button type="button" data-chip data-value="{{ $need }}" aria-checked="false" class="rounded-lg border border-border px-3.5 py-2 text-sm transition hover:border-primary/40">{{ $need }}</button>
-                                    @endforeach
-                                </div>
-                                <p data-error-for="needs" class="text-xs text-destructive" hidden role="alert"></p>
-                            </div>
-
-                            <button type="submit" class="group h-12 w-full rounded-lg bg-primary font-semibold text-primary-foreground shadow-glow transition hover:-translate-y-0.5 hover:bg-primary/90 sm:w-auto sm:px-10">
-                                أرسل طلبك
-                                <span class="inline-block transition group-hover:-translate-x-1" aria-hidden="true">←</span>
-                            </button>
-                        </form>
+                <div class="mizan-reveal grid overflow-hidden rounded-2xl border border-border bg-card shadow-float lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]" data-mizan-reveal>
+                    <div class="p-8 sm:p-12">
+                        <p class="inline-flex items-center gap-2 text-xs font-semibold tracking-wide text-primary">
+                            <span class="size-1.5 rotate-45 bg-gold" aria-hidden="true"></span>
+                            تواصل معنا
+                        </p>
+                        <h2 class="mt-4 text-3xl font-bold text-navy sm:text-4xl">فريق ميزان قريب منك</h2>
+                        <p class="mt-4 max-w-xl text-lg leading-8 text-muted-foreground">ما في إنشاء حساب ذاتي. عبّ نموذج التسجيل في أعلى الصفحة، ونحن نفتح لك الحساب بعد مراجعة الطلب.</p>
+                        <a href="#register" class="group mt-8 inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-glow transition hover:-translate-y-0.5 hover:bg-primary/90">
+                            اذهب لنموذج التسجيل
+                            @include('marketing.partials.icon', ['name' => 'arrow-left', 'class' => 'size-4 transition group-hover:-translate-x-1'])
+                        </a>
                     </div>
-
                     <aside class="relative overflow-hidden bg-brand-gradient p-8 text-navy-foreground sm:p-10">
                         <div class="pattern-geo-light absolute inset-0" aria-hidden="true"></div>
                         <div class="relative">
                             <p class="text-xs font-semibold tracking-[0.25em] text-gold">تواصل مباشر</p>
-                            <h3 class="mt-3 text-2xl font-bold">فريق ميزان قريب منك</h3>
-                            <p class="mt-3 text-sm leading-7 text-navy-foreground/75">نرد على طلبك خلال يوم عمل واحد، ونرتب معك عرض توضيحي يناسب نشاطك.</p>
                             <ul class="mt-8 space-y-5 text-sm">
                                 <li class="flex items-center gap-3">
                                     <span class="grid size-10 shrink-0 place-items-center rounded-lg border border-navy-foreground/15 bg-navy-foreground/5">

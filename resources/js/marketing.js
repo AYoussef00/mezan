@@ -99,8 +99,9 @@ function initContactForm() {
         return;
     }
 
-    const success = document.querySelector('[data-mizan-contact-success]');
-    const resetBtn = document.querySelector('[data-mizan-contact-reset]');
+    const root = form.closest('#register') || form.parentElement || document;
+    const success = root.querySelector('[data-mizan-contact-success]');
+    const resetBtn = root.querySelector('[data-mizan-contact-reset]');
     const activityTypes = ['تجارة', 'خدمات', 'مقاولات', 'تقنية', 'أخرى'];
     const teamSizes = ['1–10', '11–50', '51–100', 'أكثر من 100'];
     const needOptions = ['الحسابات', 'الفواتير', 'المبيعات والمشتريات', 'التقارير المالية', 'إدارة العمليات'];

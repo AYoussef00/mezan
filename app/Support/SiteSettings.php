@@ -22,11 +22,13 @@ class SiteSettings
     private const CACHE_KEY = 'site_settings';
 
     /**
-     * Whether new users may register. Default open.
+     * Whether new users may self-register. Default closed — accounts are
+     * provisioned by site admins after a lead submits the marketing form.
+     * The first user on a fresh install is still accepted (see CreateNewUser).
      */
     public static function registrationsEnabled(): bool
     {
-        return (bool) self::get('registrations_enabled', true);
+        return (bool) self::get('registrations_enabled', false);
     }
 
     /**

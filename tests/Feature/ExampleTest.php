@@ -12,5 +12,9 @@ test('guests see the marketing home page', function () {
         ->assertSee('MIZAN', false)
         ->assertSee(route('login'), false)
         ->assertSee('خلّ إدارة أعمالك', false)
-        ->assertSee('ميزان', false);
+        ->assertSee('ميزان', false)
+        ->assertSee('id="register"', false)
+        ->assertSee('data-mizan-contact', false)
+        ->assertSee('أرسل طلب التسجيل', false)
+        ->assertDontSee(route('register'), false);
 });

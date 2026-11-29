@@ -106,6 +106,7 @@ function initContactForm() {
     const teamSizes = ['1–10', '11–50', '51–100', 'أكثر من 100'];
     const needOptions = ['الحسابات المالية', 'الفواتير والمستحقات', 'المبيعات والمشتريات', 'التقارير المالية', 'إدارة العمليات'];
     const phoneRe = /^(?:\+?966|0)?5\d{8}$/;
+    const genericSubmitError = 'تعذر استلام طلبك حالياً. حاول بعد قليل أو تواصل معنا مباشرة.';
 
     const clearErrors = () => {
         form.querySelectorAll('[data-error-for]').forEach((el) => {
@@ -271,7 +272,10 @@ function initContactForm() {
                     shown = true;
                 });
                 if (!shown) {
-                    showError('email', payload.message || 'تعذر إرسال الطلب، حاول مرة أخرى.');
+                    const message = payload.message && payload.message !== 'Server Error'
+                        ? payload.message
+                        : genericSubmitError;
+                    showError('email', message);
                 }
                 return;
             }
@@ -283,7 +287,7 @@ function initContactForm() {
                 window.mizanTrack('form_submit', { form_id: 'interest_request' });
             }
         } catch {
-            showError('email', 'تعذر الاتصال بالخادم، حاول مرة أخرى.');
+            showError('email', genericSubmitError);
         } finally {
             if (submitBtn) {
                 submitBtn.disabled = false;

@@ -9,12 +9,17 @@ use App\Models\Company;
 use App\Models\SubscriptionPlan;
 use App\Models\User;
 use App\Support\Legal\LegalDocuments;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
  * Create a platform login for someone who will set up their own company.
+ *
+ * Site-admin only — company owners/admins cannot provision platform logins or
+ * bill subscription plans. The Livewire pages also self-gate, and these actions
+ * refuse non–site-admins even if called directly.
  *
  * Unlike invitations (which attach membership and skip the wizard) and
  * UserFactory (which auto-creates a personal company), this leaves the user
@@ -50,6 +55,8 @@ class ProvisionUser
      */
     public function handle(array $input, Company $billingCompany): User
     {
+        abort_unless(Auth::user()?->site_admin === true, 403);
+
         $validated = Validator::make($input, [
             ...$this->profileRules(),
             'password' => $this->passwordRules(),

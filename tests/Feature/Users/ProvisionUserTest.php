@@ -94,3 +94,27 @@ it('blocks non-site-admins from the users page', function () {
         ->get(route('users.index', ['company' => $this->company->slug]))
         ->assertNotFound();
 });
+
+it('refuses provisioning and subscription billing for non-site-admins', function () {
+    $owner = User::factory()->create();
+    $this->company->members()->attach($owner, ['role' => CompanyRole::Owner->value]);
+    $this->actingAs($owner);
+
+    expect(fn () => app(\App\Actions\Users\ProvisionUser::class)->handle([
+        'name' => 'Blocked',
+        'email' => 'blocked@example.com',
+        'password' => 'password',
+        'password_confirmation' => 'password',
+        'subscription_plan_id' => $this->plan->id,
+        'subscription_starts_at' => now()->toDateString(),
+        'subscription_ends_at' => now()->addYear()->toDateString(),
+        'billing_cycle' => SubscriptionBillingCycle::Yearly->value,
+    ], $this->company))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+
+    expect(fn () => app(\App\Actions\Users\BillProvisionedSubscription::class)->handle(
+        user: $owner,
+        plan: $this->plan,
+        cycle: SubscriptionBillingCycle::Yearly,
+        company: $this->company,
+    ))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+});

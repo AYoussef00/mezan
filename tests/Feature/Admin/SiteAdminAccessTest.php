@@ -50,6 +50,16 @@ it('admits a site admin with 2FA and a confirmed password', function () {
         ->assertSee('Overview');
 });
 
+it('resolves /admin/users to the site admin portal, not {company}/users', function () {
+    $admin = User::factory()->siteAdmin()->withTwoFactor()->create();
+
+    $this->actingAs($admin)
+        ->withSession(['auth.password_confirmed_at' => time()])
+        ->get('/admin/users')
+        ->assertOk()
+        ->assertSee('Users');
+});
+
 it('hides the site admin link from the menu for non-admins', function () {
     $user = User::factory()->create();
 

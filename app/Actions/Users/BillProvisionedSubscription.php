@@ -12,6 +12,7 @@ use App\Models\Invoice;
 use App\Models\SubscriptionPlan;
 use App\Models\User;
 use App\Services\Posting\InvoicePoster;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
@@ -19,6 +20,8 @@ use RuntimeException;
 /**
  * Books a posted sales invoice in the operator company when a platform login
  * is assigned a subscription plan — so the sale shows in invoices / P&L / AR.
+ *
+ * Site-admin only: company owners/members must never bill platform subscriptions.
  */
 class BillProvisionedSubscription
 {
@@ -38,6 +41,8 @@ class BillProvisionedSubscription
         Company $company,
         ?string $invoiceDate = null,
     ): Invoice {
+        abort_unless(Auth::user()?->site_admin === true, 403);
+
         $previous = app()->bound('current_company') ? app('current_company') : null;
         app()->instance('current_company', $company);
 

@@ -122,6 +122,11 @@ Route::middleware(['auth', 'verified', EnsureSupportEnabled::class])->group(func
     Route::livewire('support/{ticket}', 'pages::support.show')->name('support.show');
 });
 
+// Site admin must register before the {company} group. Otherwise /admin/users
+// (and other /admin/* paths that share a leaf with a tenant page) match
+// {company}/users with company="admin", and EnsureCompanyMembership 403s.
+require __DIR__.'/admin.php';
+
 Route::prefix('{company}')
     ->middleware(['auth', 'verified', EnsureCompanyMembership::class, EnsureSectionEnabled::class, EnsureSectionAccess::class, EnforceTwoFactor::class])
     ->group(function () {
@@ -642,5 +647,3 @@ Route::post('csp-report', CspReportController::class)
     ->name('csp-report');
 
 require __DIR__.'/settings.php';
-
-require __DIR__.'/admin.php';

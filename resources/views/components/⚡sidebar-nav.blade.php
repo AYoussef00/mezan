@@ -132,7 +132,7 @@ new class extends Component
             >
                 @foreach ($visibleItems as $item)
                     @if ($item['section'] ?? false)
-                        <div class="px-2 pt-3 pb-0.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">{{ $item['label'] }}</div>
+                        <div class="mizan-sidebar__section-label px-2 pt-3 pb-0.5 text-[11px] font-semibold uppercase tracking-wider">{{ $item['label'] }}</div>
                     @else
                         <flux:sidebar.item :icon="$item['icon']" :href="$item['href']" :current="request()->routeIs(...$item['current'])" wire:navigate>
                             {{ $item['label'] }}

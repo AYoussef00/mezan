@@ -40,10 +40,10 @@ new class extends Component {
     <a
         href="{{ route('dashboard') }}"
         wire:navigate
-        class="mizan-company-switcher__brand mb-3 w-full in-data-flux-sidebar-collapsed-desktop:hidden"
+        class="mizan-company-switcher__brand mb-1 w-full in-data-flux-sidebar-collapsed-desktop:hidden"
         aria-label="{{ $appName }}"
     >
-        <x-brand-wordmark class="mizan-company-switcher__logo" />
+        <x-brand-wordmark light class="mizan-company-switcher__logo" />
     </a>
 
     {{-- Collapsed desktop: compact mark --}}
@@ -53,7 +53,7 @@ new class extends Component {
         class="mb-2 hidden size-10 items-center justify-center in-data-flux-sidebar-collapsed-desktop:flex"
         aria-label="{{ $appName }}"
     >
-        <x-brand-wordmark mark class="mizan-company-switcher__logo--collapsed" />
+        <x-brand-wordmark mark light class="mizan-company-switcher__logo--collapsed" />
     </a>
 
     <flux:dropdown position="bottom" align="start" class="mizan-company-switcher__dropdown w-full">
@@ -76,7 +76,7 @@ new class extends Component {
                 <span class="mizan-company-switcher__eyebrow block truncate text-[11px] font-medium leading-tight">
                     {{ __('Workspace') }}
                 </span>
-                <span class="mizan-company-switcher__name block truncate text-sm font-semibold leading-tight text-zinc-900 dark:text-white">
+                <span class="mizan-company-switcher__name block truncate text-sm font-semibold leading-tight">
                     {{ $current['display_name'] ?? __('Select company') }}
                 </span>
             </span>
@@ -93,7 +93,7 @@ new class extends Component {
             <flux:icon
                 name="chevrons-up-down"
                 variant="micro"
-                class="ms-auto size-4 shrink-0 text-zinc-400 in-data-flux-sidebar-collapsed-desktop:hidden"
+                class="ms-auto size-4 shrink-0 text-white/70 in-data-flux-sidebar-collapsed-desktop:hidden"
             />
         </flux:button>
 

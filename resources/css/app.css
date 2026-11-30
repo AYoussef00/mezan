@@ -11,9 +11,8 @@
     display: none !important;
 }
 
-/* MIZAN palette — canvas #FAF9F5. Values live in :root/.dark below; this
- * block exposes them as Tailwind color utilities (bg-background, text-foreground,
- * bg-primary, border-border, text-positive, …). */
+/* MIZAN staff palette — SMACC-like accounting blue. Values live in :root/.dark;
+ * this block exposes them as Tailwind utilities (bg-background, bg-primary, …). */
 @theme inline {
     --color-background: var(--background);
     --color-foreground: var(--foreground);
@@ -41,75 +40,86 @@
 }
 
 :root {
-    /* Brand canvas — #FAF9F5 (warm ivory). Action accent stays teal for contrast. */
-    --mizan-canvas: #faf9f5;
-    --radius: 0.875rem;
+    /* SMACC accounting system: cool gray canvas + solid blue chrome. */
+    --mizan-accounting-blue: #2c6db3;
+    --mizan-accounting-blue-deep: #245a96;
+    --mizan-canvas: #f0f4f7;
+    --radius: 0.375rem;
     --background: var(--mizan-canvas);
-    --foreground: oklch(0.23 0.028 235);
-    --card: oklch(1 0 0);
-    --card-foreground: oklch(0.23 0.028 235);
-    --muted: color-mix(in srgb, var(--mizan-canvas) 82%, #e8e4d8);
-    --muted-foreground: oklch(0.53 0.02 228);
-    --secondary: color-mix(in srgb, var(--mizan-canvas) 70%, #ebe6da);
-    --secondary-foreground: oklch(0.34 0.02 230);
-    --border: color-mix(in srgb, var(--mizan-canvas) 55%, #d9d4c8);
-    --input: color-mix(in srgb, var(--mizan-canvas) 55%, #d9d4c8);
-    --ring: oklch(0.52 0.1 172);
-    --primary: oklch(0.52 0.1 172);
-    --primary-foreground: oklch(1 0 0);
-    --accent: oklch(0.31 0.035 233);
-    --accent-foreground: var(--mizan-canvas);
-    --positive: oklch(0.63 0.15 152);
-    --positive-foreground: oklch(1 0 0);
-    --destructive: oklch(0.58 0.20 25);
-    --destructive-foreground: oklch(1 0 0);
-    --warning: oklch(0.74 0.10 75);
-    --warning-foreground: oklch(0.42 0.09 60);
-    --warning-bg: color-mix(in srgb, var(--mizan-canvas) 70%, #f0e2b8);
-    --sidebar: var(--mizan-canvas);
-    --sidebar-foreground: oklch(0.30 0.025 233);
-    --sidebar-border: color-mix(in srgb, var(--mizan-canvas) 50%, #d4cfc2);
+    --foreground: #1e293b;
+    --card: #ffffff;
+    --card-foreground: #1e293b;
+    --muted: #e4ebf1;
+    --muted-foreground: #64748b;
+    --secondary: #dce6ee;
+    --secondary-foreground: #334155;
+    --border: #c8d4de;
+    --input: #c8d4de;
+    --ring: var(--mizan-accounting-blue);
+    --primary: var(--mizan-accounting-blue);
+    --primary-foreground: #ffffff;
+    --accent: var(--mizan-accounting-blue-deep);
+    --accent-foreground: #ffffff;
+    --positive: #16a34a;
+    --positive-foreground: #ffffff;
+    --destructive: #dc2626;
+    --destructive-foreground: #ffffff;
+    --warning: #d97706;
+    --warning-foreground: #78350f;
+    --warning-bg: #fef3c7;
+    --sidebar: var(--mizan-accounting-blue);
+    --sidebar-foreground: #f8fafc;
+    --sidebar-border: #245a96;
+    --mizan-table-header: var(--mizan-accounting-blue);
+    --mizan-table-header-fg: #ffffff;
+    --mizan-table-border: #c5d0da;
+    --mizan-table-stripe: #f7fafc;
 }
 
 .dark {
-    --background: oklch(0.205 0.018 236);
-    --foreground: oklch(0.95 0.005 210);
-    --card: oklch(0.245 0.020 236);
-    --card-foreground: oklch(0.95 0.005 210);
-    --muted: oklch(0.275 0.018 236);
-    --muted-foreground: oklch(0.72 0.015 218);
-    --secondary: oklch(0.30 0.018 236);
-    --secondary-foreground: oklch(0.82 0.01 210);
-    --border: oklch(0.32 0.018 236);
-    --input: oklch(0.32 0.018 236);
-    --ring: oklch(0.75 0.12 200);
-    --primary: oklch(0.78 0.115 199);
-    --primary-foreground: oklch(0.20 0.03 236);
-    --accent: oklch(0.74 0.05 220);
-    --accent-foreground: oklch(0.20 0.03 235);
-    --positive: oklch(0.74 0.15 155);
-    --positive-foreground: oklch(0.18 0.03 160);
-    --destructive: oklch(0.64 0.18 25);
-    --destructive-foreground: oklch(1 0 0);
-    --warning: oklch(0.80 0.11 78);
-    --warning-foreground: oklch(0.91 0.08 85);
-    --warning-bg: oklch(0.30 0.05 80);
-    --sidebar: oklch(0.18 0.018 238);
-    --sidebar-foreground: oklch(0.85 0.01 210);
-    --sidebar-border: oklch(0.29 0.018 236);
+    --background: #1a2332;
+    --foreground: #e8eef4;
+    --card: #222d3d;
+    --card-foreground: #e8eef4;
+    --muted: #2a3648;
+    --muted-foreground: #94a3b8;
+    --secondary: #314056;
+    --secondary-foreground: #cbd5e1;
+    --border: #3a4a5e;
+    --input: #3a4a5e;
+    --ring: #5b9bd5;
+    --primary: #5b9bd5;
+    --primary-foreground: #0f172a;
+    --accent: #5b9bd5;
+    --accent-foreground: #0f172a;
+    --positive: #4ade80;
+    --positive-foreground: #052e16;
+    --destructive: #f87171;
+    --destructive-foreground: #ffffff;
+    --warning: #fbbf24;
+    --warning-foreground: #fef3c7;
+    --warning-bg: #422006;
+    /* Keep accounting-blue sidebar readable in dark mode. */
+    --sidebar: #1e4f86;
+    --sidebar-foreground: #f1f5f9;
+    --sidebar-border: #163a63;
+    --mizan-table-header: #1e4f86;
+    --mizan-table-header-fg: #f8fafc;
+    --mizan-table-border: #3a4a5e;
+    --mizan-table-stripe: #1f2a3a;
 
-    /* Hold the teal Flux accent in dark mode. Flux's dist CSS ships a
+    /* Hold the Flux accent in dark mode. Flux's dist CSS ships a
      * `.dark { --color-accent: white }`; this unlayered .dark rule sits later in
-     * source order and wins. var(--primary) resolves to the dark teal above. */
+     * source order and wins. */
     --color-accent: var(--primary);
     --color-accent-content: var(--primary);
     --color-accent-foreground: var(--primary-foreground);
 }
 
 @theme {
-    --font-sans: 'Instrument Sans', 'Noto Sans Arabic', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
-    --font-display: 'Syne', 'Noto Sans Arabic', 'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
-    --font-brand: 'ITC Avant Garde Gothic', 'Avant Garde', 'Century Gothic', 'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
+    --font-sans: 'Segoe UI', 'Noto Sans Arabic', 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
+    --font-display: 'Segoe UI', 'Noto Sans Arabic', 'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
+    --font-brand: 'ITC Avant Garde Gothic', 'Avant Garde', 'Century Gothic', 'Segoe UI', ui-sans-serif, system-ui, sans-serif;
 
     --color-zinc-50: #fafafa;
     --color-zinc-100: #f5f5f5;
@@ -123,9 +133,7 @@
     --color-zinc-900: #171717;
     --color-zinc-950: #0a0a0a;
 
-    /* Flux accent rebridged to the Tidewater teal. --primary is redefined inside
-     * .dark, so var() makes the accent track light/dark automatically — no
-     * separate dark override needed. */
+    /* Flux accent tracks staff primary (accounting blue). */
     --color-accent: var(--primary);
     --color-accent-content: var(--primary);
     --color-accent-foreground: var(--primary-foreground);
@@ -154,18 +162,29 @@
     }
 }
 
+/* Dense ERP forms — tighter Flux field stack, SMACC-like data packing. */
 [data-flux-field]:not(ui-radio, ui-checkbox) {
-    @apply grid gap-2;
+    @apply grid gap-1;
 }
 
 [data-flux-label] {
-    @apply  !mb-0 !leading-tight;
+    @apply !mb-0 !text-xs !font-medium !leading-tight text-secondary-foreground;
 }
 
 input:focus[data-flux-control],
 textarea:focus[data-flux-control],
 select:focus[data-flux-control] {
-    @apply outline-hidden ring-2 ring-accent ring-offset-2 ring-offset-accent-foreground;
+    @apply outline-hidden ring-2 ring-primary ring-offset-1 ring-offset-background;
+}
+
+/* Slightly compact Flux controls across staff pages. */
+[data-flux-control] {
+    --radius-lg: var(--radius);
+}
+
+main [data-flux-button],
+[data-flux-main] [data-flux-button] {
+    border-radius: var(--radius);
 }
 
 /* A click anywhere in a date field opens its calendar (resources/js/date-picker.js);
@@ -178,7 +197,7 @@ input::-webkit-calendar-picker-indicator {
 /* Arabic / RTL: prefer Noto Sans Arabic for readable UI type, and keep
  * numeric tables LTR so amounts and account codes stay visually stable. */
 [dir='rtl'] {
-    font-family: 'Noto Sans Arabic', 'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
+    font-family: 'Noto Sans Arabic', 'Segoe UI', ui-sans-serif, system-ui, sans-serif;
 }
 
 [dir='rtl'] .tabular-nums,
@@ -190,77 +209,232 @@ input::-webkit-calendar-picker-indicator {
 }
 
 /*
- * Data tables: keep every header and cell stacked on the same vertical axis.
- * Screens historically mixed physical text-left / text-right with the browser
- * default (start), which drifts apart under dir=rtl. Center wins for LTR and
- * RTL so titles and values sit under each other across the app.
+ * SMACC-like data tables: blue header, grid borders, zebra rows.
+ * Default start-align; respect .text-right / .text-end / .text-center utilities.
  * Scoped to app UI tables only — PDF/print templates use their own CSS.
- * Avoid :where() here — Vite/Tailwind HMR was not applying those rules reliably.
  */
-main table th,
-main table td,
-[data-flux-main] table th,
-[data-flux-main] table td,
-.overflow-x-auto table th,
-.overflow-x-auto table td {
-    text-align: center !important;
-    vertical-align: middle !important;
+main table,
+[data-flux-main] table,
+.overflow-x-auto table,
+.mizan-data-table {
+    border-collapse: collapse;
+    width: 100%;
+    font-size: 0.8125rem;
 }
 
-/* Sortable headers are full-width flex buttons; force them to match cell centering. */
+main table thead th,
+[data-flux-main] table thead th,
+.overflow-x-auto table thead th,
+.mizan-data-table thead th {
+    background-color: var(--mizan-table-header) !important;
+    color: var(--mizan-table-header-fg) !important;
+    font-weight: 600;
+    font-size: 0.75rem;
+    letter-spacing: 0.01em;
+    text-align: start !important;
+    vertical-align: middle !important;
+    padding: 0.45rem 0.6rem !important;
+    border: 1px solid color-mix(in srgb, var(--mizan-table-header) 70%, #000) !important;
+    white-space: nowrap;
+}
+
+main table thead th a,
+main table thead th button,
+[data-flux-main] table thead th a,
+[data-flux-main] table thead th button,
+.overflow-x-auto table thead th a,
+.overflow-x-auto table thead th button,
+.mizan-data-table thead th a,
+.mizan-data-table thead th button {
+    color: inherit !important;
+}
+
+main table tbody td,
+[data-flux-main] table tbody td,
+.overflow-x-auto table tbody td,
+.mizan-data-table tbody td {
+    text-align: start !important;
+    vertical-align: middle !important;
+    padding: 0.35rem 0.6rem !important;
+    border: 1px solid var(--mizan-table-border) !important;
+    background-color: var(--card);
+}
+
+main table tbody tr:nth-child(even) td,
+[data-flux-main] table tbody tr:nth-child(even) td,
+.overflow-x-auto table tbody tr:nth-child(even) td,
+.mizan-data-table tbody tr:nth-child(even) td {
+    background-color: var(--mizan-table-stripe) !important;
+}
+
+main table tbody tr:hover td,
+[data-flux-main] table tbody tr:hover td,
+.overflow-x-auto table tbody tr:hover td,
+.mizan-data-table tbody tr:hover td {
+    background-color: color-mix(in srgb, var(--mizan-accounting-blue) 8%, white) !important;
+}
+
+.dark main table tbody tr:hover td,
+.dark [data-flux-main] table tbody tr:hover td,
+.dark .overflow-x-auto table tbody tr:hover td,
+.dark .mizan-data-table tbody tr:hover td {
+    background-color: color-mix(in srgb, var(--primary) 18%, transparent) !important;
+}
+
+/* Amount / end-aligned columns (Tailwind utilities must win over start default). */
+main table th.text-right,
+main table td.text-right,
+main table th.text-end,
+main table td.text-end,
+[data-flux-main] table th.text-right,
+[data-flux-main] table td.text-right,
+[data-flux-main] table th.text-end,
+[data-flux-main] table td.text-end,
+.overflow-x-auto table th.text-right,
+.overflow-x-auto table td.text-right,
+.overflow-x-auto table th.text-end,
+.overflow-x-auto table td.text-end,
+.mizan-data-table th.text-right,
+.mizan-data-table td.text-right,
+.mizan-data-table th.text-end,
+.mizan-data-table td.text-end {
+    text-align: end !important;
+}
+
+main table th.text-center,
+main table td.text-center,
+[data-flux-main] table th.text-center,
+[data-flux-main] table td.text-center,
+.overflow-x-auto table th.text-center,
+.overflow-x-auto table td.text-center,
+.mizan-data-table th.text-center,
+.mizan-data-table td.text-center {
+    text-align: center !important;
+}
+
+/* Sortable headers follow cell alignment. */
 main table th button.flex,
 [data-flux-main] table th button.flex,
-.overflow-x-auto table th button.flex {
+.overflow-x-auto table th button.flex,
+.mizan-data-table th button.flex {
+    justify-content: flex-start !important;
+    width: 100%;
+}
+
+main table th.text-right button.flex,
+main table th.text-end button.flex,
+[data-flux-main] table th.text-right button.flex,
+[data-flux-main] table th.text-end button.flex,
+.overflow-x-auto table th.text-right button.flex,
+.overflow-x-auto table th.text-end button.flex {
+    justify-content: flex-end !important;
+}
+
+main table th.text-center button.flex,
+[data-flux-main] table th.text-center button.flex,
+.overflow-x-auto table th.text-center button.flex {
     justify-content: center !important;
 }
 
-/* ─── App sidebar (CommerceOS-style structure) ───────────────────────────── */
+/* Soften rounded table wrappers so grids feel flush like SMACC. */
+main .overflow-x-auto.rounded-lg,
+[data-flux-main] .overflow-x-auto.rounded-lg,
+main .overflow-x-auto.rounded-xl,
+[data-flux-main] .overflow-x-auto.rounded-xl {
+    border-radius: var(--radius);
+    border-color: var(--mizan-table-border);
+    background: var(--card);
+}
+
+/* ─── App sidebar (SMACC solid blue) ─────────────────────────────────────── */
 .mizan-sidebar {
-    --mizan-nav-accent: var(--color-accent-content, #0c7f91);
+    --mizan-nav-accent: var(--mizan-accounting-blue, #2c6db3);
+    color: var(--sidebar-foreground);
 }
 
 .mizan-sidebar [data-flux-sidebar-item] {
-    font-size: 0.875rem;
+    font-size: 0.8125rem;
+    color: color-mix(in srgb, var(--sidebar-foreground) 92%, transparent) !important;
+    border-radius: 0.25rem !important;
 }
 
+.mizan-sidebar [data-flux-sidebar-item]:hover {
+    background-color: color-mix(in srgb, white 14%, transparent) !important;
+    color: #ffffff !important;
+}
+
+.mizan-sidebar [data-flux-sidebar-item] svg,
+.mizan-sidebar [data-flux-sidebar-item] [data-flux-icon] {
+    color: inherit;
+    opacity: 0.95;
+}
+
+/* Active: white row + blue text (SMACC highlight). */
 .mizan-sidebar [data-flux-sidebar-item][data-current] {
-    background-color: color-mix(in oklab, var(--mizan-nav-accent) 12%, white) !important;
+    background-color: #ffffff !important;
     border-color: transparent !important;
     color: var(--mizan-nav-accent) !important;
     font-weight: 600;
 }
 
-.dark .mizan-sidebar [data-flux-sidebar-item][data-current] {
-    background-color: color-mix(in oklab, var(--mizan-nav-accent) 22%, transparent) !important;
+.mizan-sidebar [data-flux-sidebar-item][data-current] svg,
+.mizan-sidebar [data-flux-sidebar-item][data-current] [data-flux-icon] {
+    color: var(--mizan-nav-accent) !important;
+    opacity: 1;
 }
 
-.mizan-sidebar [data-flux-sidebar-item][data-current]::before {
-    content: '';
-    position: absolute;
-    inset-block: 0.4rem;
-    inset-inline-start: 0;
-    width: 3px;
-    border-radius: 999px;
-    background: var(--mizan-nav-accent);
+.dark .mizan-sidebar [data-flux-sidebar-item][data-current] {
+    background-color: #ffffff !important;
+    color: var(--mizan-accounting-blue-deep, #245a96) !important;
 }
 
 .mizan-sidebar [data-flux-sidebar-group] > button {
     font-weight: 600;
-    color: color-mix(in oklab, var(--sidebar-foreground) 92%, transparent);
+    font-size: 0.8125rem;
+    color: color-mix(in srgb, var(--sidebar-foreground) 95%, transparent) !important;
+}
+
+.mizan-sidebar [data-flux-sidebar-group] > button:hover {
+    background-color: color-mix(in srgb, white 12%, transparent) !important;
 }
 
 .mizan-sidebar__section-label {
     letter-spacing: 0.08em;
+    color: color-mix(in srgb, var(--sidebar-foreground) 70%, transparent) !important;
+}
+
+.mizan-sidebar__management {
+    border-color: color-mix(in srgb, white 22%, transparent) !important;
+}
+
+/* Footer profile / collapse controls on blue chrome. */
+.mizan-sidebar [data-flux-sidebar-collapse],
+.mizan-sidebar [data-flux-profile],
+.mizan-sidebar [data-flux-heading],
+.mizan-sidebar [data-flux-text] {
+    color: var(--sidebar-foreground) !important;
+}
+
+.mizan-sidebar [data-flux-separator],
+.mizan-sidebar hr {
+    border-color: color-mix(in srgb, white 22%, transparent) !important;
+}
+
+/* Brand + company sit in normal sidebar flow (not inside the 40px Flux header). */
+.mizan-sidebar__brand-block {
+    display: block;
+    width: 100%;
+    flex-shrink: 0;
+    margin-block-end: 0.75rem;
 }
 
 .mizan-company-switcher {
     display: flex;
     flex-direction: column;
-    gap: 0.35rem;
-    /* Clear air between the company label and Dashboard / nav below. */
-    margin-block-end: 0.85rem;
-    padding-block-end: 0.95rem;
-    border-bottom: 1px solid var(--sidebar-border);
+    gap: 0.65rem;
+    margin-block-end: 0;
+    padding-block-end: 0.85rem;
+    border-bottom: 1px solid color-mix(in srgb, white 22%, transparent);
 }
 
 .mizan-company-switcher__brand {
@@ -268,38 +442,86 @@ main table th button.flex,
     align-items: center;
     justify-content: center;
     width: 100%;
-    padding-block: 0.35rem 0.15rem;
+    padding-block: 0.35rem 0.25rem;
     padding-inline: 0.35rem;
 }
 
 .mizan-company-switcher__trigger {
-    border-radius: 0.75rem !important;
-    border: 1px solid color-mix(in oklab, var(--sidebar-foreground) 10%, transparent) !important;
-    background: color-mix(in oklab, white 72%, var(--sidebar)) !important;
-    box-shadow: 0 1px 1px color-mix(in oklab, #111827 4%, transparent);
+    border-radius: var(--radius) !important;
+    border: 1px solid color-mix(in srgb, white 28%, transparent) !important;
+    background: color-mix(in srgb, white 16%, transparent) !important;
+    box-shadow: none;
+    color: #ffffff !important;
 }
 
 .mizan-company-switcher__trigger:hover {
-    background: color-mix(in oklab, white 92%, var(--sidebar)) !important;
-    border-color: color-mix(in oklab, var(--sidebar-foreground) 16%, transparent) !important;
+    background: color-mix(in srgb, white 24%, transparent) !important;
+    border-color: color-mix(in srgb, white 40%, transparent) !important;
 }
 
 .dark .mizan-company-switcher__trigger {
-    background: color-mix(in oklab, white 5%, transparent) !important;
-    border-color: color-mix(in oklab, white 10%, transparent) !important;
+    background: color-mix(in srgb, white 12%, transparent) !important;
+    border-color: color-mix(in srgb, white 20%, transparent) !important;
     box-shadow: none;
 }
 
 .dark .mizan-company-switcher__trigger:hover {
-    background: color-mix(in oklab, white 8%, transparent) !important;
+    background: color-mix(in srgb, white 18%, transparent) !important;
 }
 
 .mizan-company-switcher__eyebrow {
-    color: color-mix(in oklab, var(--sidebar-foreground) 55%, transparent);
+    color: color-mix(in srgb, white 72%, transparent) !important;
+}
+
+.mizan-company-switcher__name {
+    color: #ffffff !important;
 }
 
 .mizan-company-switcher__avatar {
-    box-shadow: inset 0 0 0 1px color-mix(in oklab, #111827 8%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, white 20%, transparent);
+}
+
+/* Dashboard / panel chrome — ERP white panels on cool gray canvas. */
+.mizan-kpi-card {
+    display: block;
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
+    background: var(--card);
+    padding: 0.875rem 1rem;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.mizan-kpi-card:hover {
+    border-color: color-mix(in srgb, var(--mizan-accounting-blue) 45%, var(--border));
+    box-shadow: 0 1px 2px color-mix(in srgb, #0f172a 6%, transparent);
+}
+
+.mizan-kpi-card__value {
+    color: var(--mizan-accounting-blue);
+}
+
+.dark .mizan-kpi-card__value {
+    color: var(--primary);
+}
+
+.mizan-panel {
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
+    background: var(--card);
+}
+
+.mizan-panel__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.65rem 1rem;
+    border-bottom: 1px solid var(--border);
+    background: color-mix(in srgb, var(--mizan-accounting-blue) 6%, white);
+}
+
+.dark .mizan-panel__header {
+    background: color-mix(in srgb, var(--primary) 12%, transparent);
 }
 
 /* Platform wordmark image */

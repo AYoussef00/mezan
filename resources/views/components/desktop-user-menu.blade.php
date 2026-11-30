@@ -4,7 +4,7 @@
 @php($supportUnread = $supportEnabled ? auth()->user()->unreadSupportRepliesCount() : 0)
 
 <flux:dropdown position="bottom" align="start">
-    <button type="button" class="group flex w-full items-center rounded-lg p-1 hover:bg-muted" data-test="sidebar-menu-button">
+    <button type="button" class="group flex w-full items-center rounded-md p-1 hover:bg-white/15" data-test="sidebar-menu-button">
         <div class="relative">
             <flux:avatar :initials="auth()->user()->initials()" size="sm" />
             @if ($supportUnread)
@@ -12,12 +12,12 @@
             @endif
         </div>
         <div class="in-data-flux-sidebar-collapsed-desktop:hidden mx-2 grid flex-1 text-start text-sm leading-tight">
-            <span class="truncate font-medium text-muted-foreground group-hover:text-foreground">{{ auth()->user()->name }}</span>
+            <span class="truncate font-medium text-white/85 group-hover:text-white">{{ auth()->user()->name }}</span>
             @if($showCompany && auth()->user()->currentCompany)
-                <span class="truncate text-xs text-muted-foreground">{{ auth()->user()->currentCompany->brandDisplayName() }}</span>
+                <span class="truncate text-xs text-white/65">{{ auth()->user()->currentCompany->brandDisplayName() }}</span>
             @endif
         </div>
-        <flux:icon name="chevrons-up-down" variant="micro" class="in-data-flux-sidebar-collapsed-desktop:hidden ms-auto size-4 text-muted-foreground group-hover:text-foreground" />
+        <flux:icon name="chevrons-up-down" variant="micro" class="in-data-flux-sidebar-collapsed-desktop:hidden ms-auto size-4 text-white/65 group-hover:text-white" />
     </button>
 
     <flux:menu>

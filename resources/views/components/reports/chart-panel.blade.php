@@ -39,7 +39,7 @@
 @endphp
 
 <div
-    {{ $attributes->class('rounded-xl border border-border') }}
+    {{ $attributes->class('mizan-panel') }}
     wire:key="chart-panel-{{ $keySlug }}"
     {{-- ignore.self: keep x-data stable so Livewire morphs don't tear down Alpine
          (and the Chart) while still allowing the feeder child to update. --}}
@@ -52,11 +52,11 @@
 >
     {{-- Everything interactive is wire:ignore so Livewire never morphs it. --}}
     <div wire:ignore>
-        <div class="flex items-center justify-between gap-3 px-5 py-4">
+        <div class="mizan-panel__header">
             <div class="flex items-center gap-2">
-                <flux:icon name="chart-bar" class="size-5 shrink-0 text-muted-foreground" />
+                <flux:icon name="chart-bar" class="size-4 shrink-0 text-primary" />
                 <div>
-                    <p class="font-medium">{{ $heading }}</p>
+                    <p class="text-sm font-semibold">{{ $heading }}</p>
                     <p x-show="period" x-text="period" class="text-xs text-muted-foreground"></p>
                 </div>
             </div>
@@ -67,7 +67,7 @@
             @endif
         </div>
 
-        <div x-show="open" x-cloak class="border-t border-border px-5 pb-5 pt-4">
+        <div x-show="open" x-cloak class="px-4 pb-4 pt-3">
             <p x-show="! hasCharts()" class="py-6 text-center text-sm text-muted-foreground">{{ __('No data to chart for this period.') }}</p>
 
             <div x-show="manyCharts()" class="mb-4 flex flex-wrap gap-1" role="tablist">

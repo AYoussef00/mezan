@@ -9,16 +9,21 @@
     data-escape-back-confirm="{{ __('Leave this page? Changes you haven\'t saved will be lost.') }}"
 >
         <flux:sidebar sticky collapsible="mobile" class="mizan-sidebar border-e border-sidebar-border bg-sidebar">
-            <flux:sidebar.header class="!items-start">
+            {{-- Company switcher lives outside flux:sidebar.header — that header is a
+                 fixed 40px row and was overlapping the tall switcher with Dashboard. --}}
+            <div class="mizan-sidebar__brand-block shrink-0">
                 <livewire:company-switcher />
-                <flux:sidebar.collapse class="lg:hidden mt-1" />
+            </div>
+
+            <flux:sidebar.header class="lg:hidden">
+                <flux:sidebar.collapse class="ms-auto" />
             </flux:sidebar.header>
 
             {{-- Global search stays available via ⌘K without a visible sidebar bar. --}}
             <livewire:global-search :show-trigger="false" />
 
             <flux:sidebar.nav>
-                <flux:sidebar.group class="grid">
+                <flux:sidebar.group class="grid gap-0.5">
                     <flux:sidebar.item icon="squares-2x2" :href="route('dashboard')" :current="request()->routeIs('dashboard')" wire:navigate>
                         {{ __('Dashboard') }}
                     </flux:sidebar.item>
@@ -30,7 +35,7 @@
                 <livewire:sidebar-nav />
 
                 <div class="mizan-sidebar__management mt-3 pt-3 border-t border-sidebar-border">
-                    <p class="mizan-sidebar__section-label px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
+                    <p class="mizan-sidebar__section-label px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider">
                         {{ __('Management') }}
                     </p>
                     <flux:sidebar.group class="grid">

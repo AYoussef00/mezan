@@ -11,8 +11,8 @@
     display: none !important;
 }
 
-/* MIZAN staff palette — SMACC-like accounting blue. Values live in :root/.dark;
- * this block exposes them as Tailwind utilities (bg-background, bg-primary, …). */
+/* MIZAN staff palette — logo brand colors (L→R: Ink, Paper, Mint, Gold,
+ * Midnight, Emerald, Amber + Mint→Gold signature gradient). */
 @theme inline {
     --color-background: var(--background);
     --color-foreground: var(--foreground);
@@ -40,73 +40,86 @@
 }
 
 :root {
-    /* SMACC accounting system: cool gray canvas + solid blue chrome. */
-    --mizan-accounting-blue: #2c6db3;
-    --mizan-accounting-blue-deep: #245a96;
-    --mizan-canvas: #f0f4f7;
+    /* Logo brand tokens (left → right). */
+    --mizan-ink: #0a0e24;
+    --mizan-paper: #f4f1ea;
+    --mizan-mint: #3ddc97;
+    --mizan-gold: #f7c948;
+    --mizan-midnight: #151b3d;
+    --mizan-emerald: #12b886;
+    --mizan-amber: #e8a317;
+    --mizan-gradient: linear-gradient(90deg, var(--mizan-mint), var(--mizan-gold));
+    --mizan-gradient-light: linear-gradient(90deg, var(--mizan-emerald), var(--mizan-amber));
+
+    --mizan-canvas: var(--mizan-paper);
     --radius: 0.375rem;
-    --background: var(--mizan-canvas);
-    --foreground: #1e293b;
+    --background: var(--mizan-paper);
+    --foreground: var(--mizan-ink);
     --card: #ffffff;
-    --card-foreground: #1e293b;
-    --muted: #e4ebf1;
-    --muted-foreground: #64748b;
-    --secondary: #dce6ee;
-    --secondary-foreground: #334155;
-    --border: #c8d4de;
-    --input: #c8d4de;
-    --ring: var(--mizan-accounting-blue);
-    --primary: var(--mizan-accounting-blue);
+    --card-foreground: var(--mizan-ink);
+    --muted: color-mix(in srgb, var(--mizan-paper) 72%, #d9d4c8);
+    --muted-foreground: color-mix(in srgb, var(--mizan-ink) 55%, #6b7280);
+    --secondary: color-mix(in srgb, var(--mizan-paper) 55%, #e5e0d6);
+    --secondary-foreground: var(--mizan-ink);
+    --border: color-mix(in srgb, var(--mizan-ink) 12%, #d6d0c4);
+    --input: color-mix(in srgb, var(--mizan-ink) 12%, #d6d0c4);
+    /* Emerald for actions on Paper (Mint alone is too light for white text). */
+    --ring: var(--mizan-emerald);
+    --primary: var(--mizan-emerald);
     --primary-foreground: #ffffff;
-    --accent: var(--mizan-accounting-blue-deep);
+    --accent: var(--mizan-ink);
     --accent-foreground: #ffffff;
-    --positive: #16a34a;
-    --positive-foreground: #ffffff;
+    --positive: var(--mizan-mint);
+    --positive-foreground: var(--mizan-ink);
     --destructive: #dc2626;
     --destructive-foreground: #ffffff;
-    --warning: #d97706;
-    --warning-foreground: #78350f;
-    --warning-bg: #fef3c7;
-    --sidebar: var(--mizan-accounting-blue);
+    --warning: var(--mizan-amber);
+    --warning-foreground: var(--mizan-ink);
+    --warning-bg: color-mix(in srgb, var(--mizan-gold) 35%, white);
+    --sidebar: var(--mizan-ink);
     --sidebar-foreground: #f8fafc;
-    --sidebar-border: #245a96;
-    --mizan-table-header: var(--mizan-accounting-blue);
+    --sidebar-border: var(--mizan-midnight);
+    --mizan-table-header: var(--mizan-ink);
     --mizan-table-header-fg: #ffffff;
-    --mizan-table-border: #c5d0da;
-    --mizan-table-stripe: #f7fafc;
+    --mizan-table-border: color-mix(in srgb, var(--mizan-ink) 14%, #d6d0c4);
+    --mizan-table-stripe: color-mix(in srgb, var(--mizan-paper) 88%, white);
+    /* Aliases kept for earlier SMACC-era selectors. */
+    --mizan-brand: var(--mizan-emerald);
+    --mizan-brand-deep: var(--mizan-ink);
 }
 
 .dark {
-    --background: #1a2332;
-    --foreground: #e8eef4;
-    --card: #222d3d;
-    --card-foreground: #e8eef4;
-    --muted: #2a3648;
-    --muted-foreground: #94a3b8;
-    --secondary: #314056;
-    --secondary-foreground: #cbd5e1;
-    --border: #3a4a5e;
-    --input: #3a4a5e;
-    --ring: #5b9bd5;
-    --primary: #5b9bd5;
-    --primary-foreground: #0f172a;
-    --accent: #5b9bd5;
-    --accent-foreground: #0f172a;
-    --positive: #4ade80;
-    --positive-foreground: #052e16;
+    --background: var(--mizan-ink);
+    --foreground: #f4f1ea;
+    --card: var(--mizan-midnight);
+    --card-foreground: #f4f1ea;
+    --muted: color-mix(in srgb, var(--mizan-midnight) 80%, black);
+    --muted-foreground: color-mix(in srgb, #f4f1ea 65%, transparent);
+    --secondary: color-mix(in srgb, var(--mizan-midnight) 70%, #0a0e24);
+    --secondary-foreground: #f4f1ea;
+    --border: color-mix(in srgb, white 12%, var(--mizan-midnight));
+    --input: color-mix(in srgb, white 12%, var(--mizan-midnight));
+    --ring: var(--mizan-mint);
+    --primary: var(--mizan-mint);
+    --primary-foreground: var(--mizan-ink);
+    --accent: var(--mizan-gold);
+    --accent-foreground: var(--mizan-ink);
+    --positive: var(--mizan-mint);
+    --positive-foreground: var(--mizan-ink);
     --destructive: #f87171;
     --destructive-foreground: #ffffff;
-    --warning: #fbbf24;
-    --warning-foreground: #fef3c7;
-    --warning-bg: #422006;
-    /* Keep accounting-blue sidebar readable in dark mode. */
-    --sidebar: #1e4f86;
-    --sidebar-foreground: #f1f5f9;
-    --sidebar-border: #163a63;
-    --mizan-table-header: #1e4f86;
-    --mizan-table-header-fg: #f8fafc;
-    --mizan-table-border: #3a4a5e;
-    --mizan-table-stripe: #1f2a3a;
+    --warning: var(--mizan-gold);
+    --warning-foreground: var(--mizan-ink);
+    --warning-bg: color-mix(in srgb, var(--mizan-amber) 25%, #0a0e24);
+    --sidebar: #070916;
+    --sidebar-foreground: #f4f1ea;
+    --sidebar-border: var(--mizan-midnight);
+    --mizan-table-header: var(--mizan-midnight);
+    --mizan-table-header-fg: #f4f1ea;
+    --mizan-table-border: color-mix(in srgb, white 12%, var(--mizan-midnight));
+    --mizan-table-stripe: color-mix(in srgb, var(--mizan-midnight) 70%, black);
+    --mizan-brand: var(--mizan-mint);
+    --mizan-brand-deep: var(--mizan-gold);
 
     /* Hold the Flux accent in dark mode. Flux's dist CSS ships a
      * `.dark { --color-accent: white }`; this unlayered .dark rule sits later in
@@ -133,22 +146,20 @@
     --color-zinc-900: #171717;
     --color-zinc-950: #0a0a0a;
 
-    /* Flux accent tracks staff primary (accounting blue). */
+    /* Flux accent tracks staff primary (Emerald / Mint). */
     --color-accent: var(--primary);
     --color-accent-content: var(--primary);
     --color-accent-foreground: var(--primary-foreground);
 }
 
 /*
- * Brand teal accent, scoped to the auth layouts only (login/register/forgot
- * password). Uses the navy logo color for foreground text — white-on-teal
- * fails WCAG AA (~2.1:1) whereas navy-on-teal passes AAA (~8.4:1). Declared
- * outside @layer so it wins over the .dark theme-layer accent for descendants.
+ * Auth layouts: Emerald accent with Ink foreground for WCAG contrast.
+ * Declared outside @layer so it wins over the .dark theme-layer accent.
  */
 .auth-brand {
-    --color-accent: #21c6de;
-    --color-accent-content: #21c6de;
-    --color-accent-foreground: #0f1b2a;
+    --color-accent: #12b886;
+    --color-accent-content: #12b886;
+    --color-accent-foreground: #0a0e24;
 }
 
 @layer base {
@@ -271,7 +282,7 @@ main table tbody tr:hover td,
 [data-flux-main] table tbody tr:hover td,
 .overflow-x-auto table tbody tr:hover td,
 .mizan-data-table tbody tr:hover td {
-    background-color: color-mix(in srgb, var(--mizan-accounting-blue) 8%, white) !important;
+    background-color: color-mix(in srgb, var(--mizan-emerald) 8%, white) !important;
 }
 
 .dark main table tbody tr:hover td,
@@ -348,7 +359,7 @@ main .overflow-x-auto.rounded-xl,
 
 /* ─── App sidebar (SMACC solid blue) ─────────────────────────────────────── */
 .mizan-sidebar {
-    --mizan-nav-accent: var(--mizan-accounting-blue, #2c6db3);
+    --mizan-nav-accent: var(--mizan-emerald, #12b886);
     color: var(--sidebar-foreground);
 }
 
@@ -369,11 +380,11 @@ main .overflow-x-auto.rounded-xl,
     opacity: 0.95;
 }
 
-/* Active: white row + blue text (SMACC highlight). */
+/* Active: Paper/white row + Ink text, Emerald icon accent. */
 .mizan-sidebar [data-flux-sidebar-item][data-current] {
-    background-color: #ffffff !important;
+    background-color: var(--mizan-paper, #f4f1ea) !important;
     border-color: transparent !important;
-    color: var(--mizan-nav-accent) !important;
+    color: var(--mizan-ink, #0a0e24) !important;
     font-weight: 600;
 }
 
@@ -385,7 +396,7 @@ main .overflow-x-auto.rounded-xl,
 
 .dark .mizan-sidebar [data-flux-sidebar-item][data-current] {
     background-color: #ffffff !important;
-    color: var(--mizan-accounting-blue-deep, #245a96) !important;
+    color: var(--mizan-ink, #0a0e24) !important;
 }
 
 .mizan-sidebar [data-flux-sidebar-group] > button {
@@ -492,16 +503,16 @@ main .overflow-x-auto.rounded-xl,
 }
 
 .mizan-kpi-card:hover {
-    border-color: color-mix(in srgb, var(--mizan-accounting-blue) 45%, var(--border));
-    box-shadow: 0 1px 2px color-mix(in srgb, #0f172a 6%, transparent);
+    border-color: color-mix(in srgb, var(--mizan-emerald) 45%, var(--border));
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--mizan-ink) 8%, transparent);
 }
 
 .mizan-kpi-card__value {
-    color: var(--mizan-accounting-blue);
+    color: var(--mizan-ink);
 }
 
 .dark .mizan-kpi-card__value {
-    color: var(--primary);
+    color: var(--mizan-mint);
 }
 
 .mizan-panel {
@@ -517,11 +528,16 @@ main .overflow-x-auto.rounded-xl,
     gap: 0.75rem;
     padding: 0.65rem 1rem;
     border-bottom: 1px solid var(--border);
-    background: color-mix(in srgb, var(--mizan-accounting-blue) 6%, white);
+    background: color-mix(in srgb, var(--mizan-emerald) 7%, white);
 }
 
 .dark .mizan-panel__header {
-    background: color-mix(in srgb, var(--primary) 12%, transparent);
+    background: color-mix(in srgb, var(--mizan-mint) 12%, transparent);
+}
+
+/* Optional brand accent strip (Mint → Gold). */
+.mizan-brand-gradient {
+    background-image: var(--mizan-gradient);
 }
 
 /* Platform wordmark image */

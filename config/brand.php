@@ -24,10 +24,14 @@ return [
     |
     */
 
-    'logo' => env('BRAND_LOGO', '/logo/mezan-wordmark-v3.png'),
+    // Default mark for light grounds (Ink letterforms + mint→gold z).
+    'logo' => env('BRAND_LOGO', '/logo/mezan-wordmark-v4.png'),
 
-    // Dark UI variant: same mark with lifted wordmark so navy text stays readable.
-    'logo_dark' => env('BRAND_LOGO_DARK', '/logo/mezan-wordmark-v3.png'),
+    // Dark UI / navy chrome: cream letterforms + mint→gold z (no CSS invert).
+    'logo_dark' => env('BRAND_LOGO_DARK', '/logo/mezan-wordmark-v4-on-dark.png'),
+
+    // Compact icon (mint→gold z + gold tittle) for collapsed sidebar / favicon-adjacent slots.
+    'logo_mark' => env('BRAND_LOGO_MARK', '/logo/mezan-mark-z.png'),
 
     /*
     |--------------------------------------------------------------------------

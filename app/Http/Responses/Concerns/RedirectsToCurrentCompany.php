@@ -2,12 +2,16 @@
 
 namespace App\Http\Responses\Concerns;
 
+use App\Models\User;
+use App\Support\SyncsUserLocale;
 use Illuminate\Support\Facades\URL;
 use Symfony\Component\HttpFoundation\Cookie;
 use Symfony\Component\HttpFoundation\Response;
 
 trait RedirectsToCurrentCompany
 {
+    use SyncsUserLocale;
+
     protected function redirectPathForCurrentCompany($request, string $redirect): string
     {
         $company = $this->currentCompany($request);
@@ -51,5 +55,20 @@ trait RedirectsToCurrentCompany
         ));
 
         return $response;
+    }
+
+    /**
+     * Carry the marketing/login locale into the staff session by storing it on
+     * the user, then collapse sidebar groups for a clean first paint.
+     */
+    protected function finalizeLoginResponse($request, Response $response): Response
+    {
+        $user = $request->user();
+
+        if ($user instanceof User) {
+            $this->syncUserLocaleFromRequest($user, $request);
+        }
+
+        return $this->withCollapsedSidebarGroups($response);
     }
 }

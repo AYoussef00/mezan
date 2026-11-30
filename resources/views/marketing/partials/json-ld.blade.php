@@ -20,7 +20,7 @@
         'name' => $siteName,
         'alternateName' => $siteNameEn,
         'url' => $homeUrl,
-        'logo' => CanonicalUrl::to('/logo/mezan-wordmark-v3.png'),
+        'logo' => CanonicalUrl::to('/logo/mezan-wordmark-v4.png'),
         'email' => $email,
         'telephone' => $phone,
         'address' => [

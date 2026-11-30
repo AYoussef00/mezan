@@ -19,6 +19,7 @@ function attemptRegistration(int $n, array $overrides = []): TestResponse
     return test()->post(route('register.store'), array_merge([
         'name' => 'John Doe',
         'email' => "user{$n}@example.com",
+        'phone' => '0501234567',
         'password' => 'password',
         'password_confirmation' => 'password',
         'terms' => '1',

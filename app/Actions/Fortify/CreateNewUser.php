@@ -4,10 +4,15 @@ namespace App\Actions\Fortify;
 
 use App\Concerns\PasswordValidationRules;
 use App\Concerns\ProfileValidationRules;
+use App\Models\SubscriptionPlan;
 use App\Models\User;
+use App\Notifications\Users\TrialUserRegistered;
 use App\Support\Legal\LegalDocuments;
+use App\Support\Locales;
 use App\Support\MailSettings;
 use App\Support\SiteSettings;
+use App\Support\SyncsUserLocale;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
@@ -15,13 +20,18 @@ use Laravel\Fortify\Contracts\CreatesNewUsers;
 
 class CreateNewUser implements CreatesNewUsers
 {
-    use PasswordValidationRules, ProfileValidationRules;
+    use PasswordValidationRules, ProfileValidationRules, SyncsUserLocale;
+
+    public const TRIAL_DAYS = 14;
 
     /**
      * Validate and create a newly registered user. The user is created
      * without a company; the welcome onboarding flow (driven by the
      * EnsureUserHasCompany middleware) prompts them to pick a jurisdiction
      * and create their first company on next request.
+     *
+     * Self-serve signups receive a 14-day trial subscription. The first user
+     * on a fresh install becomes site admin and is not trial-gated.
      *
      * @param  array<string, string>  $input
      */
@@ -43,20 +53,30 @@ class CreateNewUser implements CreatesNewUsers
             $this->ensureNotThrottled();
         }
 
+        if (isset($input['phone'])) {
+            $input['phone'] = preg_replace('/\D+/', '', (string) $input['phone']) ?: '';
+        }
+
         Validator::make($input, [
             ...$this->profileRules(),
+            'phone' => $this->phoneRules(required: true),
             'password' => $this->passwordRules(),
             // A single checkbox covers both required documents; both are
             // recorded below so the agreement is auditable per document.
             'terms' => ['accepted'],
         ], [
             'terms.accepted' => __('You must accept the Terms of Service and Privacy Policy.'),
+            'phone.regex' => __('Enter a valid Saudi mobile number, e.g. 05XXXXXXXX'),
         ])->validate();
+
+        $locale = $this->resolvedGuestLocale(request()) ?? Locales::canonicalize(app()->getLocale());
 
         $user = User::create([
             'name' => $input['name'],
             'email' => $input['email'],
+            'phone' => $input['phone'] !== '' ? $input['phone'] : null,
             'password' => $input['password'],
+            'locale' => $locale,
         ]);
 
         // The very first registered user bootstraps the platform site admin.
@@ -73,11 +93,57 @@ class CreateNewUser implements CreatesNewUsers
             }
 
             $user->save();
+        } else {
+            $this->assignTrialSubscription($user);
+            $this->notifySiteAdmins($user);
         }
 
         app(LegalDocuments::class)->record($user, ['terms', 'privacy'], request());
 
         return $user;
+    }
+
+    protected function assignTrialSubscription(User $user): void
+    {
+        $plan = SubscriptionPlan::query()->firstOrCreate(
+            ['slug' => 'trial'],
+            [
+                'name' => 'Trial',
+                'description' => '14-day self-serve trial.',
+                'monthly_price' => 0,
+                'yearly_price' => 0,
+                'currency' => 'SAR',
+                'features' => [
+                    'Full platform access',
+                    '14-day evaluation period',
+                ],
+                'is_active' => true,
+                'sort_order' => 0,
+            ],
+        );
+
+        $starts = now()->startOfDay();
+        $ends = now()->startOfDay()->addDays(self::TRIAL_DAYS);
+
+        $user->forceFill([
+            'subscription_plan_id' => $plan->id,
+            'subscription_starts_at' => $starts,
+            'subscription_ends_at' => $ends,
+        ])->save();
+    }
+
+    protected function notifySiteAdmins(User $registrant): void
+    {
+        $admins = User::query()
+            ->where('site_admin', true)
+            ->whereNull('disabled_at')
+            ->get();
+
+        if ($admins->isEmpty()) {
+            return;
+        }
+
+        Notification::send($admins, new TrialUserRegistered($registrant));
     }
 
     /**

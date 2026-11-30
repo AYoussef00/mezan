@@ -46,6 +46,8 @@ new #[Title('Site Admin — Users')] class extends Component {
 
     public string $email = '';
 
+    public string $phone = '';
+
     public string $locale = '';
 
     public string $subscription_plan_id = '';
@@ -104,6 +106,7 @@ new #[Title('Site Admin — Users')] class extends Component {
         $this->editingId = $user->id;
         $this->name = $user->name;
         $this->email = $user->email;
+        $this->phone = $user->phone ?? '';
         $this->locale = $user->locale ?? '';
         $this->subscription_plan_id = $user->subscription_plan_id ? (string) $user->subscription_plan_id : '';
         $this->subscription_starts_at = optional($user->subscription_starts_at)?->toDateString() ?? '';
@@ -145,7 +148,11 @@ new #[Title('Site Admin — Users')] class extends Component {
 
         $previousEnds = optional($user->subscription_ends_at)?->toDateString();
 
-        $user->fill(collect($validated)->only(['name', 'email', 'locale'])->all());
+        $validated['phone'] = filled($validated['phone'] ?? null)
+            ? preg_replace('/\D+/', '', (string) $validated['phone'])
+            : null;
+
+        $user->fill(collect($validated)->only(['name', 'email', 'phone', 'locale'])->all());
 
         /* @chisel-email-verification */
         // A changed address is unproven until the new one is confirmed — same
@@ -402,7 +409,8 @@ new #[Title('Site Admin — Users')] class extends Component {
             ->when($this->statusFilter === 'disabled', fn ($q) => $q->whereNotNull('disabled_at'))
             ->when($this->search !== '', fn ($q) => $q->where(function ($q) {
                 $q->where('name', 'like', '%'.$this->search.'%')
-                    ->orWhere('email', 'like', '%'.$this->search.'%');
+                    ->orWhere('email', 'like', '%'.$this->search.'%')
+                    ->orWhere('phone', 'like', '%'.$this->search.'%');
             }))
             ->orderBy('name')
             ->paginate(25);
@@ -417,7 +425,7 @@ new #[Title('Site Admin — Users')] class extends Component {
     <div class="mb-4 flex flex-wrap items-end gap-3">
         <flux:input
             wire:model.live.debounce.300ms="search"
-            placeholder="{{ __('Search name or email…') }}"
+            placeholder="{{ __('Search name, email, or phone…') }}"
             icon="magnifying-glass"
             class="sm:max-w-md"
             data-test="user-search"
@@ -446,6 +454,9 @@ new #[Title('Site Admin — Users')] class extends Component {
                     <div>
                         <div class="font-medium">{{ $user->name }}</div>
                         <div class="text-sm text-muted-foreground">{{ $user->email }}</div>
+                        @if ($user->phone)
+                            <div class="text-sm text-muted-foreground tabular-nums">{{ $user->phone }}</div>
+                        @endif
                     </div>
                     <div class="flex flex-col items-end gap-2">
                         @include('pages.admin.partials.user-active-toggle', ['user' => $user])
@@ -490,6 +501,7 @@ new #[Title('Site Admin — Users')] class extends Component {
                 <tr>
                     <th class="px-4 py-2 text-left font-medium">{{ __('Name') }}</th>
                     <th class="px-4 py-2 text-left font-medium">{{ __('Email') }}</th>
+                    <th class="px-4 py-2 text-left font-medium">{{ __('Phone') }}</th>
                     <th class="px-4 py-2 text-left font-medium">{{ __('Account') }}</th>
                     <th class="px-4 py-2 text-left font-medium">{{ __('Status') }}</th>
                     <th class="px-4 py-2 text-left font-medium">{{ __('Plan') }}</th>
@@ -504,6 +516,7 @@ new #[Title('Site Admin — Users')] class extends Component {
                     <tr wire:key="user-row-{{ $user->id }}" data-test="user-row" class="@if($user->isDisabled()) opacity-60 @endif">
                         <td class="px-4 py-2 font-medium">{{ $user->name }}</td>
                         <td class="px-4 py-2 text-muted-foreground">{{ $user->email }}</td>
+                        <td class="px-4 py-2 text-muted-foreground tabular-nums">{{ $user->phone ?: '—' }}</td>
                         <td class="px-4 py-2">
                             @include('pages.admin.partials.user-active-toggle', ['user' => $user])
                         </td>
@@ -541,7 +554,7 @@ new #[Title('Site Admin — Users')] class extends Component {
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="9" class="px-4 py-8 text-center text-muted-foreground">{{ __('No users found.') }}</td></tr>
+                    <tr><td colspan="10" class="px-4 py-8 text-center text-muted-foreground">{{ __('No users found.') }}</td></tr>
                 @endforelse
             </tbody>
         </table>
@@ -555,6 +568,7 @@ new #[Title('Site Admin — Users')] class extends Component {
 
             <flux:input wire:model="name" :label="__('Name')" required data-test="user-name" />
             <flux:input wire:model="email" type="email" :label="__('Email')" required data-test="user-email" />
+            <flux:input wire:model="phone" type="tel" :label="__('Phone')" placeholder="05XXXXXXXX" data-test="user-phone" />
             <flux:select
                 wire:model="locale"
                 :label="__('System language')"

@@ -6,6 +6,7 @@ test('registering a new user does not auto-create a personal company', function 
     $response = $this->post(route('register.store'), [
         'name' => 'New User',
         'email' => 'newuser@example.com',
+        'phone' => '0501234567',
         'password' => 'password',
         'password_confirmation' => 'password',
         'terms' => '1',

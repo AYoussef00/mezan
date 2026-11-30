@@ -11,6 +11,18 @@ class SubscriptionPlanSeeder extends Seeder
     {
         $plans = [
             [
+                'name' => 'Trial',
+                'slug' => 'trial',
+                'description' => '14-day self-serve trial.',
+                'monthly_price' => 0,
+                'yearly_price' => 0,
+                'features' => [
+                    'Full platform access',
+                    '14-day evaluation period',
+                ],
+                'sort_order' => 0,
+            ],
+            [
                 'name' => 'Starter',
                 'slug' => 'starter',
                 'description' => 'For small businesses getting started.',

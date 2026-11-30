@@ -564,8 +564,9 @@ main .overflow-x-auto.rounded-xl,
     max-width: none;
 }
 
+/* Colored brand mark — do not invert; light/dark variants are separate PNGs. */
 .mizan-wordmark--light .mizan-wordmark__image {
-    filter: brightness(0) invert(1);
+    filter: none;
 }
 
 .mizan-wordmark--mark {

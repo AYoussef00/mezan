@@ -31,6 +31,7 @@ function registerFirstUser(): void
     test()->post(route('register.store'), [
         'name' => 'First User',
         'email' => 'first@example.com',
+        'phone' => '0501234567',
         'password' => 'password',
         'password_confirmation' => 'password',
         'terms' => '1',
@@ -78,6 +79,7 @@ it('makes later accounts verify even without a mail server', function () {
     test()->post(route('register.store'), [
         'name' => 'Second User',
         'email' => 'second@example.com',
+        'phone' => '0501234568',
         'password' => 'password',
         'password_confirmation' => 'password',
         'terms' => '1',

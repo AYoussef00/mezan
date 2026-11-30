@@ -12,6 +12,7 @@ test('new users can register', function () {
     $response = $this->post(route('register.store'), [
         'name' => 'John Doe',
         'email' => 'test@example.com',
+        'phone' => '0501234567',
         'password' => 'password',
         'password_confirmation' => 'password',
         'terms' => '1',
@@ -29,6 +30,7 @@ test('registration records acceptance of the required legal documents', function
     $this->post(route('register.store'), [
         'name' => 'John Doe',
         'email' => 'test@example.com',
+        'phone' => '0501234567',
         'password' => 'password',
         'password_confirmation' => 'password',
         'terms' => '1',
@@ -48,6 +50,7 @@ test('registration fails when the terms are not accepted', function () {
     $response = $this->post(route('register.store'), [
         'name' => 'John Doe',
         'email' => 'test@example.com',
+        'phone' => '0501234567',
         'password' => 'password',
         'password_confirmation' => 'password',
     ]);

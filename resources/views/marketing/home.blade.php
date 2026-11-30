@@ -1,7 +1,11 @@
 @php
     $sar = fn (int $n) => number_format($n, 0, '.', ',').' '.__('marketing.currency_suffix');
-    // Public self-serve signup is closed — leads go to the hero interest form.
-    $registerUrl = '#register';
+    $localeQuery = [\App\Support\Locales::QUERY => app()->getLocale()];
+    $loginUrl = route('login', $localeQuery);
+    // Open trial signup when enabled; otherwise fall back to the interest form.
+    $registerUrl = \App\Support\SiteSettings::registrationsEnabled()
+        ? route('register', $localeQuery)
+        : '#register';
     $rtl = \App\Support\Locales::isRtl();
     $ctaArrow = $rtl ? 'arrow-left' : 'arrow-right';
     $ctaArrowMotion = $rtl
@@ -78,7 +82,7 @@
             </nav>
 
             <div class="hidden items-center gap-3 lg:flex">
-                <a href="{{ route('login') }}" class="px-3 text-sm font-semibold text-navy transition hover:text-primary">{{ __('marketing.log_in') }}</a>
+                <a href="{{ $loginUrl }}" class="px-3 text-sm font-semibold text-navy transition hover:text-primary">{{ __('marketing.log_in') }}</a>
                 <a href="{{ $registerUrl }}" data-mizan-cta="header_request_account" class="group inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-glow transition duration-300 hover:-translate-y-0.5 hover:bg-primary/90">
                     {{ __('marketing.request_account') }}
                     @include('marketing.partials.icon', ['name' => $ctaArrow, 'class' => $ctaArrowMotion])
@@ -107,7 +111,7 @@
                 <a href="{{ $link['href'] }}" class="block border-b border-border/60 py-4 font-display text-lg text-navy">{{ $link['label'] }}</a>
             @endforeach
             <div class="mt-5 grid grid-cols-2 gap-3">
-                <a href="{{ route('login') }}" class="inline-flex h-11 w-full items-center justify-center rounded-lg border bg-card text-sm font-semibold text-navy transition hover:border-primary/40 hover:text-primary">{{ __('marketing.log_in') }}</a>
+                <a href="{{ $loginUrl }}" class="inline-flex h-11 w-full items-center justify-center rounded-lg border bg-card text-sm font-semibold text-navy transition hover:border-primary/40 hover:text-primary">{{ __('marketing.log_in') }}</a>
                 <a href="{{ $registerUrl }}" class="group inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-primary text-sm font-semibold text-primary-foreground shadow-glow transition hover:bg-primary/90">
                     {{ __('marketing.request_account') }}
                     @include('marketing.partials.icon', ['name' => $ctaArrow, 'class' => 'size-4'])
@@ -145,7 +149,7 @@
                         {{ __('marketing.hero.lede') }}
                     </p>
                     <div class="mt-9 flex flex-col gap-3 sm:flex-row">
-                        <a href="#register" data-mizan-cta="hero_request_account" class="group inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-glow transition duration-300 hover:-translate-y-0.5 hover:bg-primary/90">
+                        <a href="{{ $registerUrl }}" data-mizan-cta="hero_request_account" class="group inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-glow transition duration-300 hover:-translate-y-0.5 hover:bg-primary/90">
                             {{ __('marketing.request_activation') }}
                             @include('marketing.partials.icon', ['name' => $ctaArrow, 'class' => $ctaArrowMotion])
                         </a>
@@ -611,7 +615,7 @@
                 <div class="mizan-reveal relative mx-auto max-w-3xl" data-mizan-reveal>
                     <h2 class="text-3xl font-bold leading-snug sm:text-5xl sm:leading-tight">{{ __('marketing.cta.title') }}</h2>
                     <p class="mx-auto mt-6 max-w-xl text-lg leading-9 text-navy-foreground/80">{{ __('marketing.cta.lede') }}</p>
-                    <a href="#register" class="group mt-9 inline-flex h-14 items-center justify-center gap-2 rounded-lg bg-gold px-9 text-base font-semibold text-navy transition duration-300 hover:-translate-y-0.5 hover:bg-gold/90">
+                    <a href="{{ $registerUrl }}" class="group mt-9 inline-flex h-14 items-center justify-center gap-2 rounded-lg bg-gold px-9 text-base font-semibold text-navy transition duration-300 hover:-translate-y-0.5 hover:bg-gold/90">
                         {{ __('marketing.cta.button') }}
                         @include('marketing.partials.icon', ['name' => $ctaArrow, 'class' => $ctaArrowMotion])
                     </a>
@@ -656,7 +660,7 @@
                         </p>
                         <h2 class="mt-4 text-3xl font-bold text-navy sm:text-4xl">{{ __('marketing.contact.title') }}</h2>
                         <p class="mt-4 max-w-xl text-lg leading-8 text-muted-foreground">{{ __('marketing.contact.lede') }}</p>
-                        <a href="#register" class="group mt-8 inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-glow transition hover:-translate-y-0.5 hover:bg-primary/90">
+                        <a href="{{ $registerUrl }}" class="group mt-8 inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-glow transition hover:-translate-y-0.5 hover:bg-primary/90">
                             {{ __('marketing.request_activation') }}
                             @include('marketing.partials.icon', ['name' => $ctaArrow, 'class' => $ctaArrowMotion])
                         </a>

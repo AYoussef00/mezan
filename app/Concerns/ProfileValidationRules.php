@@ -19,8 +19,24 @@ trait ProfileValidationRules
         return [
             'name' => $this->nameRules(),
             'email' => $this->emailRules($userId),
+            'phone' => $this->phoneRules(required: false),
             'locale' => ['nullable', 'string', Rule::in(array_merge([''], Locales::codes()))],
         ];
+    }
+
+    /**
+     * Saudi-friendly mobile numbers (05XXXXXXXX / +9665XXXXXXXX). Digits-only
+     * values are accepted after callers strip spaces/punctuation.
+     *
+     * @return array<int, ValidationRule|array<mixed>|string>
+     */
+    protected function phoneRules(bool $required = true): array
+    {
+        $rules = ['string', 'max:32', 'regex:/^(?:\+?966|0)?5\d{8}$/'];
+
+        array_unshift($rules, $required ? 'required' : 'nullable');
+
+        return $rules;
     }
 
     /**

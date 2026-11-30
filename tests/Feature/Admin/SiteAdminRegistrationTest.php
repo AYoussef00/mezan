@@ -12,6 +12,7 @@ it('grants site admin to the first user to register', function () {
     $this->post(route('register.store'), [
         'name' => 'First User',
         'email' => 'first@example.com',
+        'phone' => '0501234567',
         'password' => 'password',
         'password_confirmation' => 'password',
         'terms' => '1',
@@ -26,6 +27,7 @@ it('does not grant site admin to subsequent users', function () {
     $this->post(route('register.store'), [
         'name' => 'Second User',
         'email' => 'second@example.com',
+        'phone' => '0501234567',
         'password' => 'password',
         'password_confirmation' => 'password',
         'terms' => '1',
@@ -50,6 +52,7 @@ it('rejects a registration submission when registrations are disabled', function
     $this->post(route('register.store'), [
         'name' => 'Blocked User',
         'email' => 'blocked@example.com',
+        'phone' => '0501234567',
         'password' => 'password',
         'password_confirmation' => 'password',
         'terms' => '1',
@@ -65,6 +68,7 @@ it('still lets the very first user register even when registrations are disabled
     $this->post(route('register.store'), [
         'name' => 'Bootstrap Admin',
         'email' => 'bootstrap@example.com',
+        'phone' => '0501234567',
         'password' => 'password',
         'password_confirmation' => 'password',
         'terms' => '1',

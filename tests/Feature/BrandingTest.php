@@ -8,7 +8,7 @@ test('the login screen uses the marketing-aligned cloud layout', function () {
 
     $response->assertOk();
     $response->assertSee('mizan-wordmark', false);
-    $response->assertSee('/logo/mezan-wordmark-v3.png', false);
+    $response->assertSee('/logo/mezan-wordmark-v4', false);
     $response->assertDontSee('/logo/mizan-logo.png', false);
     $response->assertSee('mizan-auth-cloud', false);
     $response->assertSee('mizan-auth-cloud__brand-panel', false);
@@ -16,7 +16,7 @@ test('the login screen uses the marketing-aligned cloud layout', function () {
     $response->assertDontSee('/images/auth-login-bg.jpg', false);
 });
 
-test('the login wordmark stays text even when brand logo paths are configured', function () {
+test('the login wordmark follows configured brand logo paths', function () {
     config([
         'brand.logo' => '/storage/brand/logo.png',
         'brand.logo_dark' => '/storage/brand/logo-dark.png',
@@ -26,9 +26,8 @@ test('the login wordmark stays text even when brand logo paths are configured', 
 
     $response->assertOk();
     $response->assertSee('mizan-wordmark', false);
-    $response->assertSee('/logo/mezan-wordmark-v3.png', false);
-    $response->assertDontSee('/storage/brand/logo.png', false);
-    $response->assertDontSee('/storage/brand/logo-dark.png', false);
+    // Auth cloud brand panel uses the dark (light-on-navy) variant.
+    $response->assertSee('/storage/brand/logo-dark.png', false);
 });
 
 test('the browser tab follows the app name', function () {

@@ -18,6 +18,6 @@ class LoginResponse implements LoginResponseContract
             ? new JsonResponse(['two_factor' => false], 200)
             : redirect()->intended($this->redirectPathForCurrentCompany($request, Fortify::redirects('login')));
 
-        return $this->withCollapsedSidebarGroups($response);
+        return $this->finalizeLoginResponse($request, $response);
     }
 }

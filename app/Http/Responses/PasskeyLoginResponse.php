@@ -20,6 +20,6 @@ class PasskeyLoginResponse implements PasskeyLoginResponseContract
             ? new JsonResponse(['redirect' => redirect()->intended($redirect)->getTargetUrl()], 200)
             : redirect()->intended($redirect);
 
-        return $this->withCollapsedSidebarGroups($response);
+        return $this->finalizeLoginResponse($request, $response);
     }
 }

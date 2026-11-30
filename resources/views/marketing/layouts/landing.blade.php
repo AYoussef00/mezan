@@ -6,7 +6,11 @@
         ['href' => route('marketing.financial-reports'), 'label' => __('marketing.nav.reports')],
         ['href' => route('home').'#faq', 'label' => __('marketing.nav.faq')],
     ];
-    $registerUrl = $registerUrl ?? route('home').'#register';
+    $localeQuery = [\App\Support\Locales::QUERY => app()->getLocale()];
+    $loginUrl = route('login', $localeQuery);
+    $registerUrl = $registerUrl ?? (\App\Support\SiteSettings::registrationsEnabled()
+        ? route('register', $localeQuery)
+        : route('home').'#register');
 @endphp
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}" dir="{{ \App\Support\Locales::dir() }}">
@@ -50,7 +54,7 @@
                 @endforeach
             </nav>
             <div class="hidden items-center gap-3 lg:flex">
-                <a href="{{ route('login') }}" class="px-3 text-sm font-semibold text-navy transition hover:text-primary">{{ __('marketing.log_in') }}</a>
+                <a href="{{ $loginUrl }}" class="px-3 text-sm font-semibold text-navy transition hover:text-primary">{{ __('marketing.log_in') }}</a>
                 <a href="{{ $registerUrl }}" data-mizan-cta="header_request_account" class="inline-flex h-10 items-center justify-center rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-glow transition hover:bg-primary/90">{{ __('marketing.request_account') }}</a>
                 <x-language-switcher variant="globe" :except="['fr']" />
             </div>
@@ -64,7 +68,7 @@
                 <a href="{{ $link['href'] }}" class="block border-b border-border/60 py-4 font-display text-lg text-navy">{{ $link['label'] }}</a>
             @endforeach
             <div class="mt-5 grid grid-cols-2 gap-3">
-                <a href="{{ route('login') }}" class="inline-flex h-11 items-center justify-center rounded-lg border bg-card text-sm font-semibold text-navy">{{ __('marketing.log_in') }}</a>
+                <a href="{{ $loginUrl }}" class="inline-flex h-11 items-center justify-center rounded-lg border bg-card text-sm font-semibold text-navy">{{ __('marketing.log_in') }}</a>
                 <a href="{{ $registerUrl }}" data-mizan-cta="mobile_request_account" class="inline-flex h-11 items-center justify-center rounded-lg bg-primary text-sm font-semibold text-primary-foreground">{{ __('marketing.request_account') }}</a>
             </div>
             <div class="mt-4 flex justify-start">

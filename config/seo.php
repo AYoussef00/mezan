@@ -15,7 +15,7 @@ return [
     | Absolute path under /public. Prefer a dedicated 1200×630 asset when available.
     | Until then the wordmark is used so og:image is never empty.
     */
-    'og_image' => env('SEO_OG_IMAGE', '/logo/mezan-wordmark-v3.png'),
+    'og_image' => env('SEO_OG_IMAGE', '/logo/mezan-wordmark-v4.png'),
 
     'twitter_card' => 'summary_large_image',
     'og_locale' => 'ar_SA',

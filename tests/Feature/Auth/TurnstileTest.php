@@ -25,6 +25,7 @@ function registrationPayload(array $overrides = []): array
     return array_merge([
         'name' => 'John Doe',
         'email' => 'test@example.com',
+        'phone' => '0501234567',
         'password' => 'password',
         'password_confirmation' => 'password',
         'terms' => '1',

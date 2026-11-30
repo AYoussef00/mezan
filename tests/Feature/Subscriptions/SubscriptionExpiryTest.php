@@ -61,6 +61,6 @@ it('shows the renew page to an expired user', function () {
     $this->actingAs($user)
         ->get(route('subscription.expired'))
         ->assertOk()
-        ->assertSee(__('Your subscription has ended'), false)
+        ->assertSee(__('Your trial or subscription has ended'), false)
         ->assertSee('Growth', false);
 });

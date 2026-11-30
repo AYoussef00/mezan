@@ -15,8 +15,20 @@
         default => '1.2rem',
     };
 
+    // Colored mezan mark: Ink letters on light grounds, cream on dark.
+    // Never CSS-invert — that would wreck the mint→gold "z".
+    // Collapsed / icon slots use the standalone z + gold tittle.
+    $src = $mark
+        ? (string) config('brand.logo_mark', '/logo/mezan-mark-z.png')
+        : ($light
+            ? (string) config('brand.logo_dark', '/logo/mezan-wordmark-v4-on-dark.png')
+            : (string) config('brand.logo', '/logo/mezan-wordmark-v4.png'));
+
+    $imgW = $mark ? 116 : 818;
+    $imgH = $mark ? 185 : 305;
+
     $wrapperStyle = 'display:inline-flex;align-items:center;height:'.$height.';line-height:1;';
-    $imageStyle = 'display:block;height:100%;width:auto;max-width:none;'.($light ? 'filter:brightness(0) invert(1);' : '');
+    $imageStyle = 'display:block;height:100%;width:auto;max-width:none;';
 @endphp
 
 <span
@@ -29,10 +41,10 @@
     ]) }}
 >
     <img
-        src="/logo/mezan-wordmark-v3.png"
+        src="{{ $src }}"
         alt="mezan"
-        width="1024"
-        height="341"
+        width="{{ $imgW }}"
+        height="{{ $imgH }}"
         class="mizan-wordmark__image"
         style="{{ $imageStyle }}"
     >

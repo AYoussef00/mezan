@@ -157,9 +157,18 @@
  * Declared outside @layer so it wins over the .dark theme-layer accent.
  */
 .auth-brand {
-    --color-accent: #12b886;
-    --color-accent-content: #12b886;
-    --color-accent-foreground: #0a0e24;
+    --mizan-ink: #0a0e24;
+    --mizan-paper: #f4f1ea;
+    --mizan-emerald: #12b886;
+    --color-accent: var(--mizan-emerald);
+    --color-accent-content: var(--mizan-emerald);
+    --color-accent-foreground: #ffffff;
+    --background: var(--mizan-paper);
+    --foreground: var(--mizan-ink);
+    --primary: var(--mizan-emerald);
+    --primary-foreground: #ffffff;
+    background-color: var(--mizan-paper);
+    color: var(--mizan-ink);
 }
 
 @layer base {
@@ -576,30 +585,39 @@ main .overflow-x-auto.rounded-xl,
     height: 1.3rem;
 }
 
-/* ─── Auth cloud login (marketing-aligned) ──────────────────────────────── */
+/* ─── Auth cloud login (logo brand palette) ─────────────────────────────── */
 .mizan-auth-cloud {
-    --mizan-navy: oklch(0.29 0.045 235);
-    --mizan-navy-fg: oklch(0.98 0.006 95);
-    --mizan-primary: oklch(0.52 0.1 172);
+    --mizan-ink: #0a0e24;
+    --mizan-paper: #f4f1ea;
+    --mizan-mint-bright: #3ddc97;
+    --mizan-gold: #f7c948;
+    --mizan-midnight: #151b3d;
+    --mizan-emerald: #12b886;
+    --mizan-amber: #e8a317;
+    --mizan-navy: var(--mizan-ink);
+    --mizan-navy-fg: var(--mizan-paper);
+    --mizan-primary: var(--mizan-emerald);
     --mizan-primary-fg: #fff;
-    --mizan-gold: oklch(0.73 0.08 80);
-    --mizan-mint: oklch(0.945 0.03 165);
-    --mizan-ivory: #faf9f5;
-    --mizan-border: color-mix(in srgb, #faf9f5 55%, #d9d4c8);
-    --mizan-muted: oklch(0.5 0.02 240);
-    --background: var(--mizan-ivory);
-    --foreground: var(--mizan-navy);
+    --mizan-mint: color-mix(in srgb, var(--mizan-mint-bright) 22%, white);
+    --mizan-ivory: var(--mizan-paper);
+    --mizan-border: color-mix(in srgb, var(--mizan-ink) 12%, #d6d0c4);
+    --mizan-muted: color-mix(in srgb, var(--mizan-ink) 55%, #6b7280);
+    --background: var(--mizan-paper);
+    --foreground: var(--mizan-ink);
     --card: #fff;
     --border: var(--mizan-border);
-    --primary: var(--mizan-primary);
-    --primary-foreground: var(--mizan-primary-fg);
+    --primary: var(--mizan-emerald);
+    --primary-foreground: #fff;
     --muted: var(--mizan-mint);
     --muted-foreground: var(--mizan-muted);
+    --color-accent: var(--mizan-emerald);
+    --color-accent-content: var(--mizan-emerald);
+    --color-accent-foreground: #fff;
     position: relative;
     min-height: 100svh;
     overflow: clip;
-    color: var(--mizan-navy);
-    background: var(--mizan-ivory);
+    color: var(--mizan-ink);
+    background: var(--mizan-paper);
     font-family: 'IBM Plex Sans Arabic', 'Noto Sans Arabic', var(--font-sans);
 }
 
@@ -619,8 +637,9 @@ main .overflow-x-auto.rounded-xl,
     display: none;
     overflow: hidden;
     background:
-        radial-gradient(120% 80% at 85% 0%, color-mix(in oklab, var(--mizan-primary) 55%, transparent), transparent 60%),
-        linear-gradient(160deg, var(--mizan-navy), oklch(0.22 0.04 230));
+        radial-gradient(120% 80% at 85% 0%, color-mix(in oklab, var(--mizan-mint-bright) 40%, transparent), transparent 58%),
+        linear-gradient(135deg, color-mix(in srgb, var(--mizan-mint-bright) 28%, transparent), color-mix(in srgb, var(--mizan-gold) 22%, transparent)),
+        linear-gradient(160deg, var(--mizan-ink), var(--mizan-midnight));
     color: var(--mizan-navy-fg);
     padding: 3rem;
 }
@@ -636,7 +655,7 @@ main .overflow-x-auto.rounded-xl,
     position: absolute;
     inset: 0;
     opacity: 0.55;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cg fill='none' stroke='%23C6A66A' stroke-opacity='.16' stroke-width='1'%3E%3Cpath d='M32 6l7.6 18.4L58 32l-18.4 7.6L32 58l-7.6-18.4L6 32l18.4-7.6z'/%3E%3Crect x='17' y='17' width='30' height='30' transform='rotate(45 32 32)'/%3E%3C/g%3E%3C/svg%3E");
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cg fill='none' stroke='%23F7C948' stroke-opacity='.18' stroke-width='1'%3E%3Cpath d='M32 6l7.6 18.4L58 32l-18.4 7.6L32 58l-7.6-18.4L6 32l18.4-7.6z'/%3E%3Crect x='17' y='17' width='30' height='30' transform='rotate(45 32 32)'/%3E%3C/g%3E%3C/svg%3E");
 }
 
 .mizan-auth-cloud__brand-copy {
@@ -713,8 +732,8 @@ main .overflow-x-auto.rounded-xl,
     width: 0.45rem;
     height: 0.45rem;
     border-radius: 999px;
-    background: var(--mizan-primary);
-    box-shadow: 0 0 0 4px color-mix(in oklab, var(--mizan-primary) 25%, transparent);
+    background: var(--mizan-mint-bright);
+    box-shadow: 0 0 0 4px color-mix(in oklab, var(--mizan-mint-bright) 28%, transparent);
 }
 
 .mizan-auth-cloud__stage {
@@ -733,7 +752,7 @@ main .overflow-x-auto.rounded-xl,
     inset: 0;
     pointer-events: none;
     mask-image: radial-gradient(70% 60% at 70% 20%, black, transparent);
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cg fill='none' stroke='%23087F69' stroke-opacity='.09' stroke-width='1'%3E%3Cpath d='M32 6l7.6 18.4L58 32l-18.4 7.6L32 58l-7.6-18.4L6 32l18.4-7.6z'/%3E%3Crect x='17' y='17' width='30' height='30' transform='rotate(45 32 32)'/%3E%3C/g%3E%3C/svg%3E");
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cg fill='none' stroke='%2312B886' stroke-opacity='.10' stroke-width='1'%3E%3Cpath d='M32 6l7.6 18.4L58 32l-18.4 7.6L32 58l-7.6-18.4L6 32l18.4-7.6z'/%3E%3Crect x='17' y='17' width='30' height='30' transform='rotate(45 32 32)'/%3E%3C/g%3E%3C/svg%3E");
 }
 
 .mizan-auth-cloud__toolbar {
@@ -780,13 +799,24 @@ main .overflow-x-auto.rounded-xl,
 }
 
 .mizan-auth-cloud__card {
+    position: relative;
     border: 1px solid var(--mizan-border);
     border-radius: 1rem;
     background: #fff;
     box-shadow:
-        0 2px 4px oklch(0.25 0.04 240 / 6%),
-        0 24px 48px -16px oklch(0.25 0.04 240 / 18%);
+        0 2px 4px color-mix(in srgb, var(--mizan-ink) 8%, transparent),
+        0 24px 48px -16px color-mix(in srgb, var(--mizan-ink) 16%, transparent);
     padding: 1.5rem 1.35rem 1.6rem;
+    overflow: hidden;
+}
+
+.mizan-auth-cloud__card::before {
+    content: '';
+    position: absolute;
+    inset-inline: 0;
+    top: 0;
+    height: 3px;
+    background: linear-gradient(90deg, var(--mizan-mint-bright), var(--mizan-gold));
 }
 
 @media (min-width: 640px) {

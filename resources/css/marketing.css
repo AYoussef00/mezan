@@ -35,38 +35,49 @@
     --font-sans: 'IBM Plex Sans Arabic', system-ui, sans-serif;
     --font-display: 'Alexandria', 'IBM Plex Sans Arabic', sans-serif;
     --font-brand: 'ITC Avant Garde Gothic', 'Avant Garde', 'Century Gothic', 'IBM Plex Sans Arabic', system-ui, sans-serif;
-    --shadow-soft: 0 1px 2px oklch(0.25 0.04 240 / 6%), 0 8px 24px -8px oklch(0.25 0.04 240 / 12%);
-    --shadow-float: 0 2px 4px oklch(0.25 0.04 240 / 6%), 0 24px 48px -16px oklch(0.25 0.04 240 / 24%);
-    --shadow-glow: 0 12px 32px -10px color-mix(in oklab, var(--primary) 55%, transparent);
+    --shadow-soft: 0 1px 2px color-mix(in srgb, var(--mizan-ink) 8%, transparent), 0 8px 24px -8px color-mix(in srgb, var(--mizan-ink) 14%, transparent);
+    --shadow-float: 0 2px 4px color-mix(in srgb, var(--mizan-ink) 8%, transparent), 0 24px 48px -16px color-mix(in srgb, var(--mizan-ink) 22%, transparent);
+    --shadow-glow: 0 12px 32px -10px color-mix(in oklab, var(--mizan-emerald) 45%, transparent);
     --spacing-18: 4.5rem;
 }
 
 :root {
-    /* Brand canvas — #FAF9F5 */
-    --mizan-canvas: #faf9f5;
+    /* Logo brand (L→R): Ink, Paper, Mint, Gold, Midnight, Emerald, Amber */
+    --mizan-ink: #0a0e24;
+    --mizan-paper: #f4f1ea;
+    --mizan-mint: #3ddc97;
+    --mizan-gold: #f7c948;
+    --mizan-midnight: #151b3d;
+    --mizan-emerald: #12b886;
+    --mizan-amber: #e8a317;
+    --mizan-gradient: linear-gradient(90deg, var(--mizan-mint), var(--mizan-gold));
+    --mizan-gradient-light: linear-gradient(90deg, var(--mizan-emerald), var(--mizan-amber));
+
+    --mizan-canvas: var(--mizan-paper);
     --radius: 0.75rem;
-    --background: var(--mizan-canvas);
-    --foreground: oklch(0.27 0.014 240);
-    --card: oklch(1 0 0);
-    --card-foreground: oklch(0.27 0.014 240);
-    --primary: oklch(0.52 0.1 172);
-    --primary-foreground: oklch(1 0 0);
-    --secondary: oklch(0.945 0.03 165);
-    --secondary-foreground: oklch(0.29 0.045 235);
-    --muted: color-mix(in srgb, var(--mizan-canvas) 88%, #ebe6da);
-    --muted-foreground: oklch(0.5 0.02 240);
-    --accent: oklch(0.945 0.03 165);
-    --accent-foreground: oklch(0.29 0.045 235);
-    --destructive: oklch(0.577 0.2 27);
-    --destructive-foreground: oklch(1 0 0);
-    --border: color-mix(in srgb, var(--mizan-canvas) 55%, #d9d4c8);
-    --input: color-mix(in srgb, var(--mizan-canvas) 45%, #d4cfc2);
-    --ring: oklch(0.52 0.1 172);
-    --navy: oklch(0.29 0.045 235);
-    --navy-foreground: var(--mizan-canvas);
-    --gold: oklch(0.73 0.08 80);
-    --mint: oklch(0.945 0.03 165);
-    --ivory: var(--mizan-canvas);
+    --background: var(--mizan-paper);
+    --foreground: var(--mizan-ink);
+    --card: #ffffff;
+    --card-foreground: var(--mizan-ink);
+    --primary: var(--mizan-emerald);
+    --primary-foreground: #ffffff;
+    --secondary: color-mix(in srgb, var(--mizan-mint) 18%, white);
+    --secondary-foreground: var(--mizan-ink);
+    --muted: color-mix(in srgb, var(--mizan-paper) 70%, #e5e0d6);
+    --muted-foreground: color-mix(in srgb, var(--mizan-ink) 55%, #6b7280);
+    --accent: color-mix(in srgb, var(--mizan-mint) 18%, white);
+    --accent-foreground: var(--mizan-ink);
+    --destructive: #dc2626;
+    --destructive-foreground: #ffffff;
+    --border: color-mix(in srgb, var(--mizan-ink) 12%, #d6d0c4);
+    --input: color-mix(in srgb, var(--mizan-ink) 12%, #d6d0c4);
+    --ring: var(--mizan-emerald);
+    --navy: var(--mizan-ink);
+    --navy-foreground: var(--mizan-paper);
+    --gold: var(--mizan-gold);
+    /* Soft mint wash for orbs / icon pads; brand Mint stays available via --mizan-mint */
+    --mint: color-mix(in srgb, var(--mizan-mint) 22%, white);
+    --ivory: var(--mizan-paper);
 }
 
 @layer base {
@@ -101,17 +112,22 @@
 }
 
 @utility pattern-geo {
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cg fill='none' stroke='%23087F69' stroke-opacity='.09' stroke-width='1'%3E%3Cpath d='M32 6l7.6 18.4L58 32l-18.4 7.6L32 58l-7.6-18.4L6 32l18.4-7.6z'/%3E%3Crect x='17' y='17' width='30' height='30' transform='rotate(45 32 32)'/%3E%3C/g%3E%3C/svg%3E");
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cg fill='none' stroke='%2312B886' stroke-opacity='.10' stroke-width='1'%3E%3Cpath d='M32 6l7.6 18.4L58 32l-18.4 7.6L32 58l-7.6-18.4L6 32l18.4-7.6z'/%3E%3Crect x='17' y='17' width='30' height='30' transform='rotate(45 32 32)'/%3E%3C/g%3E%3C/svg%3E");
 }
 
 @utility pattern-geo-light {
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cg fill='none' stroke='%23C6A66A' stroke-opacity='.16' stroke-width='1'%3E%3Cpath d='M32 6l7.6 18.4L58 32l-18.4 7.6L32 58l-7.6-18.4L6 32l18.4-7.6z'/%3E%3Crect x='17' y='17' width='30' height='30' transform='rotate(45 32 32)'/%3E%3C/g%3E%3C/svg%3E");
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cg fill='none' stroke='%23F7C948' stroke-opacity='.18' stroke-width='1'%3E%3Cpath d='M32 6l7.6 18.4L58 32l-18.4 7.6L32 58l-7.6-18.4L6 32l18.4-7.6z'/%3E%3Crect x='17' y='17' width='30' height='30' transform='rotate(45 32 32)'/%3E%3C/g%3E%3C/svg%3E");
 }
 
 @utility bg-brand-gradient {
     background-image:
-        radial-gradient(120% 80% at 85% 0%, color-mix(in oklab, var(--primary) 55%, transparent), transparent 60%),
-        linear-gradient(160deg, var(--navy), oklch(0.22 0.04 230));
+        radial-gradient(120% 80% at 85% 0%, color-mix(in oklab, var(--mizan-mint) 42%, transparent), transparent 58%),
+        linear-gradient(135deg, color-mix(in srgb, var(--mizan-mint) 35%, transparent), color-mix(in srgb, var(--mizan-gold) 28%, transparent)),
+        linear-gradient(160deg, var(--mizan-ink), var(--mizan-midnight));
+}
+
+@utility bg-signature-gradient {
+    background-image: var(--mizan-gradient);
 }
 
 @utility animate-float {

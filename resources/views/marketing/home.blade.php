@@ -78,12 +78,12 @@
             </nav>
 
             <div class="hidden items-center gap-3 lg:flex">
-                <x-language-switcher variant="globe" :except="['fr']" />
                 <a href="{{ route('login') }}" class="px-3 text-sm font-semibold text-navy transition hover:text-primary">{{ __('marketing.log_in') }}</a>
                 <a href="{{ $registerUrl }}" data-mizan-cta="header_request_account" class="group inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-glow transition duration-300 hover:-translate-y-0.5 hover:bg-primary/90">
                     {{ __('marketing.request_account') }}
                     @include('marketing.partials.icon', ['name' => $ctaArrow, 'class' => $ctaArrowMotion])
                 </a>
+                <x-language-switcher variant="globe" :except="['fr']" />
             </div>
 
             <button
@@ -106,15 +106,15 @@
             @foreach ($navLinks as $link)
                 <a href="{{ $link['href'] }}" class="block border-b border-border/60 py-4 font-display text-lg text-navy">{{ $link['label'] }}</a>
             @endforeach
-            <div class="mt-4 flex justify-start">
-                <x-language-switcher variant="globe" :except="['fr']" />
-            </div>
             <div class="mt-5 grid grid-cols-2 gap-3">
                 <a href="{{ route('login') }}" class="inline-flex h-11 w-full items-center justify-center rounded-lg border bg-card text-sm font-semibold text-navy transition hover:border-primary/40 hover:text-primary">{{ __('marketing.log_in') }}</a>
                 <a href="{{ $registerUrl }}" class="group inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-primary text-sm font-semibold text-primary-foreground shadow-glow transition hover:bg-primary/90">
                     {{ __('marketing.request_account') }}
                     @include('marketing.partials.icon', ['name' => $ctaArrow, 'class' => 'size-4'])
                 </a>
+            </div>
+            <div class="mt-4 flex justify-start">
+                <x-language-switcher variant="globe" :except="['fr']" />
             </div>
         </div>
     </header>

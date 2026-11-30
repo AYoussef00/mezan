@@ -32,7 +32,7 @@ class AssetResource extends JsonResource
             'cost_cents' => (int) $this->cost_cents,
             'salvage_value_cents' => (int) $this->salvage_value_cents,
             'useful_life_months' => $this->useful_life_months,
-            'status' => $this->status?->value,
+            'status' => $this->status->value,
             'disposed_at' => optional($this->disposed_at)->toDateString(),
             'disposal_notes' => $this->disposal_notes,
             'notes' => $this->notes,

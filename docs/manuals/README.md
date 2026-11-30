@@ -9,6 +9,15 @@ PDF user manuals built from live LineLedger sessions: real organization, real po
 > with figures 20 and 21, retaken with the invoice flow. The other 19 were identical and kept. Recapture per *Regenerating* below whenever you next revise a manual, so the images keep
 > pace with the prose.
 
+## accountant-guide/
+
+**"دليل المحاسب — نظام ميزان"** — Arabic end-to-end handbook for new accountants: sidebar map, setup checklist, full sales and purchases journeys, banking/reconciliation, journals, reports, settings/lists, ZATCA, and a monthly close routine.
+
+- Source: `accountant-guide/دليل-المحاسب-ميزان.md`
+- Printable HTML: `accountant-guide/دليل-المحاسب-ميزان.html`
+- PDF: `accountant-guide/دليل-المحاسب-ميزان.pdf`
+- Rebuild: `node docs/manuals/accountant-guide/build-pdf.mjs`
+
 ## getting-started/
 
 **"LineLedger: Your First Month"** — a club treasurer's walkthrough (Edgemont Photo Club, an unincorporated association in BC): create the organization, membership level + member, dues invoice → cash receipt → bank deposit → January 31 reconciliation with a $2 service charge, then the month-end reports. Source `getting-started.md`, screenshots in `images/`, deliverable `lineledger-getting-started.pdf`.

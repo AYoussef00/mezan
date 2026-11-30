@@ -28,13 +28,13 @@ class InterestRequestController extends Controller
                 report($retry);
 
                 return response()->json([
-                    'message' => 'تعذر استلام طلبك حالياً. حاول بعد قليل أو تواصل معنا مباشرة.',
+                    'message' => __('marketing.form.error_generic'),
                 ], 503);
             }
         }
 
         return response()->json([
-            'message' => 'تم استلام طلبك بنجاح.',
+            'message' => __('marketing.form.success_api'),
         ], 201);
     }
 

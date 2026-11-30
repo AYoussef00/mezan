@@ -1,0 +1,1057 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>دليل المحاسب — ميزان</title>
+<style>
+@font-face {
+  font-family: 'IBM Plex Sans Arabic';
+  font-style: normal;
+  font-weight: 400;
+  src: url('assets/fonts/ibm-plex-sans-arabic-arabic-400-normal.woff2') format('woff2'),
+       url('assets/fonts/ibm-plex-sans-arabic-latin-400-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'IBM Plex Sans Arabic';
+  font-style: normal;
+  font-weight: 500;
+  src: url('assets/fonts/ibm-plex-sans-arabic-arabic-500-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'IBM Plex Sans Arabic';
+  font-style: normal;
+  font-weight: 600;
+  src: url('assets/fonts/ibm-plex-sans-arabic-arabic-600-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'IBM Plex Sans Arabic';
+  font-style: normal;
+  font-weight: 700;
+  src: url('assets/fonts/ibm-plex-sans-arabic-arabic-700-normal.woff2') format('woff2'),
+       url('assets/fonts/ibm-plex-sans-arabic-latin-700-normal.woff2') format('woff2');
+}
+
+:root {
+  --ink: #14213d;
+  --muted: #4a5568;
+  --line: #d9e2ec;
+  --paper: #ffffff;
+  --soft: #f4f7fb;
+  --accent: #0f766e;
+  --accent-soft: #e6f4f2;
+  --warn: #9a3412;
+  --warn-soft: #fff4ed;
+  --gold: #b45309;
+}
+
+* { box-sizing: border-box; }
+
+@page {
+  size: A4;
+  margin: 16mm 14mm 18mm 14mm;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: white;
+  color: var(--ink);
+  font-family: 'IBM Plex Sans Arabic', 'Geeza Pro', 'Arial', sans-serif;
+  font-size: 10.5pt;
+  line-height: 1.75;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+/* —— Cover —— */
+.cover {
+  page-break-after: always;
+  min-height: 250mm;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 18mm 8mm 12mm;
+  background:
+    linear-gradient(160deg, #0b3d4a 0%, #0f766e 48%, #134e4a 100%);
+  color: #fff;
+  border-radius: 0;
+  margin: -16mm -14mm 0;
+  padding: 28mm 22mm 20mm;
+}
+
+.cover-brand {
+  font-size: 13pt;
+  letter-spacing: 0.18em;
+  font-weight: 600;
+  opacity: 0.9;
+}
+
+.cover h1 {
+  margin: 28mm 0 8mm;
+  font-size: 34pt;
+  line-height: 1.25;
+  font-weight: 700;
+  border: 0;
+  color: #fff;
+  padding: 0;
+}
+
+.cover .subtitle {
+  font-size: 13pt;
+  max-width: 140mm;
+  line-height: 1.7;
+  opacity: 0.92;
+  font-weight: 400;
+}
+
+.cover-meta {
+  display: flex;
+  gap: 18px;
+  flex-wrap: wrap;
+  margin-top: 22mm;
+}
+
+.cover-chip {
+  background: rgba(255,255,255,0.14);
+  border: 1px solid rgba(255,255,255,0.28);
+  padding: 8px 14px;
+  border-radius: 999px;
+  font-size: 9.5pt;
+}
+
+.cover-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  opacity: 0.85;
+  font-size: 9.5pt;
+  border-top: 1px solid rgba(255,255,255,0.25);
+  padding-top: 14px;
+  margin-top: 30mm;
+}
+
+/* —— Content —— */
+.wrap { max-width: 180mm; margin: 0 auto; }
+
+h1, h2, h3, h4 {
+  color: var(--ink);
+  line-height: 1.35;
+  page-break-after: avoid;
+}
+
+h1 {
+  font-size: 20pt;
+  margin: 0 0 10px;
+  padding-bottom: 8px;
+  border-bottom: 3px solid var(--accent);
+}
+
+h2 {
+  font-size: 15pt;
+  margin: 22px 0 10px;
+  padding: 10px 14px;
+  background: var(--soft);
+  border-right: 5px solid var(--accent);
+  border-radius: 0 8px 8px 0;
+  page-break-before: auto;
+}
+
+h3 {
+  font-size: 12pt;
+  margin: 16px 0 6px;
+  color: #0f3d48;
+  font-weight: 700;
+}
+
+h4 {
+  font-size: 11pt;
+  margin: 12px 0 4px;
+  color: var(--accent);
+}
+
+p { margin: 0 0 10px; }
+
+strong { font-weight: 700; }
+
+a { color: var(--accent); text-decoration: none; }
+
+hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 18px 0;
+}
+
+blockquote {
+  margin: 12px 0;
+  padding: 10px 14px;
+  background: var(--warn-soft);
+  border-right: 4px solid var(--gold);
+  border-radius: 0 8px 8px 0;
+  color: #7c2d12;
+  font-size: 10pt;
+}
+
+blockquote strong { color: #9a3412; }
+
+ul, ol {
+  margin: 6px 0 12px;
+  padding-right: 22px;
+  padding-left: 0;
+}
+
+li { margin: 3px 0; }
+
+li::marker { color: var(--accent); }
+
+/* Tables */
+table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  margin: 10px 0 16px;
+  font-size: 9.6pt;
+  page-break-inside: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+thead { display: table-header-group; }
+
+th {
+  background: #0f766e;
+  color: #fff;
+  text-align: right;
+  padding: 9px 11px;
+  font-weight: 600;
+}
+
+td {
+  padding: 8px 11px;
+  border-top: 1px solid var(--line);
+  vertical-align: top;
+}
+
+tr:nth-child(even) td { background: var(--soft); }
+
+code, pre {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 9pt;
+  direction: ltr;
+  text-align: left;
+  unicode-bidi: embed;
+}
+
+pre {
+  background: #0b2430;
+  color: #e7f6f3;
+  padding: 12px 14px;
+  border-radius: 10px;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  line-height: 1.55;
+  margin: 10px 0 14px;
+}
+
+code {
+  background: var(--accent-soft);
+  color: #115e59;
+  padding: 1px 6px;
+  border-radius: 5px;
+}
+
+pre code {
+  background: transparent;
+  color: inherit;
+  padding: 0;
+}
+
+/* Flow cards for journeys */
+.note-strip {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 14px 0 18px;
+}
+
+.note-card {
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.note-card .kicker {
+  color: var(--accent);
+  font-size: 8.5pt;
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+
+.footer-hint {
+  margin-top: 24px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 8.5pt;
+  text-align: center;
+}
+
+@media print {
+  .cover { margin: 0; border-radius: 0; }
+  h2 { break-after: avoid; }
+  table, pre, blockquote { break-inside: avoid; }
+}
+</style>
+</head>
+<body>
+
+<section class="cover">
+  <div>
+    <div class="cover-brand">MIZAN · ميزان</div>
+    <h1>دليل المحاسب</h1>
+    <p class="subtitle">
+      شرح عملي لكل قسم في النظام — من أول إعداد للمؤسسة حتى رحلات البيع والمشتريات
+      والبنوك والتقارير والفوترة الإلكترونية — بخطوات واضحة يفهمها أي محاسب جديد.
+    </p>
+    <div class="cover-meta">
+      <div class="cover-chip">بيع · شراء · بنوك · قيود</div>
+      <div class="cover-chip">تقارير وإقفال شهري</div>
+      <div class="cover-chip">ZATCA للسعودية</div>
+    </div>
+  </div>
+  <div class="cover-foot">
+    <div>مرجع داخلي للمستخدمين</div>
+    <div>نوفمبر 2026</div>
+  </div>
+</section>
+
+<main class="wrap">
+<p>دليل عملي لأي محاسب يبدأ استخدام النظام من الصفر حتى أصغر تفاصيل البيع والمشتريات والبنوك والتقارير.</p>
+<blockquote>
+<p>الأسماء بين علامتي <strong>« »</strong> هي كما تظهر في الواجهة العربية. إن ظهرت الشاشة بالإنجليزية، غيّر اللغة من أيقونة الكرة الأرضية أو من <strong>الإعدادات → المظهر</strong>.</p>
+</blockquote>
+<hr>
+<h2>فهرس سريع: «عاوز أعمل إيه؟»</h2>
+<table>
+<thead>
+<tr>
+<th>المطلوب</th>
+<th>أين تذهب</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>أعمل فاتورة بيع لعميل</td>
+<td>الشريط الجانبي ← <strong>مبيعات</strong> ← <strong>الفواتير</strong> ← إنشاء</td>
+</tr>
+<tr>
+<td>أستلم فلوس من عميل</td>
+<td><strong>مبيعات</strong> ← <strong>المقبوضات</strong> (أو من صفحة الفاتورة)</td>
+</tr>
+<tr>
+<td>أبيع نقدي فوراً (بدون ذمم)</td>
+<td><strong>مبيعات</strong> ← <strong>إيصالات مبيعات</strong></td>
+</tr>
+<tr>
+<td>أعمل عرض سعر ثم أحوله لفاتورة</td>
+<td><strong>مبيعات</strong> ← <strong>عروض الأسعار</strong> → تحويل</td>
+</tr>
+<tr>
+<td>أسجّل فاتورة مورد</td>
+<td><strong>المشتريات</strong> ← <strong>فواتير المشتريات</strong></td>
+</tr>
+<tr>
+<td>أدفع لمورد</td>
+<td><strong>المشتريات</strong> ← <strong>مدفوعات الفواتير المستلمة</strong></td>
+</tr>
+<tr>
+<td>أصرف مصروف سريع بدون فاتورة مورد</td>
+<td><strong>المشتريات</strong> ← <strong>مصروفات</strong></td>
+</tr>
+<tr>
+<td>أشوف رصيد البنك وأسوّيه</td>
+<td><strong>الخدمات المصرفية</strong> ← <strong>سجل البنك</strong> ← <strong>تسوية</strong></td>
+</tr>
+<tr>
+<td>أعمل قيد يدوي</td>
+<td><strong>المحاسبة</strong> ← <strong>اليومية</strong></td>
+</tr>
+<tr>
+<td>أشوف ميزانية / أرباح / ضريبة</td>
+<td><strong>التقارير</strong> ← <strong>كل التقارير</strong></td>
+</tr>
+<tr>
+<td>أضيف صنف / ضريبة / شروط دفع</td>
+<td><strong>الإعدادات</strong> ← مجموعة <strong>القوائم</strong></td>
+</tr>
+<tr>
+<td>أفعّل الفوترة الإلكترونية السعودية</td>
+<td><strong>الإعدادات</strong> ← <strong>الفوترة الإلكترونية (ZATCA)</strong></td>
+</tr>
+<tr>
+<td>أراجع مسندات وصلت بالإيميل/الرفع</td>
+<td><strong>صندوق الوارد</strong> ← <strong>طابور المراجعة</strong></td>
+</tr>
+</tbody></table>
+<hr>
+<h2>1) قبل ما تبدأ: أفكار أساسية في النظام</h2>
+<h3>1.1 المؤسسة (Organization / Company)</h3>
+<p>كل بياناتك المحاسبية مربوطة بـ <strong>مؤسسة</strong>. يمكنك الانتماء لأكثر من مؤسسة والتبديل بينها من أعلى الشاشة أو من <strong>الإعدادات → المؤسسات</strong>.</p>
+<h3>1.2 مسودة مقابل مرحّل (Draft vs Posted)</h3>
+<table>
+<thead>
+<tr>
+<th>الحالة</th>
+<th>المعنى</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>مسودة</strong></td>
+<td>محفوظة للتعديل، <strong>لا تؤثر</strong> على الحسابات والتقارير النهائية</td>
+</tr>
+<tr>
+<td><strong>مرحّل</strong></td>
+<td>دخلت دفتر اليومية والأرصدة — تعتبر عملية محاسبية رسمية</td>
+</tr>
+</tbody></table>
+<p>غالباً الأزرار:</p>
+<ul>
+<li><strong>حفظ</strong> = احفظ كمسودة</li>
+<li><strong>حفظ وترحيل</strong> أو <strong>ترحيل</strong> = ثبّت القيد في الدفاتر</li>
+</ul>
+<blockquote>
+<p>قاعدة ذهبية: لا تعتمد على تقارير نهاية الشهر وفيها مستندات ما زالت مسودة.</p>
+</blockquote>
+<h3>1.3 دورة المستند</h3>
+<p>معظم مستندات البيع/الشراء تمر بهذا الشكل:</p>
+<ol>
+<li>إنشاء وملء البنود والضريبة  </li>
+<li>مراجعة  </li>
+<li>ترحيل  </li>
+<li>طباعة / إرسال للعميل أو المورد  </li>
+<li>ربط الدفع أو الاستلام  </li>
+<li>(للسعودية) معالجة ZATCA عند الترحيل إن كانت مفعّلة</li>
+</ol>
+<h3>1.4 الشريط الجانبي</h3>
+<p>القائمة اليمنى/اليسرى تعرض الأقسام حسب صلاحياتك والميزات المفعّلة للمؤسسة. يمكنك إخفاء روابط لا تستخدمها من <strong>الإعدادات → الشريط الجانبي</strong>.</p>
+<hr>
+<h2>2) أول يوم: تجهيز المؤسسة للعمل</h2>
+<p>نفّذ الترتيب التالي مرة واحدة قبل إدخال حركات يومية كثيرة.</p>
+<h3>الخطوة 1 — تسجيل الدخول واختيار المؤسسة</h3>
+<ol>
+<li>افتح رابط النظام وسجّل الدخول.  </li>
+<li>إن طُلب منك إعداد مؤسسة جديدة، أكمل معالج الإعداد (البلد، العملة، السنة المالية، الميزات، الضرائب).  </li>
+<li>تأكد أنك داخل المؤسسة الصحيحة من اسمها أعلى الشاشة.</li>
+</ol>
+<h3>الخطوة 2 — بيانات الشركة والضريبة</h3>
+<p>من <strong>الإعدادات</strong> (أيقونة الترس / قائمة المستخدم):</p>
+<ol>
+<li><strong>المؤسسات</strong> → افتح ملف المؤسسة: الاسم القانوني، العنوان، الهاتف، البريد، الرقم الضريبي.  </li>
+<li><strong>الضرائب والتقديم</strong> → تأكد من تسجيل الضريبة المناسب لبلدك.  </li>
+<li>للشركات السعودية: <strong>الفوترة الإلكترونية (ZATCA)</strong> (انظر القسم 12).</li>
+</ol>
+<h3>الخطوة 3 — دليل الحسابات</h3>
+<p><strong>المحاسبة ← دليل الحسابات</strong></p>
+<ul>
+<li>راجع أن حسابات الصندوق/البنك، الذمم المدينة، الذمم الدائنة، المبيعات، المشتريات، الضريبة موجودة.  </li>
+<li>أضف حسابات ناقصة قبل الترحيل الكثيف.  </li>
+<li>لا تحذف حساباً مستخدماً؛ عطّله إن لزم.</li>
+</ul>
+<h3>الخطوة 4 — القوائم الأساسية</h3>
+<p>من <strong>الإعدادات ← القوائم</strong>:</p>
+<table>
+<thead>
+<tr>
+<th>القائمة</th>
+<th>لماذا مهمة</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>الأصناف</strong></td>
+<td>بنود الفواتير والفواتير المشتراة والمخزون</td>
+</tr>
+<tr>
+<td><strong>رموز ضريبية</strong></td>
+<td>نسبة الضريبة على كل بند (مثل 15%)</td>
+</tr>
+<tr>
+<td><strong>شروط الدفع</strong></td>
+<td>صافي 30، عند الاستلام… وتُحدّد تاريخ الاستحقاق</td>
+</tr>
+<tr>
+<td><strong>طرق الدفع</strong></td>
+<td>نقداً، تحويل، شبكة، شيك…</td>
+</tr>
+<tr>
+<td><strong>فئات الأصناف</strong></td>
+<td>تنظيم كتالوج الأصناف</td>
+</tr>
+<tr>
+<td><strong>عملات</strong></td>
+<td>إن كان لديك معاملات بغير عملة الأساس</td>
+</tr>
+</tbody></table>
+<h3>الخطوة 5 — العملاء والموردون</h3>
+<ul>
+<li><strong>مبيعات ← العملاء</strong>: أنشئ العملاء مع الرقم الضريبي إن وُجد، العنوان، شروط الدفع الافتراضية.  </li>
+<li><strong>المشتريات ← الموردون</strong>: نفس الفكرة للموردين.</li>
+</ul>
+<h3>الخطوة 6 — الأرصدة الافتتاحية (إن كنت تنتقل من نظام قديم)</h3>
+<p><strong>المحاسبة ← الأرصدة الافتتاحية</strong> (غالباً لمالك المؤسسة فقط)</p>
+<p>أدخل أرصدة الحسابات والذمم في تاريخ بداية العمل في ميزان، ثم رحّل الافتتاح مرة واحدة بعد المراجعة.</p>
+<h3>الخطوة 7 — المستخدمون والصلاحيات</h3>
+<p><strong>المستخدمون</strong> (إن ظهرت لك): ادعُ المحاسبين وحدد الأقسام المسموح بها (مبيعات، مشتريات، بنوك، تقارير…).</p>
+<hr>
+<h2>3) خريطة الأقسام بالتفصيل</h2>
+<h3>3.1 لوحة التحكم</h3>
+<p>نظرة سريعة على النقدية، الفواتير المتأخرة، المصروفات، والنشاط الأخير. نقطة الانطلاق اليومية، وليست مكان إدخال القيود التفصيلية.</p>
+<h3>3.2 المبيعات (Sales)</h3>
+<table>
+<thead>
+<tr>
+<th>الشاشة</th>
+<th>الاستخدام</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>العملاء</strong></td>
+<td>بطاقة العميل، كشف حساب، الذمم</td>
+</tr>
+<tr>
+<td><strong>عروض الأسعار</strong></td>
+<td>تقدير قبل البيع؛ يمكن تحويله لاحقاً</td>
+</tr>
+<tr>
+<td><strong>أوامر البيع</strong></td>
+<td>طلب مؤكد قبل الفوترة/التسليم</td>
+</tr>
+<tr>
+<td><strong>الفواتير</strong></td>
+<td>ذمم مدينة — البيع الآجل الأساسي</td>
+</tr>
+<tr>
+<td><strong>قوالب الفواتير</strong></td>
+<td>بنود جاهزة تتكرر</td>
+</tr>
+<tr>
+<td><strong>إيصالات مبيعات</strong></td>
+<td>بيع فوري: إيراد + ضريبة + نقد/بنك في مستند واحد</td>
+</tr>
+<tr>
+<td><strong>إشعارات الدائن</strong></td>
+<td>مردودات / تخفيضات للعميل</td>
+</tr>
+<tr>
+<td><strong>متكرر</strong></td>
+<td>فواتير دورية (اشتراكات، إيجارات محصّلة)</td>
+</tr>
+<tr>
+<td><strong>المقبوضات</strong></td>
+<td>تحصيل على فواتير مفتوحة</td>
+</tr>
+<tr>
+<td><strong>الأعضاء</strong></td>
+<td>إن كانت ميزة العضوية مفعّلة</td>
+</tr>
+</tbody></table>
+<h3>3.3 المشتريات (Purchases)</h3>
+<table>
+<thead>
+<tr>
+<th>الشاشة</th>
+<th>الاستخدام</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>الموردون</strong></td>
+<td>بطاقة المورد والذمم الدائنة</td>
+</tr>
+<tr>
+<td><strong>أوامر الشراء</strong></td>
+<td>طلب شراء قبل الاستلام</td>
+</tr>
+<tr>
+<td><strong>فواتير المشتريات</strong></td>
+<td>فاتورة المورد (Accounts Payable)</td>
+</tr>
+<tr>
+<td><strong>أرصدة الموردين</strong></td>
+<td>إشعارات دائن من المورد</td>
+</tr>
+<tr>
+<td><strong>مدفوعات الفواتير المستلمة</strong></td>
+<td>سداد فاتورة أو أكثر (ودفعة مجمّعة)</td>
+</tr>
+<tr>
+<td><strong>مصروفات</strong></td>
+<td>مصروف مباشر بدون دورة فاتورة مورد كاملة</td>
+</tr>
+<tr>
+<td><strong>متكرر</strong></td>
+<td>فواتير مشتريات دورية</td>
+</tr>
+</tbody></table>
+<h3>3.4 الخدمات المصرفية</h3>
+<table>
+<thead>
+<tr>
+<th>الشاشة</th>
+<th>الاستخدام</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>سجل البنك</strong></td>
+<td>حركات حساب بنكي/صندوق (عرض)</td>
+</tr>
+<tr>
+<td><strong>الشيكات</strong></td>
+<td>إدارة الشيكات حسب الدولة</td>
+</tr>
+<tr>
+<td><strong>الإيداعات</strong></td>
+<td>تجميع مقبوضات غير مودعة ثم إيداعها في البنك</td>
+</tr>
+<tr>
+<td><strong>التحويلات</strong></td>
+<td>بين حسابات البنك/الصندوق</td>
+</tr>
+</tbody></table>
+<h3>3.5 المحاسبة</h3>
+<table>
+<thead>
+<tr>
+<th>الشاشة</th>
+<th>الاستخدام</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>دليل الحسابات</strong></td>
+<td>هيكل الحسابات</td>
+</tr>
+<tr>
+<td><strong>اليومية</strong></td>
+<td>قيود يدوية</td>
+</tr>
+<tr>
+<td><strong>قوالب اليومية</strong></td>
+<td>قيود متكررة الشكل</td>
+</tr>
+<tr>
+<td><strong>قيود متكررة</strong></td>
+<td>جدولة قيد دوري</td>
+</tr>
+<tr>
+<td><strong>الأصول الثابتة</strong></td>
+<td>تسجيل واستهلاك الأصول</td>
+</tr>
+<tr>
+<td><strong>الأرصدة الافتتاحية</strong></td>
+<td>بداية الدفاتر</td>
+</tr>
+</tbody></table>
+<h3>3.6 المخزون / الموظفون / الرواتب / المستندات / الوارد</h3>
+<p>تظهر حسب الميزات المفعّلة للمؤسسة. استخدمها فقط إن كانت ضمن نطاق عملك؛ التفاصيل في الأقسام 8–10.</p>
+<h3>3.7 التقارير</h3>
+<p><strong>التقارير ← كل التقارير</strong>: مركز كل التقارير المالية والتشغيلية والضريبية.</p>
+<hr>
+<h2>4) رحلة البيع من أولها لآخرها</h2>
+<p>اختر المسار المناسب لطبيعة العملية.</p>
+<h3>المسار أ — بيع آجل (الأشهر)</h3>
+<pre><code>عميل → (عرض سعر اختياري) → (أمر بيع اختياري) → فاتورة → ترحيل → مقبوضات → إيداع بنكي → تسوية بنكية
+</code></pre>
+<h4>4.A.1 إنشاء العميل</h4>
+<ol>
+<li><strong>مبيعات ← العملاء ←</strong> جديد.  </li>
+<li>عبّئ: الاسم، البريد، الهاتف، العنوان، الرقم الضريبي (مهم للفوترة الإلكترونية B2B).  </li>
+<li>حدّد <strong>شروط الدفع</strong> الافتراضية إن وجدت.  </li>
+<li>احفظ.</li>
+</ol>
+<h4>4.A.2 عرض السعر (اختياري)</h4>
+<ol>
+<li><strong>مبيعات ← عروض الأسعار ←</strong> إنشاء.  </li>
+<li>اختر العميل، التاريخ، بنود الأصناف والكميات والأسعار والضريبة.  </li>
+<li>احفظ / أرسل للعميل.  </li>
+<li>عند الموافقة: حوّل العرض إلى أمر بيع أو فاتورة من شاشة العرض (إن وُجد زر التحويل).</li>
+</ol>
+<h4>4.A.3 أمر البيع (اختياري)</h4>
+<p>يُستخدم عندما تريد تثبيت الطلب قبل الفوترة أو ربطه بالمخزون/التسليم.</p>
+<h4>4.A.4 فاتورة البيع</h4>
+<ol>
+<li><strong>مبيعات ← الفواتير ←</strong> إنشاء.  </li>
+<li>اختر <strong>العميل</strong> → غالباً تُملأ الشروط وتاريخ الاستحقاق تلقائياً.  </li>
+<li>أضف البنود: صنف أو حساب، كمية، سعر، رمز ضريبي.  </li>
+<li>راجع الإجمالي والضريبة.  </li>
+<li><strong>حفظ</strong> للمراجعة، أو <strong>حفظ وترحيل</strong> للتثبيت.  </li>
+<li>من صفحة الفاتورة: طباعة، إرسال، متابعة حالة ZATCA (إن وُجدت)، تسجيل دفعة.</li>
+</ol>
+<blockquote>
+<p>بعد الترحيل تتأثر: الذمم المدينة، الإيراد، ضريبة المخرجات (حسب الإعداد)، وقد ينقص المخزون إن كان الصنف مخزنياً.</p>
+</blockquote>
+<h4>4.A.5 تحصيل المقبوضات</h4>
+<ol>
+<li>من صفحة الفاتورة: سجّل دفعة، <strong>أو</strong>  </li>
+<li><strong>مبيعات ← المقبوضات ←</strong> إنشاء: اختر العميل، الطريقة، الحساب (صندوق/غير مودع/بنك)، ووزّع المبلغ على الفواتير المفتوحة.  </li>
+<li>رحّل المقبوض.</li>
+</ol>
+<h4>4.A.6 الإيداع في البنك</h4>
+<p>إذا استلمت نقداً/شيكات على حساب «أموال غير مودعة»:</p>
+<ol>
+<li><strong>الخدمات المصرفية ← الإيداعات ←</strong> إنشاء.  </li>
+<li>حدّد حساب البنك وتاريخ الإيداع.  </li>
+<li>اختر المقبوضات المراد إيداعها.  </li>
+<li>رحّل.</li>
+</ol>
+<h4>4.A.7 مردود / تخفيض للعميل</h4>
+<p><strong>مبيعات ← إشعارات الدائن</strong>: أنشئ إشعار دائن واربطه بالعميل/الفاتورة ثم رحّله. يمكن تطبيقه على فاتورة لاحقة أو رده نقداً حسب السياسة.</p>
+<h3>المسار ب — بيع نقدي فوري</h3>
+<pre><code>إيصال مبيعات → ترحيل → (إن لزم) إيداع → تسوية
+</code></pre>
+<p><strong>مبيعات ← إيصالات مبيعات</strong>: مستند واحد يثبت البيع والتحصيل معاً — مناسب لنقطة البيع أو البيع الفوري بدون ذمم.</p>
+<h3>المسار ج — فواتير متكررة</h3>
+<p><strong>مبيعات ← متكرر</strong>: عرّف قالب فاتورة + جدول (شهري مثلاً). راجع الفواتير المتولدة ورحّلها حسب سياستك.</p>
+<h3>حالات الفاتورة التي ستراها كثيراً</h3>
+<ul>
+<li><strong>مسودة</strong> / <strong>مرحّل</strong>  </li>
+<li><strong>مفتوح</strong> (عليه رصيد)  </li>
+<li><strong>مدفوع</strong>  </li>
+<li><strong>متأخر</strong> (تجاوز الاستحقاق)</li>
+</ul>
+<p>تقارير مفيدة هنا: <strong>تقادم الذمم المدينة (AR Aging)</strong>، <strong>الفواتير المفتوحة</strong>، <strong>المبيعات حسب العميل/الصنف</strong>.</p>
+<hr>
+<h2>5) رحلة المشتريات من أولها لآخرها</h2>
+<h3>المسار أ — شراء آجل من مورد</h3>
+<pre><code>مورد → (أمر شراء اختياري) → فاتورة مشتريات → ترحيل → مدفوعة فواتير → تسوية بنكية
+</code></pre>
+<h4>5.A.1 المورد</h4>
+<p><strong>المشتريات ← الموردون</strong>: أنشئ المورد مع الرقم الضريبي وبيانات الاتصال وشروط الدفع.</p>
+<h4>5.A.2 أمر الشراء (اختياري)</h4>
+<p><strong>المشتريات ← أوامر الشراء</strong>: وثّق الطلب والكميات المتفق عليها قبل وصول الفاتورة.</p>
+<h4>5.A.3 فاتورة المشتريات (Bill)</h4>
+<ol>
+<li><strong>المشتريات ← فواتير المشتريات ←</strong> إنشاء.  </li>
+<li>اختر المورد، رقم فاتورة المورد، التاريخ، الاستحقاق.  </li>
+<li>أدخل البنود (مصروف، أصل، مخزون…) مع الضريبة.  </li>
+<li>رحّل بعد المطابقة مع أمر الشراء/الاستلام إن كان ذلك سياسة شركتك.</li>
+</ol>
+<blockquote>
+<p>الترحيل يزيد الذمم الدائنة والمصروف/المخزون وضريبة المدخلات حسب الإعداد.</p>
+</blockquote>
+<h4>5.A.4 سداد المورد</h4>
+<ol>
+<li><strong>المشتريات ← مدفوعات الفواتير المستلمة ←</strong> إنشاء.  </li>
+<li>اختر المورد، حساب الدفع (بنك/صندوق)، الطريقة، التاريخ.  </li>
+<li>حدّد الفواتير والمبالغ (سداد جزئي مسموح).  </li>
+<li>للدفعات الكثيرة: استخدم <strong>الدفعة المجمّعة (Batch)</strong> إن ظهرت.  </li>
+<li>رحّل. يمكن طباعة إيصال الدفع أو شيك إن كان متاحاً.</li>
+</ol>
+<h4>5.A.5 رصيد/إشعار من المورد</h4>
+<p><strong>المشتريات ← أرصدة الموردين</strong>: سجّل مردوداً أو خصماً من المورد وطبقه على فاتورة مفتوحة أو استرده.</p>
+<h3>المسار ب — مصروف مباشر</h3>
+<pre><code>مصروفات → ترحيل → يظهر في البنك/الصندوق → تسوية
+</code></pre>
+<p><strong>المشتريات ← مصروفات</strong>: مناسب لفواتير صغيرة أو مصروفات بطاقة/نقد بدون دورة AP كاملة.</p>
+<h3>المسار ج — مشتريات متكررة</h3>
+<p><strong>المشتريات ← متكرر</strong>: إيجار، اشتراكات، خدمات شهرية ثابتة.</p>
+<p>تقارير مفيدة: <strong>تقادم الذمم الدائنة (AP Aging)</strong>، <strong>فواتير المشتريات المفتوحة</strong>، <strong>المشتريات حسب المورد/الصنف</strong>.</p>
+<hr>
+<h2>6) البنوك والصندوق يومياً وشهرياً</h2>
+<h3>6.1 سجل البنك</h3>
+<p><strong>الخدمات المصرفية ← سجل البنك</strong></p>
+<ul>
+<li>اختر الحساب البنكي.  </li>
+<li>راجع الحركات المرحّلة من المقبوضات والمدفوعات والإيداعات والتحويلات والقيود.  </li>
+<li>السجل للعرض والمتابعة؛ التسوية تتم من مسار <strong>تسوية</strong>.</li>
+</ul>
+<h3>6.2 التحويلات</h3>
+<p><strong>التحويلات</strong>: من بنك إلى بنك، أو من صندوق إلى بنك، بتاريخ وسعر صرف إن لزم.</p>
+<h3>6.3 التسوية البنكية (مهم جداً)</h3>
+<ol>
+<li>من <strong>سجل البنك</strong> → إجراءات → <strong>تسوية</strong>.  </li>
+<li>أدخل: تاريخ كشف البنك، الرصيد الختامي في الكشف.  </li>
+<li>علّم الحركات المطابقة للكشف.  </li>
+<li>سجّل رسوم البنك أو الفوائد إن وُجدت (لحساب مصروف/إيراد مناسب).  </li>
+<li>الهدف: <strong>الفرق = صفر</strong> ثم أكمل التسوية.</li>
+</ol>
+<blockquote>
+<p>لا تُغلق الشهر والمحاسبة البنكية غير مسوّاة.</p>
+</blockquote>
+<hr>
+<h2>7) القيود اليدوية والأصول</h2>
+<h3>7.1 قيد يومية</h3>
+<p><strong>المحاسبة ← اليومية ←</strong> إنشاء:</p>
+<ol>
+<li>التاريخ والبيان.  </li>
+<li>سطور مدين / دائن (يجب أن يتوازن القيد).  </li>
+<li>رحّل بعد المراجعة.  </li>
+<li>استخدم <strong>قوالب اليومية</strong> و<strong>قيود متكررة</strong> للعمليات الشهرية الثابتة (إيجار، استهلاك يدوي، إعادة تصنيف).</li>
+</ol>
+<h3>7.2 الأصول الثابتة</h3>
+<p><strong>المحاسبة ← الأصول الثابتة</strong>: سجّل الأصل وتكلفته وفئة الإهلاك، وراجع قيود الإهلاك حسب إعداد الوحدة.</p>
+<hr>
+<h2>8) المخزون (إن كان مفعّلاً)</h2>
+<table>
+<thead>
+<tr>
+<th>الشاشة</th>
+<th>الوظيفة</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>المخزون المتاح</strong></td>
+<td>أرصدة الكميات</td>
+</tr>
+<tr>
+<td><strong>التسويات</strong></td>
+<td>جرد وزيادة/نقص مع سبب</td>
+</tr>
+</tbody></table>
+<p>تأكد من ربط الأصناف المخزنية بحسابات المخزون وتكلفة المبيعات من <strong>الإعدادات ← المخزون</strong> و<strong>قائمة الأصناف</strong>.</p>
+<hr>
+<h2>9) صندوق الوارد والمستندات</h2>
+<h3>صندوق الوارد</h3>
+<p><strong>صندوق الوارد ← طابور المراجعة</strong>: فواتير/إيصالات وصلت بالبريد أو الرفع تحتاج تصنيفاً وربطاً بمصروف أو فاتورة مشتريات قبل الترحيل.</p>
+<h3>المستندات</h3>
+<ul>
+<li><strong>المستودع</strong>: ملفات الشركة.  </li>
+<li><strong>فهرس المرفقات</strong>: أين رُبط كل مرفق (فاتورة، مصروف…).</li>
+</ul>
+<hr>
+<h2>10) التقارير — كيف تصل لما تحتاجه</h2>
+<p>ادخل <strong>التقارير ← كل التقارير</strong>. المجموعات الأساسية:</p>
+<h3>مالية الشركة</h3>
+<ul>
+<li><strong>الميزانية العمومية</strong> — المركز المالي في تاريخ  </li>
+<li><strong>قائمة الدخل</strong> — نتيجة الفترة  </li>
+<li><strong>التدفق النقدي</strong> / <strong>توقعات التدفق</strong> / <strong>النقد المتاح</strong>  </li>
+<li><strong>الموازنة مقابل الفعلي</strong> (إن وُجدت موازنات)</li>
+</ul>
+<h3>العملاء والذمم</h3>
+<ul>
+<li>تقادم الذمم المدينة  </li>
+<li>الفواتير المفتوحة  </li>
+<li>المبيعات حسب العميل / الصنف / المندوب</li>
+</ul>
+<h3>الموردون والذمم الدائنة</h3>
+<ul>
+<li>تقادم الذمم الدائنة  </li>
+<li>فواتير المشتريات المفتوحة  </li>
+<li>المشتريات حسب المورد / الصنف</li>
+</ul>
+<h3>الضريبة</h3>
+<ul>
+<li>تقرير <strong>ضريبة المبيعات</strong>  </li>
+<li><strong>إقرار ضريبة القيمة المضافة (VAT return)</strong> حيث تدعمه الولاية القضائية  </li>
+<li><strong>الإقرارات الضريبية (Tax returns)</strong> لمتابعة فترات التقديم والدفع</li>
+</ul>
+<h3>دفتر الأستاذ</h3>
+<ul>
+<li><strong>ميزان المراجعة</strong>  </li>
+<li><strong>الأستاذ العام</strong>  </li>
+<li>قائمة الحسابات / دليل سريع</li>
+</ul>
+<blockquote>
+<p>نصيحة: ثبّت التقارير التي تستخدمها كل شهر كمفضلة من مركز التقارير لتظهر بسرعة في الشريط الجانبي.</p>
+</blockquote>
+<hr>
+<h2>11) الإعدادات والقوائم (مرجع المحاسب)</h2>
+<h3>إعدادات الحساب الشخصي</h3>
+<p>الملف الشخصي، الأمان (كلمة المرور / المصادقة الثنائية)، المظهر، اللغة، تخصيص الشريط الجانبي، الشروط القانونية.</p>
+<h3>إعدادات الشركة</h3>
+<table>
+<thead>
+<tr>
+<th>الصفحة</th>
+<th>ماذا تضبط</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>الفواتير</strong></td>
+<td>الترقيم، الافتراضات، شكل المستند</td>
+</tr>
+<tr>
+<td><strong>الضرائب والتقديم</strong></td>
+<td>الوكالات والنسب والتسجيل</td>
+</tr>
+<tr>
+<td><strong>الفوترة الإلكترونية (ZATCA)</strong></td>
+<td>CSID والشهادة للشركات السعودية</td>
+</tr>
+<tr>
+<td><strong>العملات</strong></td>
+<td>تفعيل عملات إضافية وأسعار</td>
+</tr>
+<tr>
+<td><strong>المخزون</strong></td>
+<td>طريقة التكلفة والإعدادات</td>
+</tr>
+<tr>
+<td><strong>النسخ الاحتياطي والتصدير</strong></td>
+<td>نسخ/تصدير بيانات</td>
+</tr>
+</tbody></table>
+<h3>القوائم</h3>
+<p>الأصناف، فئات الأصناف، الرموز الضريبية، شروط الدفع، طرق الدفع، الفئات/المواقع/الأموال (إن فُعّلت)، أنماط النماذج، أسماء أخرى.</p>
+<hr>
+<h2>12) الفوترة الإلكترونية السعودية (ZATCA)</h2>
+<p>للمؤسسات في السعودية عند تفعيل الميزة:</p>
+<ol>
+<li><strong>الإعدادات ← الفوترة الإلكترونية (ZATCA)</strong>.  </li>
+<li>عبّئ اسم البائع، السجل التجاري، البيئة (<strong>Simulation</strong> أولاً ثم Production).  </li>
+<li>ولّد <strong>CSR</strong> من الشاشة، ثم من بوابة فاتورة خذ <strong>OTP</strong> واطلب <strong>Compliance CSID</strong>.  </li>
+<li>أو الصق يدوياً: CSID + Secret + شهادة PEM + المفتاح الخاص.  </li>
+<li>فعّل الفوترة الإلكترونية واحفظ.</li>
+</ol>
+<h3>ماذا يحدث عند ترحيل الفاتورة؟</h3>
+<table>
+<thead>
+<tr>
+<th>نوع العملية</th>
+<th>كيف يحددها النظام تقريباً</th>
+<th>السلوك</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>B2C مبسّطة</td>
+<td>المشتري بلا رقم ضريبي 15 خانة مكتمل</td>
+<td>QR محلي؛ وإبلاغ (Reporting) عند جاهزية الاعتماد</td>
+</tr>
+<tr>
+<td>B2B قياسية</td>
+<td>للمشتري رقم ضريبي سعودي 15 خانة</td>
+<td>تحتاج اعتماداً وتCleارance قبل اعتبارها مُعتمدة</td>
+</tr>
+</tbody></table>
+<p>من صفحة الفاتورة راقب حالة الإرسال/الاعتماد. بدون بيانات Fatoora يمكنك التجربة محلياً على QR لـ B2C، أما B2B فيحتاج بيانات حقيقية.</p>
+<hr>
+<h2>13) روتين المحاسب المقترح</h2>
+<h3>يومياً</h3>
+<ol>
+<li>راجع <strong>صندوق الوارد</strong> وأكمل التصنيف.  </li>
+<li>أدخل فواتير البيع والشراء الواصلة.  </li>
+<li>سجّل المقبوضات ومدفوعات الموردين.  </li>
+<li>ترحيل ما تمت مراجعته فقط.  </li>
+<li>نظرة على لوحة التحكم للفواتير المتأخرة.</li>
+</ol>
+<h3>أسبوعياً</h3>
+<ol>
+<li>طابق البنك سريعاً مع الحركات الجديدة.  </li>
+<li>تابع الذمم المدينة المتأخرة (تذكير/اتصال).  </li>
+<li>راجع أوامر الشراء المفتوحة مقابل الفواتير.</li>
+</ol>
+<h3>شهرياً (إقفال)</h3>
+<ol>
+<li>أكمل إدخال كل المستندات للفترة.  </li>
+<li>لا تترك مسودات مؤثرة.  </li>
+<li>أتمم <strong>التسوية البنكية</strong> لكل حساب.  </li>
+<li>راجع قيود التسوية (مصروفات مستحقة، إهلاك، إعادة تصنيف).  </li>
+<li>شغّل: ميزان مراجعة → قائمة دخل → ميزانية → تقارير ضريبة.  </li>
+<li>صدّر/احفظ حزمة التقارير الإدارية إن لزم.  </li>
+<li>اقفل الفترة إن كانت سياسة الشركة تستخدم تاريخ القفل في إعدادات المؤسسة.</li>
+</ol>
+<hr>
+<h2>14) أخطاء شائعة وكيف تتجنبها</h2>
+<table>
+<thead>
+<tr>
+<th>الخطأ</th>
+<th>النتيجة</th>
+<th>الحل</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>الاعتماد على مسودات في التقارير</td>
+<td>أرقام ناقصة</td>
+<td>رحّل بعد المراجعة</td>
+</tr>
+<tr>
+<td>اختيار رمز ضريبي خطأ</td>
+<td>إقرار ضريبي غير صحيح</td>
+<td>راجع <strong>رموز ضريبية</strong> على البنود</td>
+</tr>
+<tr>
+<td>تحصيل على حساب بنك مباشرة ثم إيداع مرة أخرى</td>
+<td>تضخيم/ازدواج</td>
+<td>اتبع: مقبوض → (غير مودع) → إيداع</td>
+</tr>
+<tr>
+<td>تعديل مستند مرحّل بلا وعي</td>
+<td>اختلال أرصدة</td>
+<td>استخدم الإشعار الدائن / قيد عكسي حسب السياسة</td>
+</tr>
+<tr>
+<td>نسيان الرقم الضريبي للعميل B2B</td>
+<td>تعثر مسار ZATCA القياسي</td>
+<td>أكمل بطاقة العميل قبل الترحيل</td>
+</tr>
+<tr>
+<td>تسوية بنكية متأخرة</td>
+<td>فروقات تتراكم</td>
+<td>سوِّ شهرياً على الأقل</td>
+</tr>
+</tbody></table>
+<hr>
+<h2>15) مسرد سريع (محاسبي ↔ النظام)</h2>
+<table>
+<thead>
+<tr>
+<th>المفهوم المحاسبي</th>
+<th>في ميزان</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>فاتورة مبيعات / Sales Invoice</td>
+<td><strong>الفواتير</strong></td>
+</tr>
+<tr>
+<td>سند قبض</td>
+<td><strong>المقبوضات</strong> أو جزء من <strong>إيصال مبيعات</strong></td>
+</tr>
+<tr>
+<td>فاتورة مشتريات / Vendor Bill</td>
+<td><strong>فواتير المشتريات</strong></td>
+</tr>
+<tr>
+<td>سند صرف للمورد</td>
+<td><strong>مدفوعات الفواتير المستلمة</strong></td>
+</tr>
+<tr>
+<td>إشعار دائن للعميل</td>
+<td><strong>إشعارات الدائن</strong></td>
+</tr>
+<tr>
+<td>إشعار دائن من المورد</td>
+<td><strong>أرصدة الموردين</strong></td>
+</tr>
+<tr>
+<td>اليومية العامة</td>
+<td><strong>اليومية</strong></td>
+</tr>
+<tr>
+<td>دليل الحسابات</td>
+<td><strong>دليل الحسابات</strong></td>
+</tr>
+<tr>
+<td>البنك</td>
+<td><strong>سجل البنك</strong> + <strong>تسوية</strong></td>
+</tr>
+<tr>
+<td>الذمم المدينة / الدائنة</td>
+<td>تظهر في تقارير التقادم والفواتير المفتوحة</td>
+</tr>
+</tbody></table>
+<hr>
+<h2>16) ماذا تفعل إن لم تجد القائمة؟</h2>
+<ol>
+<li>تأكد أنك في <strong>المؤسسة</strong> الصحيحة.  </li>
+<li>قد تكون الميزة مطفأة عند إنشاء المؤسسة (تقديرات، أوامر بيع، مخزون، رواتب…). اطلب من المالك تفعيلها من إعدادات المؤسسة/الميزات.  </li>
+<li>قد لا تملك <strong>صلاحية القسم</strong> — راجع مع مدير النظام من شاشة المستخدمين.  </li>
+<li>بعض الروابط خاصة ببلد المؤسسة (مثلاً تقارير كندية/أمريكية/بريطانية لن تظهر لشركة سعودية).</li>
+</ol>
+<hr>
+<p><em>آخر تحديث للدليل متوافق مع هيكل تنقل ميزان الحالي: المبيعات، المشتريات، البنوك، المحاسبة، التقارير، الإعدادات، وZATCA.</em></p>
+
+  <div class="footer-hint">ميزان · دليل المحاسب · للاستخدام الداخلي مع النظام</div>
+</main>
+
+</body>
+</html>

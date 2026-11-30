@@ -5,6 +5,8 @@ namespace App\Models;
 use App\Concerns\BelongsToCompany;
 use App\Concerns\TracksCustomerRefunds;
 use App\Enums\CreditMemoStatus;
+use App\Enums\ZatcaDocumentType;
+use App\Enums\ZatcaSubmissionStatus;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -14,13 +16,18 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
  * @property CreditMemoStatus|null $status
+ * @property ZatcaDocumentType|null $zatca_document_type
+ * @property ZatcaSubmissionStatus|null $zatca_status
  */
 #[Fillable([
-    'company_id', 'contact_id', 'sales_rep_id', 'credit_memo_no', 'credit_memo_date',
+    'company_id', 'contact_id', 'source_invoice_id', 'sales_rep_id', 'credit_memo_no', 'credit_memo_date',
     'status', 'subtotal_cents', 'tax_cents', 'total_cents',
     'currency_code', 'fx_rate', 'home_total_cents',
     'memo', 'customer_message', 'is_opening_balance', 'posted_at', 'posted_by_user_id',
     'voided_at', 'voided_by_user_id', 'journal_entry_id',
+    'uuid', 'zatca_document_type', 'zatca_status', 'zatca_icv',
+    'zatca_invoice_hash', 'zatca_previous_hash', 'zatca_qr', 'zatca_xml_path',
+    'zatca_submitted_at', 'zatca_response',
 ])]
 class CreditMemo extends Model
 {
@@ -32,6 +39,16 @@ class CreditMemo extends Model
     public function contact(): BelongsTo
     {
         return $this->belongsTo(Contact::class);
+    }
+
+    /**
+     * The invoice this credit memo was created from, when known.
+     *
+     * @return BelongsTo<Invoice, $this>
+     */
+    public function sourceInvoice(): BelongsTo
+    {
+        return $this->belongsTo(Invoice::class, 'source_invoice_id');
     }
 
     /**
@@ -149,6 +166,11 @@ class CreditMemo extends Model
             'home_total_cents' => 'integer',
             'posted_at' => 'datetime',
             'voided_at' => 'datetime',
+            'zatca_document_type' => ZatcaDocumentType::class,
+            'zatca_status' => ZatcaSubmissionStatus::class,
+            'zatca_icv' => 'integer',
+            'zatca_submitted_at' => 'datetime',
+            'zatca_response' => 'array',
         ];
     }
 }

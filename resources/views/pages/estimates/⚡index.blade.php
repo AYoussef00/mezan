@@ -21,6 +21,7 @@ new #[Title('Estimates')] class extends Component {
 
     public function mount(Company $company): void
     {
+        abort_unless((bool) ($company->features_estimates ?? true), 404);
         $this->company = $company;
     }
 

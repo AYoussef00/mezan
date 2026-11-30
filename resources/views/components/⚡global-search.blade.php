@@ -47,18 +47,21 @@ new class extends Component {
 <div>
     @if ($this->company !== null)
         @if ($showTrigger)
-            <div class="flex items-center gap-2 px-2 py-1 in-data-flux-sidebar-collapsed-desktop:hidden">
+            <div class="mizan-sidebar__search flex items-center gap-2 px-1 py-1 in-data-flux-sidebar-collapsed-desktop:hidden">
                 <flux:modal.trigger name="global-search">
                     <button
                         type="button"
-                        class="flex flex-1 items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-1.5 text-sm text-muted-foreground shadow-xs transition hover:bg-muted"
+                        class="mizan-sidebar__search-trigger flex flex-1 items-center justify-between gap-2 rounded-xl border border-transparent bg-zinc-100/90 px-3 py-2.5 text-sm text-zinc-500 transition hover:bg-zinc-100 dark:bg-zinc-800/80 dark:text-zinc-400 dark:hover:bg-zinc-800"
                         data-test="global-search-trigger"
                     >
                         <span class="flex items-center gap-2">
                             <flux:icon name="magnifying-glass" class="size-4" />
-                            {{ __('Search…') }}
+                            {{ __('Search menu…') }}
                         </span>
-                        <kbd class="rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px] leading-none text-muted-foreground">⌘K</kbd>
+                        <span class="flex items-center gap-1">
+                            <kbd class="rounded-md border border-zinc-200/80 bg-white px-1.5 py-0.5 font-mono text-[10px] leading-none text-zinc-400 dark:border-zinc-700 dark:bg-zinc-900">/</kbd>
+                            <kbd class="rounded-md border border-zinc-200/80 bg-white px-1.5 py-0.5 font-mono text-[10px] leading-none text-zinc-400 dark:border-zinc-700 dark:bg-zinc-900">⌘K</kbd>
+                        </span>
                     </button>
                 </flux:modal.trigger>
 

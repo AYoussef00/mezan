@@ -56,19 +56,32 @@ new class extends Component {
         <x-brand-wordmark mark class="mizan-company-switcher__logo--collapsed" />
     </a>
 
-    <flux:dropdown position="bottom" align="start">
+    <flux:dropdown position="bottom" align="start" class="mizan-company-switcher__dropdown w-full">
         <flux:button
             variant="ghost"
-            class="group h-auto! w-full justify-start px-2! py-1.5! in-data-flux-sidebar-collapsed-desktop:justify-center in-data-flux-sidebar-collapsed-desktop:px-2!"
+            class="mizan-company-switcher__trigger group h-auto! w-full justify-start gap-2.5! px-2.5! py-2! in-data-flux-sidebar-collapsed-desktop:justify-center in-data-flux-sidebar-collapsed-desktop:px-2!"
             data-test="company-switcher-trigger"
         >
+            <span
+                class="mizan-company-switcher__avatar flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg text-[10px] font-semibold in-data-flux-sidebar-collapsed-desktop:hidden"
+                style="background-color: {{ $current['bg_color'] ?? '#0b1f2a' }}; color: {{ $current['text_color'] ?? '#ffffff' }};"
+            >
+                @if (! empty($current['logo_url']))
+                    <img src="{{ $current['logo_url'] }}" alt="" class="size-full object-contain" />
+                @else
+                    {{ $current['initials'] ?? 'M' }}
+                @endif
+            </span>
             <span class="min-w-0 flex-1 text-start in-data-flux-sidebar-collapsed-desktop:hidden">
-                <span class="block truncate text-sm font-semibold leading-tight text-zinc-900 dark:text-white">
+                <span class="mizan-company-switcher__eyebrow block truncate text-[11px] font-medium leading-tight">
+                    {{ __('Workspace') }}
+                </span>
+                <span class="mizan-company-switcher__name block truncate text-sm font-semibold leading-tight text-zinc-900 dark:text-white">
                     {{ $current['display_name'] ?? __('Select company') }}
                 </span>
             </span>
             <span
-                class="hidden size-8 shrink-0 items-center justify-center overflow-hidden rounded-md text-[10px] font-semibold in-data-flux-sidebar-collapsed-desktop:flex"
+                class="hidden size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg text-[10px] font-semibold in-data-flux-sidebar-collapsed-desktop:flex"
                 style="background-color: {{ $current['bg_color'] ?? '#0b1f2a' }}; color: {{ $current['text_color'] ?? '#ffffff' }};"
             >
                 @if (! empty($current['logo_url']))

@@ -99,7 +99,7 @@ new #[Title('Invoice')] class extends Component {
     public function mount(Company $company, Invoice $invoice): void
     {
         $this->company = $company;
-        $this->invoice = $invoice->load('lines.item', 'lines.account', 'lines.taxCode.agency', 'lines.secondaryTaxCode.agency', 'contact', 'salesRep', 'journalEntry');
+        $this->invoice = $invoice->load('lines.item', 'lines.account', 'lines.taxCode.agency', 'lines.secondaryTaxCode.agency', 'contact', 'salesRep', 'journalEntry', 'creditMemos');
 
         $this->loadFieldVisibility();
 
@@ -516,6 +516,12 @@ new #[Title('Invoice')] class extends Component {
                     </flux:badge>
                 @endif
 
+                @if ($invoice->zatca_document_type)
+                    <flux:badge color="sky" data-test="zatca-document-type-badge">
+                        {{ $invoice->zatca_document_type->label() }}
+                    </flux:badge>
+                @endif
+
                 @if ($invoice->zatca_status)
                     <flux:badge :color="$invoice->zatca_status->badgeColor()" data-test="zatca-status-badge">
                         {{ $invoice->zatca_status->label() }}
@@ -731,6 +737,21 @@ new #[Title('Invoice')] class extends Component {
             </tfoot>
         </table>
     </div>
+
+    @if ($invoice->creditMemos->isNotEmpty())
+        <div class="mt-6 space-y-2 rounded-lg border border-border p-4" data-test="invoice-credit-memos">
+            <flux:heading size="sm">{{ __('Credit memos') }}</flux:heading>
+            @foreach ($invoice->creditMemos as $linkedMemo)
+                <div class="flex items-center justify-between rounded-md border border-border px-3 py-2 text-sm" wire:key="cm-{{ $linkedMemo->id }}">
+                    <a href="{{ route('credit-memos.show', ['company' => $company->slug, 'credit_memo' => $linkedMemo->id]) }}" wire:navigate class="hover:underline">
+                        {{ $linkedMemo->credit_memo_no }}
+                        <span class="text-muted-foreground">· {{ $linkedMemo->credit_memo_date?->toDateString() }}</span>
+                    </a>
+                    <span class="font-mono">{{ number_format(((int) $linkedMemo->total_cents) / 100, 2) }}</span>
+                </div>
+            @endforeach
+        </div>
+    @endif
 
     @if ($this->payments->isNotEmpty() || $this->overpayments->isNotEmpty())
         <div class="mt-6 space-y-5 rounded-lg border border-border p-4" data-test="invoice-payments">

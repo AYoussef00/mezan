@@ -47,13 +47,13 @@ class AccountController extends ApiController
         $data = $request->validated();
 
         // System accounts keep their type fixed; reject subtype changes. Code is editable.
-        if ($account->is_system && $data['subtype'] !== $account->subtype?->value) {
+        if ($account->is_system && $data['subtype'] !== $account->subtype->value) {
             abort(422, 'A system account\'s type cannot be changed.');
         }
 
         // Once an account carries journal lines (draft or posted), its type is
         // frozen — retyping would rewrite every report the lines appear on.
-        if ($data['subtype'] !== $account->subtype?->value && $account->journalLines()->exists()) {
+        if ($data['subtype'] !== $account->subtype->value && $account->journalLines()->exists()) {
             abort(422, 'An account with transactions cannot change its type.');
         }
 

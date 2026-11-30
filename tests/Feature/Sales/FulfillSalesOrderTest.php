@@ -51,6 +51,39 @@ function openSalesOrder(int $qty = 10): SalesOrder
     ]);
 }
 
+it('carries discounts, secondary tax, dimensions and service date onto the invoice', function () {
+    $order = app(SaveSalesOrder::class)->handle([
+        'contact_id' => $this->customer->id,
+        'order_no' => null,
+        'order_date' => $this->company->currentDateTime()->toDateString(),
+        'expected_date' => null,
+        'terms_id' => null,
+        'memo' => null,
+        'customer_message' => null,
+        'lines' => [[
+            'item_id' => null,
+            'account_id' => $this->income->id,
+            'description' => 'Widget',
+            'service_date' => '2026-01-15',
+            'quantity' => '1',
+            'unit_price_cents' => 10000,
+            'line_discount_cents' => 2500,
+            'tax_code_id' => null,
+            'secondary_tax_code_id' => null,
+            'class_id' => null,
+            'location_id' => null,
+        ]],
+    ]);
+    $line = $order->lines->first();
+
+    $invoice = app(FulfillSalesOrder::class)->handle($order->fresh('lines'), [$line->id => 1]);
+    $invoiceLine = $invoice->lines->first();
+
+    expect($invoiceLine->service_date?->toDateString())->toBe('2026-01-15')
+        ->and((int) $invoiceLine->line_discount_cents)->toBe(2500)
+        ->and($invoice->total_cents)->toBe(7500);
+});
+
 it('partially fulfills an order into a linked draft invoice', function () {
     $order = openSalesOrder(10);
     $line = $order->lines->first();

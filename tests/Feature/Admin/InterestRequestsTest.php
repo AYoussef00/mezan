@@ -28,7 +28,7 @@ function validInterestPayload(): array
 it('stores a marketing interest request from the public form', function () {
     $this->postJson(route('interest-requests.store'), validInterestPayload())
         ->assertCreated()
-        ->assertJsonPath('message', 'تم استلام طلبك بنجاح.');
+        ->assertJsonPath('message', __('marketing.form.success_api'));
 
     $this->assertDatabaseHas('interest_requests', [
         'email' => 'abdullah@example.com',
@@ -43,7 +43,7 @@ it('creates the interest_requests table if it is missing then stores the lead', 
 
     $this->postJson(route('interest-requests.store'), validInterestPayload())
         ->assertCreated()
-        ->assertJsonPath('message', 'تم استلام طلبك بنجاح.');
+        ->assertJsonPath('message', __('marketing.form.success_api'));
 
     $this->assertDatabaseHas('interest_requests', [
         'email' => 'abdullah@example.com',

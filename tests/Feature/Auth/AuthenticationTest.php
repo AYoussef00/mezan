@@ -21,7 +21,8 @@ test('users can authenticate using the login screen', function () {
 
     $response
         ->assertSessionHasNoErrors()
-        ->assertRedirect(route('dashboard', absolute: false));
+        ->assertRedirect(route('dashboard', absolute: false))
+        ->assertCookie('sidebar_groups', '', false);
 
     $this->assertAuthenticated();
 });

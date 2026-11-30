@@ -90,11 +90,9 @@ new class extends Component
     }
 
     /**
-     * The groups expanded via the persisted cookie. A brand-new org (or a fresh
-     * browser) has no cookie yet, so the everyday groups — Banking, Revenues/Sales
-     * and Purchases — start open and everything else stays collapsed. Once the user
-     * toggles any group the cookie is written and their choice takes over (an
-     * explicitly-empty cookie collapses all groups).
+     * The groups expanded via the persisted cookie. With no cookie yet (fresh
+     * login / new browser) every group starts collapsed. Once the user toggles
+     * any group the cookie is written and their choice takes over.
      *
      * @return list<string>
      */
@@ -103,8 +101,8 @@ new class extends Component
     {
         $cookie = request()->cookie('sidebar_groups');
 
-        if ($cookie === null) {
-            return ['banking', 'customers', 'vendors'];
+        if ($cookie === null || $cookie === '') {
+            return [];
         }
 
         return array_values(array_filter(explode(',', (string) $cookie)));

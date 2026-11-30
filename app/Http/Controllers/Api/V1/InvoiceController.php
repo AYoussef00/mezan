@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Actions\Sales\RecordCustomerRefund;
+use App\Actions\Sales\ReleaseEstimateFromInvoice;
 use App\Actions\Sales\SaveInvoice;
 use App\Enums\InvoiceStatus;
 use App\Enums\RefundMethod;
@@ -116,6 +117,8 @@ class InvoiceController extends ApiController
 
             return (new InvoiceResource($invoice->fresh(['lines'])))->response()->setStatusCode(200);
         }
+
+        app(ReleaseEstimateFromInvoice::class)->handle($invoice);
 
         $invoice->lines()->delete();
         $invoice->delete();

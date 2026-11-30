@@ -6,17 +6,23 @@ use App\Enums\AccountSubtype;
 use App\Enums\AuditAction;
 use App\Enums\ChequeStatus;
 use App\Enums\CreditMemoStatus;
+use App\Enums\JurisdictionCapability;
 use App\Enums\ReceiptStatus;
+use App\Enums\ZatcaSubmissionStatus;
 use App\Exceptions\Posting\AlreadyPostedException;
 use App\Exceptions\Posting\PeriodLockedException;
 use App\Exceptions\Posting\PostingValidationException;
 use App\Exceptions\Posting\UnbalancedJournalException;
+use App\Jobs\Zatca\SubmitZatcaCreditMemoJob;
 use App\Models\Account;
 use App\Models\CreditMemo;
 use App\Models\JournalEntry;
+use App\Models\StockMovement;
 use App\Services\Audit\AccountingAuditRecorder;
 use App\Services\Audit\AuditMute;
 use App\Services\Currency\ExchangeRateService;
+use App\Services\Inventory\InventoryCostingFactory;
+use App\Services\Inventory\MovementContext;
 use App\Services\Reconciliation\BankReconciliationLockGuard;
 use App\Services\Tax\TaxPeriodLockGuard;
 use App\Support\Currency;
@@ -31,6 +37,7 @@ use RuntimeException;
  *   DR  Income (per-account, grouped)        line_subtotal
  *   DR  Tax Payable (per-agency, grouped)    line_tax
  *   CR    Accounts Receivable                total
+ *   DR  Inventory / CR COGS                  for tracked item returns
  *
  * A grouped leg that nets negative (a negative-quantity line that re-charges
  * the customer inside the credit) posts as a CREDIT to its account instead.
@@ -49,12 +56,13 @@ class CreditMemoPoster
         protected ExchangeRateService $exchangeRates,
         protected InvoiceReconciler $invoiceReconciler,
         protected BankReconciliationLockGuard $reconciliationLockGuard,
+        protected InventoryCostingFactory $costingFactory,
     ) {}
 
     public function post(CreditMemo $memo): JournalEntry
     {
         return DB::transaction(fn () => AuditMute::silence(function () use ($memo) {
-            $memo->loadMissing('lines.taxCode.agency', 'lines.secondaryTaxCode.agency', 'company');
+            $memo->loadMissing('lines.taxCode.agency', 'lines.secondaryTaxCode.agency', 'lines.item', 'company');
 
             if ($memo->journal_entry_id) {
                 throw AlreadyPostedException::for((int) $memo->journal_entry_id);
@@ -87,7 +95,8 @@ class CreditMemoPoster
                 'source_id' => $memo->id,
             ]);
 
-            $this->writeRevenueAndArLines($memo, $entry, 0);
+            $order = $this->writeRevenueAndArLines($memo, $entry, 0);
+            $this->writeInventoryReturns($memo, $entry, $order);
 
             $entry->refresh();
             $this->journalPoster->post($entry);
@@ -120,6 +129,8 @@ class CreditMemoPoster
                 $entry,
             );
 
+            $this->queueZatcaSubmission($memo);
+
             return $entry;
         }));
     }
@@ -130,7 +141,7 @@ class CreditMemoPoster
     public function repost(CreditMemo $memo): JournalEntry
     {
         return DB::transaction(fn () => AuditMute::silence(function () use ($memo) {
-            $memo->loadMissing('lines.taxCode.agency', 'lines.secondaryTaxCode.agency', 'company', 'journalEntry.lines', 'contact');
+            $memo->loadMissing('lines.taxCode.agency', 'lines.secondaryTaxCode.agency', 'lines.item', 'company', 'journalEntry.lines', 'contact');
 
             if (! $memo->journal_entry_id) {
                 throw new RuntimeException('Credit memo has not been posted yet — call post() instead.');
@@ -176,6 +187,8 @@ class CreditMemoPoster
 
             $oldAccountIds = $entry->lines->pluck('account_id')->all();
 
+            $this->reverseStockMovementsForCreditMemo($memo, $entry);
+
             $entry->forceFill([
                 'entry_date' => $memo->credit_memo_date,
                 'memo' => 'Credit memo '.$memo->credit_memo_no.' — '.$memo->contact->display_name,
@@ -183,7 +196,8 @@ class CreditMemoPoster
 
             $entry->lines()->delete();
 
-            $this->writeRevenueAndArLines($memo, $entry, 0);
+            $order = $this->writeRevenueAndArLines($memo, $entry, 0);
+            $this->writeInventoryReturns($memo, $entry, $order);
 
             $entry->refresh();
 
@@ -267,6 +281,8 @@ class CreditMemoPoster
             if ($hasRefunds) {
                 throw new PostingValidationException(__('This credit memo has been refunded. Remove its refunds first, then void the credit memo.'));
             }
+
+            $this->reverseStockMovementsForCreditMemo($memo, $memo->journalEntry);
 
             $this->journalPoster->void($memo->journalEntry, $voidDate, "Void of credit memo {$memo->credit_memo_no}");
 
@@ -432,5 +448,118 @@ class CreditMemoPoster
         }
 
         return $grouped;
+    }
+
+    /**
+     * Return tracked inventory items to stock and reverse COGS:
+     *   DR Inventory asset
+     *   CR COGS
+     */
+    protected function writeInventoryReturns(CreditMemo $memo, JournalEntry $entry, int $order): int
+    {
+        $costing = $this->costingFactory->for($memo->company);
+        $byPair = [];
+
+        foreach ($memo->lines as $line) {
+            $item = $line->item;
+            if (! $item?->track_inventory) {
+                continue;
+            }
+            if ((float) $line->quantity <= 0) {
+                continue;
+            }
+
+            $cogsAccountId = (int) ($item->cogs_account_id ?? $memo->company->default_cogs_account_id ?? 0);
+            $invAccountId = (int) ($item->inventory_asset_account_id ?? $memo->company->default_inventory_asset_account_id ?? 0);
+
+            if (! $cogsAccountId || ! $invAccountId) {
+                throw new RuntimeException("Item '{$item->name}' is tracked but missing COGS or Inventory account configuration.");
+            }
+
+            $unitCostCents = (int) ($item->unit_cost_cents_cached ?? 0);
+
+            $ctx = MovementContext::for(
+                $memo->credit_memo_date,
+                CreditMemo::class,
+                $memo->id,
+                $line->id,
+                $entry->id,
+                "Credit memo {$memo->credit_memo_no}",
+            );
+
+            $costing->recordReceipt($item, (string) $line->quantity, $unitCostCents, $ctx);
+
+            $cost = (int) round($unitCostCents * (float) $line->quantity);
+            if ($cost === 0) {
+                continue;
+            }
+
+            $key = $cogsAccountId.':'.$invAccountId.':'.($line->class_id ?? '').':'.($line->location_id ?? '');
+            $byPair[$key] ??= [
+                'cogs' => $cogsAccountId,
+                'inv' => $invAccountId,
+                'class_id' => $line->class_id,
+                'location_id' => $line->location_id,
+                'cost' => 0,
+            ];
+            $byPair[$key]['cost'] += $cost;
+        }
+
+        foreach ($byPair as $pair) {
+            if ($pair['cost'] === 0) {
+                continue;
+            }
+
+            $entry->lines()->create([
+                'account_id' => $pair['inv'],
+                'debit_cents' => $pair['cost'],
+                'credit_cents' => 0,
+                'memo' => 'Inventory returned',
+                'line_order' => $order++,
+                'class_id' => $pair['class_id'],
+                'location_id' => $pair['location_id'],
+            ]);
+            $entry->lines()->create([
+                'account_id' => $pair['cogs'],
+                'debit_cents' => 0,
+                'credit_cents' => $pair['cost'],
+                'memo' => 'COGS reversal',
+                'line_order' => $order++,
+                'class_id' => $pair['class_id'],
+                'location_id' => $pair['location_id'],
+            ]);
+        }
+
+        return $order;
+    }
+
+    protected function reverseStockMovementsForCreditMemo(CreditMemo $memo, JournalEntry $entry): void
+    {
+        $costing = $this->costingFactory->for($memo->company);
+
+        $movements = StockMovement::query()
+            ->where('journal_entry_id', $entry->id)
+            ->whereNull('reversal_of_movement_id')
+            ->orderByDesc('id')
+            ->get();
+
+        foreach ($movements as $movement) {
+            $costing->reverse($movement);
+        }
+    }
+
+    protected function queueZatcaSubmission(CreditMemo $memo): void
+    {
+        $company = $memo->company;
+
+        if (! config('zatca.enabled') || ! $company->supports(JurisdictionCapability::ZatcaEInvoicing)) {
+            return;
+        }
+
+        $memo->forceFill([
+            'zatca_status' => ZatcaSubmissionStatus::Queued,
+        ])->save();
+
+        SubmitZatcaCreditMemoJob::dispatch((int) $memo->id);
     }
 }

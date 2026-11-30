@@ -41,6 +41,9 @@
 <div
     {{ $attributes->class('rounded-xl border border-border') }}
     wire:key="chart-panel-{{ $keySlug }}"
+    {{-- ignore.self: keep x-data stable so Livewire morphs don't tear down Alpine
+         (and the Chart) while still allowing the feeder child to update. --}}
+    wire:ignore.self
     x-data="chartPanel({
         open: {{ $openInit }},
         labels: { hide: @js(__('Hide')), show: @js(__('Show')) },
@@ -80,7 +83,8 @@
                 </template>
             </div>
 
-            <div x-show="hasCharts()" class="relative h-72 sm:h-80">
+            {{-- dir=ltr: Chart.js sizes/mirrors incorrectly under document RTL. --}}
+            <div x-show="hasCharts()" class="relative h-72 sm:h-80" dir="ltr" x-ref="frame">
                 <canvas x-ref="canvas"></canvas>
             </div>
 
@@ -93,6 +97,17 @@
     </div>
 
     {{-- Feeder: outside the ignored region, recreated whenever the data hash
-         changes, pushing fresh series into the persistent chartPanel above. --}}
-    <div wire:key="chart-feed-{{ $keySlug }}-{{ $feedHash }}" x-init="setCharts(@js($charts), @js($period), @js($title))" class="hidden"></div>
+         changes, pushing fresh series into the persistent chartPanel above.
+         Stash the payload on the element so a late Alpine re-init can recover
+         even if x-init already ran against a previous scope. --}}
+    <div
+        wire:key="chart-feed-{{ $keySlug }}-{{ $feedHash }}"
+        data-chart-feed
+        x-init="
+            const payload = { charts: @js($charts), period: @js($period), title: @js($title) };
+            $el._chartFeed = payload;
+            setCharts(payload.charts, payload.period, payload.title);
+        "
+        class="hidden"
+    ></div>
 </div>

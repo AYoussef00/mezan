@@ -18,9 +18,11 @@ class TwoFactorLoginResponse implements TwoFactorLoginResponseContract
     {
         $this->rememberDeviceIfRequested($request);
 
-        return $request->wantsJson()
+        $response = $request->wantsJson()
             ? new JsonResponse(['two_factor' => false], 200)
             : redirect()->intended($this->redirectPathForCurrentCompany($request, Fortify::redirects('login')));
+
+        return $this->withCollapsedSidebarGroups($response);
     }
 
     /**

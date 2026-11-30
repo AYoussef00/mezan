@@ -253,6 +253,16 @@ main table th button.flex,
     letter-spacing: 0.08em;
 }
 
+.mizan-company-switcher {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    /* Clear air between the company label and Dashboard / nav below. */
+    margin-block-end: 0.85rem;
+    padding-block-end: 0.95rem;
+    border-bottom: 1px solid var(--sidebar-border);
+}
+
 .mizan-company-switcher__brand {
     display: flex;
     align-items: center;
@@ -260,6 +270,36 @@ main table th button.flex,
     width: 100%;
     padding-block: 0.35rem 0.15rem;
     padding-inline: 0.35rem;
+}
+
+.mizan-company-switcher__trigger {
+    border-radius: 0.75rem !important;
+    border: 1px solid color-mix(in oklab, var(--sidebar-foreground) 10%, transparent) !important;
+    background: color-mix(in oklab, white 72%, var(--sidebar)) !important;
+    box-shadow: 0 1px 1px color-mix(in oklab, #111827 4%, transparent);
+}
+
+.mizan-company-switcher__trigger:hover {
+    background: color-mix(in oklab, white 92%, var(--sidebar)) !important;
+    border-color: color-mix(in oklab, var(--sidebar-foreground) 16%, transparent) !important;
+}
+
+.dark .mizan-company-switcher__trigger {
+    background: color-mix(in oklab, white 5%, transparent) !important;
+    border-color: color-mix(in oklab, white 10%, transparent) !important;
+    box-shadow: none;
+}
+
+.dark .mizan-company-switcher__trigger:hover {
+    background: color-mix(in oklab, white 8%, transparent) !important;
+}
+
+.mizan-company-switcher__eyebrow {
+    color: color-mix(in oklab, var(--sidebar-foreground) 55%, transparent);
+}
+
+.mizan-company-switcher__avatar {
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, #111827 8%, transparent);
 }
 
 /* Platform wordmark image */

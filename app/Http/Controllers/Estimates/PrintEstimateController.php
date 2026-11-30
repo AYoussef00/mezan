@@ -14,6 +14,7 @@ class PrintEstimateController extends Controller
 {
     public function __invoke(Company $company, Estimate $estimate, PdfExporter $pdf): Response
     {
+        abort_unless((bool) ($company->features_estimates ?? true), 404);
         abort_unless($estimate->company_id === $company->id, 404);
 
         $estimate->loadMissing('lines.taxCode', 'lines.item', 'contact', 'terms', 'salesRep');

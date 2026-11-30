@@ -86,6 +86,11 @@
         scroll-padding-top: 5rem;
     }
 
+    html[dir='ltr'] {
+        --font-sans: 'Instrument Sans', system-ui, sans-serif;
+        --font-display: 'Syne', 'Instrument Sans', system-ui, sans-serif;
+    }
+
     h1,
     h2,
     h3,

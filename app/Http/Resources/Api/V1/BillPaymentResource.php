@@ -19,7 +19,7 @@ class BillPaymentResource extends JsonResource
         return [
             'id' => $this->id,
             'payment_no' => $this->payment_no,
-            'payment_type' => $this->payment_type?->value,
+            'payment_type' => $this->payment_type->value,
             'contact_id' => $this->contact_id,
             'payment_date' => optional($this->payment_date)->toDateString(),
             'paid_from_account_id' => $this->paid_from_account_id,
@@ -27,7 +27,7 @@ class BillPaymentResource extends JsonResource
             'reference' => $this->reference,
             'amount_cents' => (int) $this->amount_cents,
             'memo' => $this->memo,
-            'status' => $this->status?->value,
+            'status' => $this->status->value,
             'posted_at' => optional($this->posted_at)->toIso8601String(),
             'journal_entry_id' => $this->journal_entry_id,
             'applications' => $this->applications->map(fn ($app) => [

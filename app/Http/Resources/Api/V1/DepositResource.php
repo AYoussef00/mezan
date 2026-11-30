@@ -23,7 +23,7 @@ class DepositResource extends JsonResource
             'deposit_date' => optional($this->deposit_date)->toDateString(),
             'memo' => $this->memo,
             'amount_cents' => (int) $this->amount_cents,
-            'status' => $this->status?->value,
+            'status' => $this->status->value,
             'posted_at' => optional($this->posted_at)->toIso8601String(),
             'journal_entry_id' => $this->journal_entry_id,
             'lines' => $this->lines->map(fn ($line) => [

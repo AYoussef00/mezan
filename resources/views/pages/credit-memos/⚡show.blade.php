@@ -66,7 +66,7 @@ new #[Title('Credit memo')] class extends Component {
     public function mount(Company $company, CreditMemo $credit_memo): void
     {
         $this->company = $company;
-        $this->creditMemo = $credit_memo->load('lines.item', 'lines.account', 'lines.taxCode.agency', 'lines.secondaryTaxCode.agency', 'contact', 'salesRep', 'journalEntry');
+        $this->creditMemo = $credit_memo->load('lines.item', 'lines.account', 'lines.taxCode.agency', 'lines.secondaryTaxCode.agency', 'contact', 'salesRep', 'journalEntry', 'sourceInvoice');
 
         $this->loadFieldVisibility();
     }
@@ -242,6 +242,15 @@ new #[Title('Credit memo')] class extends Component {
 
             @if ($creditMemo->salesRep)
                 <div class="mt-2 text-sm text-muted-foreground" data-test="credit-memo-meta">{{ __('Sales rep') }}: {{ $creditMemo->salesRep->display_name }}</div>
+            @endif
+
+            @if ($creditMemo->sourceInvoice)
+                <div class="mt-2 text-sm text-muted-foreground" data-test="credit-memo-source-invoice">
+                    {{ __('Source invoice') }}:
+                    <a href="{{ route('invoices.show', ['company' => $company->slug, 'invoice' => $creditMemo->sourceInvoice]) }}" wire:navigate class="underline">
+                        {{ $creditMemo->sourceInvoice->invoice_no }}
+                    </a>
+                </div>
             @endif
         </div>
 

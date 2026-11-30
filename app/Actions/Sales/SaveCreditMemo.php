@@ -56,6 +56,10 @@ final class SaveCreditMemo
                 'customer_message' => $data['customer_message'] ?? null,
             ];
 
+            if (array_key_exists('source_invoice_id', $data)) {
+                $header['source_invoice_id'] = $data['source_invoice_id'] ?: null;
+            }
+
             // The number is user-editable, so a correction has to reach an existing
             // credit memo too — not just the create below. filled() keeps a partial update
             // that omits the key from blanking the current number.

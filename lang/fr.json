@@ -9263,5 +9263,7 @@
   "System language": "Langue du système",
   "Update your name, email address, and system language": "Mettez à jour votre nom, votre adresse courriel et la langue du système",
   "The language of the staff app. Arabic also switches the layout to right-to-left. Invoices sent to customers use each customer's document language.": "Langue de l’application du personnel. L’arabe passe aussi la mise en page de droite à gauche. Les factures envoyées aux clients utilisent la langue documentaire de chaque client.",
-  "Choose English, Français, or العربية under System language. Default follows the server’s default language, which is English unless the person running your LineLedger site has changed it. Arabic also switches the layout to right-to-left.": "Choisissez English, Français ou العربية sous Langue du système. Par défaut, la langue par défaut du serveur s’applique — l’anglais, sauf si la personne qui gère votre site LineLedger l’a changée. L’arabe passe aussi la mise en page de droite à gauche."
+  "Choose English, Français, or العربية under System language. Default follows the server’s default language, which is English unless the person running your LineLedger site has changed it. Arabic also switches the layout to right-to-left.": "Choisissez English, Français ou العربية sous Langue du système. Par défaut, la langue par défaut du serveur s’applique — l’anglais, sauf si la personne qui gère votre site LineLedger l’a changée. L’arabe passe aussi la mise en page de droite à gauche.",
+    "Workspace": "Espace de travail",
+    "Search menu…": "Rechercher dans le menu…"
 }

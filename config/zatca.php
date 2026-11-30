@@ -3,8 +3,10 @@
 /**
  * ZATCA Fatoora e-invoicing (Saudi Arabia).
  *
- * Phase 1 in MIZAN = simplified (B2C) tax invoices: local TLV QR always, and
- * optional reporting to the Fatoora gateway once CSID credentials are onboarded.
+ * Each Saudi company self-onboards its own Fatoora CSID inside Settings → ZATCA.
+ * Simplified (B2C): TLV QR always; Reporting when credentials + XAdES are ready.
+ * Standard (B2B): XAdES + Clearance required before treating the invoice as
+ * authority-cleared (credentials mandatory).
  */
 return [
 

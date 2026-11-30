@@ -30,7 +30,7 @@ class BankReconciliationResource extends JsonResource
             'interest_earned_date' => optional($this->interest_earned_date)->toDateString(),
             'interest_earned_account_id' => $this->interest_earned_account_id,
             'interest_earned_entry_id' => $this->interest_earned_entry_id,
-            'status' => $this->status?->value,
+            'status' => $this->status->value,
             'marked_line_ids' => $this->markedLineIds(),
             'completed_at' => optional($this->completed_at)->toIso8601String(),
             'completed_by_user_id' => $this->completed_by_user_id,

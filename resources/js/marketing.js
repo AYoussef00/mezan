@@ -102,11 +102,37 @@ function initContactForm() {
     const root = form.closest('#register') || form.parentElement || document;
     const success = root.querySelector('[data-mizan-contact-success]');
     const resetBtn = root.querySelector('[data-mizan-contact-reset]');
-    const activityTypes = ['تجارة', 'خدمات', 'مقاولات', 'تقنية', 'نشاط آخر'];
-    const teamSizes = ['1–10', '11–50', '51–100', 'أكثر من 100'];
-    const needOptions = ['الحسابات المالية', 'الفواتير والمستحقات', 'المبيعات والمشتريات', 'التقارير المالية', 'إدارة العمليات'];
+    const parseList = (raw, fallback) => {
+        try {
+            const parsed = JSON.parse(raw || '[]');
+            return Array.isArray(parsed) ? parsed : fallback;
+        } catch {
+            return fallback;
+        }
+    };
+
+    const activityTypes = parseList(form.dataset.activities, ['تجارة', 'خدمات', 'مقاولات', 'تقنية', 'نشاط آخر']);
+    const teamSizes = parseList(form.dataset.teamSizes, ['1–10', '11–50', '51–100', 'أكثر من 100']);
+    const needOptions = parseList(form.dataset.needs, [
+        'الحسابات المالية',
+        'الفواتير والمستحقات',
+        'المبيعات والمشتريات',
+        'التقارير المالية',
+        'إدارة العمليات',
+    ]);
     const phoneRe = /^(?:\+?966|0)?5\d{8}$/;
-    const genericSubmitError = 'تعذر استلام طلبك حالياً. حاول بعد قليل أو تواصل معنا مباشرة.';
+    const msg = {
+        name: form.dataset.msgName || 'اكتب اسمك الكامل',
+        company: form.dataset.msgCompany || 'اكتب اسم المنشأة',
+        phone: form.dataset.msgPhone || 'رقم جوال سعودي غير صحيح، مثال: 05XXXXXXXX',
+        email: form.dataset.msgEmail || 'البريد الإلكتروني غير صحيح',
+        activity: form.dataset.msgActivity || 'اختر نوع النشاط',
+        size: form.dataset.msgSize || 'اختر عدد العاملين',
+        needs: form.dataset.msgNeeds || 'اختر جانب واحد على الأقل',
+        generic: form.dataset.msgGeneric || 'تعذر استلام طلبك حالياً. حاول بعد قليل أو تواصل معنا مباشرة.',
+        csrf: form.dataset.msgCsrf || 'انتهت صلاحية الجلسة. حدّث الصفحة وحاول مرة ثانية.',
+    };
+    const genericSubmitError = msg.generic;
 
     const clearErrors = () => {
         form.querySelectorAll('[data-error-for]').forEach((el) => {
@@ -203,31 +229,31 @@ function initContactForm() {
 
         let ok = true;
         if (name.length < 3) {
-            showError('name', 'اكتب اسمك الكامل');
+            showError('name', msg.name);
             ok = false;
         }
         if (company.length < 2) {
-            showError('company', 'اكتب اسم المنشأة');
+            showError('company', msg.company);
             ok = false;
         }
         if (!phoneRe.test(phone)) {
-            showError('phone', 'رقم جوال سعودي غير صحيح، مثال: 05XXXXXXXX');
+            showError('phone', msg.phone);
             ok = false;
         }
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-            showError('email', 'البريد الإلكتروني غير صحيح');
+            showError('email', msg.email);
             ok = false;
         }
         if (!activityTypes.includes(activity)) {
-            showError('activity', 'اختر نوع النشاط');
+            showError('activity', msg.activity);
             ok = false;
         }
         if (!teamSizes.includes(size)) {
-            showError('size', 'اختر عدد العاملين');
+            showError('size', msg.size);
             ok = false;
         }
         if (!needs.length || needs.some((n) => !needOptions.includes(n))) {
-            showError('needs', 'اختر جانب واحد على الأقل');
+            showError('needs', msg.needs);
             ok = false;
         }
 
@@ -276,7 +302,7 @@ function initContactForm() {
                     const rawMessage = payload.message || '';
                     let message = genericSubmitError;
                     if (rawMessage === 'CSRF token mismatch.') {
-                        message = 'انتهت صلاحية الجلسة. حدّث الصفحة وحاول مرة ثانية.';
+                        message = msg.csrf;
                     } else if (rawMessage && rawMessage !== 'Server Error') {
                         message = rawMessage;
                     }

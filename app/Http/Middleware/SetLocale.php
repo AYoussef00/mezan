@@ -34,6 +34,7 @@ class SetLocale
             ?? $this->fromPortal($request)
             ?? $this->fromStaff($request)
             ?? $this->fromCookie($request)
+            ?? $this->fromMarketingDefault($request)
             ?? Locales::canonicalize((string) config('app.default_locale', 'en'));
 
         Locales::apply($locale);
@@ -127,5 +128,18 @@ class SetLocale
         $cookie = $request->cookie(Locales::COOKIE);
 
         return is_string($cookie) && Locales::isSupported($cookie) ? $cookie : null;
+    }
+
+    /**
+     * Public marketing pages are Arabic-first for guests with no explicit choice.
+     * Staff app and portals keep following {@see config('app.default_locale')}.
+     */
+    protected function fromMarketingDefault(Request $request): ?string
+    {
+        if (! $request->routeIs('home', 'marketing.*', 'sitemap')) {
+            return null;
+        }
+
+        return Locales::isSupported('ar') ? 'ar' : null;
     }
 }

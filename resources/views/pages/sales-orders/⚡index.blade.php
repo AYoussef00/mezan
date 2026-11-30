@@ -22,6 +22,7 @@ new #[Title('Sales Orders')] class extends Component {
 
     public function mount(Company $company): void
     {
+        abort_unless((bool) ($company->features_sales_orders ?? true), 404);
         $this->company = $company;
     }
 

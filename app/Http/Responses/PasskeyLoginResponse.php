@@ -16,8 +16,10 @@ class PasskeyLoginResponse implements PasskeyLoginResponseContract
     {
         $redirect = $this->redirectPathForCurrentCompany($request, Fortify::redirects('login'));
 
-        return $request->wantsJson()
+        $response = $request->wantsJson()
             ? new JsonResponse(['redirect' => redirect()->intended($redirect)->getTargetUrl()], 200)
             : redirect()->intended($redirect);
+
+        return $this->withCollapsedSidebarGroups($response);
     }
 }

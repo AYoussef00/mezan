@@ -2,6 +2,7 @@
 
 namespace App\Services\Posting;
 
+use App\Actions\Sales\ReleaseEstimateFromInvoice;
 use App\Enums\AccountSubtype;
 use App\Enums\AuditAction;
 use App\Enums\InvoiceStatus;
@@ -12,7 +13,7 @@ use App\Exceptions\Inventory\InsufficientStockException;
 use App\Exceptions\Posting\AlreadyPostedException;
 use App\Exceptions\Posting\PeriodLockedException;
 use App\Exceptions\Posting\UnbalancedJournalException;
-use App\Jobs\Zatca\SubmitSimplifiedInvoiceJob;
+use App\Jobs\Zatca\SubmitZatcaInvoiceJob;
 use App\Models\Account;
 use App\Models\Company;
 use App\Models\CustomerReceipt;
@@ -54,6 +55,7 @@ class InvoicePoster
         protected ExchangeRateService $exchangeRates,
         protected ReceiptPoster $receipts,
         protected BankReconciliationLockGuard $reconciliationLockGuard,
+        protected ReleaseEstimateFromInvoice $releaseEstimates,
     ) {}
 
     public function post(Invoice $invoice): JournalEntry
@@ -140,8 +142,9 @@ class InvoicePoster
     }
 
     /**
-     * After a successful post, queue ZATCA simplified-invoice preparation
-     * (TLV QR + optional Fatoora reporting) for Saudi companies.
+     * After a successful post, queue ZATCA preparation for Saudi companies:
+     * document-type resolution, TLV QR, optional XAdES, then Reporting (B2C)
+     * or Clearance (B2B) when the company has onboarded its own CSID.
      */
     protected function queueZatcaSubmission(Invoice $invoice): void
     {
@@ -158,7 +161,7 @@ class InvoicePoster
             'zatca_status' => ZatcaSubmissionStatus::Queued,
         ])->save();
 
-        SubmitSimplifiedInvoiceJob::dispatch((int) $invoice->id);
+        SubmitZatcaInvoiceJob::dispatch((int) $invoice->id);
     }
 
     /**
@@ -317,6 +320,8 @@ class InvoicePoster
                 'voided_at' => now(),
                 'voided_by_user_id' => Auth::id(),
             ])->save();
+
+            $this->releaseEstimates->handle($invoice);
 
             $invoice->contact->recomputeArBalance();
 

@@ -2,7 +2,9 @@
 
 namespace App\Services\Reporting;
 
+use App\Support\Reporting\ArabicPdfText;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Barryvdh\DomPDF\PDF as DomPdf;
 use Illuminate\Http\Response;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
@@ -23,7 +25,7 @@ class PdfExporter
      */
     public function raw(string $view, array $data): string
     {
-        return Pdf::loadView($view, $data)->output();
+        return $this->make($view, $data)->output();
     }
 
     public function download(string $view, array $data, string $filename): BinaryFileResponse
@@ -31,7 +33,7 @@ class PdfExporter
         $tmp = $this->tempFile();
 
         try {
-            Pdf::loadView($view, $data)->save($tmp);
+            $this->make($view, $data)->save($tmp);
         } catch (\Throwable $e) {
             @unlink($tmp);
 
@@ -81,9 +83,23 @@ class PdfExporter
      */
     public function inline(string $view, array $data, string $filename): Response
     {
-        return new Response(Pdf::loadView($view, $data)->output(), 200, [
+        return new Response($this->make($view, $data)->output(), 200, [
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => 'inline; filename="'.$filename.'"',
         ]);
+    }
+
+    /**
+     * Shape Arabic text for DomPDF, then load the HTML. DomPDF has no Arabic
+     * joining / BiDi, so customer names and translated labels would otherwise
+     * print reversed and disconnected.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function make(string $view, array $data): DomPdf
+    {
+        $html = ArabicPdfText::shapeHtml(view($view, $data)->render());
+
+        return Pdf::loadHTML($html);
     }
 }

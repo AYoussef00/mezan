@@ -28,6 +28,7 @@ new #[Title('Estimate')] class extends Component {
 
     public function mount(Company $company, Estimate $estimate): void
     {
+        abort_unless((bool) ($company->features_estimates ?? true), 404);
         $this->company = $company;
         $this->estimate = $estimate->load('lines.account', 'lines.taxCode.agency', 'lines.secondaryTaxCode.agency', 'contact', 'salesRep', 'convertedInvoice', 'convertedSalesOrder');
     }
@@ -45,9 +46,25 @@ new #[Title('Estimate')] class extends Component {
 
     public function isOrphaned(): bool
     {
-        return $this->estimate->status === EstimateStatus::Converted
-            && $this->estimate->converted_invoice_id === null
-            && $this->estimate->converted_sales_order_id === null;
+        if ($this->estimate->status !== EstimateStatus::Converted) {
+            return false;
+        }
+
+        $invoiceOrphaned = $this->estimate->converted_invoice_id === null;
+        if (! $invoiceOrphaned) {
+            $invoice = $this->estimate->convertedInvoice()->withTrashed()->first();
+            $invoiceOrphaned = $invoice === null
+                || $invoice->trashed()
+                || $invoice->status === \App\Enums\InvoiceStatus::Void;
+        }
+
+        $salesOrderOrphaned = $this->estimate->converted_sales_order_id === null;
+        if (! $salesOrderOrphaned) {
+            $salesOrder = $this->estimate->convertedSalesOrder()->withTrashed()->first();
+            $salesOrderOrphaned = $salesOrder === null || $salesOrder->trashed();
+        }
+
+        return $invoiceOrphaned && $salesOrderOrphaned;
     }
 
     #[GuardsEditLock]
@@ -77,9 +94,13 @@ new #[Title('Estimate')] class extends Component {
     #[GuardsEditLock]
     public function convert(ConvertEstimateToInvoice $action): void
     {
-        // Revive an orphaned estimate (its invoice was deleted) so it can convert again.
+        // Revive an orphaned estimate (voided/deleted conversion targets) so it can convert again.
         if ($this->isOrphaned()) {
-            $this->estimate->forceFill(['status' => EstimateStatus::Pending])->save();
+            $this->estimate->forceFill([
+                'status' => EstimateStatus::Accepted,
+                'converted_invoice_id' => null,
+                'converted_sales_order_id' => null,
+            ])->save();
         }
 
         try {
@@ -97,9 +118,13 @@ new #[Title('Estimate')] class extends Component {
     #[GuardsEditLock]
     public function convertToSalesOrder(ConvertEstimateToSalesOrder $action): void
     {
-        // Revive an orphaned estimate (its document was deleted) so it can convert again.
+        // Revive an orphaned estimate (voided/deleted conversion targets) so it can convert again.
         if ($this->isOrphaned()) {
-            $this->estimate->forceFill(['status' => EstimateStatus::Pending])->save();
+            $this->estimate->forceFill([
+                'status' => EstimateStatus::Accepted,
+                'converted_invoice_id' => null,
+                'converted_sales_order_id' => null,
+            ])->save();
         }
 
         try {

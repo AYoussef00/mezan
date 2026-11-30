@@ -82,6 +82,16 @@ class Invoice extends Model
     }
 
     /**
+     * Credit memos created from this invoice.
+     *
+     * @return HasMany<CreditMemo, $this>
+     */
+    public function creditMemos(): HasMany
+    {
+        return $this->hasMany(CreditMemo::class, 'source_invoice_id');
+    }
+
+    /**
      * The form style (PDF template overrides) chosen for this invoice, if any.
      *
      * @return BelongsTo<FormStyle, $this>

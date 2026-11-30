@@ -22,7 +22,7 @@ class TaxReturnResource extends JsonResource
             'tax_agency_id' => $this->tax_agency_id,
             'period_start' => optional($this->period_start)->toDateString(),
             'period_end' => optional($this->period_end)->toDateString(),
-            'status' => $this->status?->value,
+            'status' => $this->status->value,
             'collected_cents' => (int) $this->collected_cents,
             'paid_cents' => (int) $this->paid_cents,
             'other_adjustments_cents' => (int) $this->other_adjustments_cents,

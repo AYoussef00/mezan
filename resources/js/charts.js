@@ -267,6 +267,11 @@ function slugify(s) {
         .replace(/^-+|-+$/g, '');
 }
 
+/** Plain deep clone so Chart.js never receives an Alpine reactive proxy. */
+function plainConfig(cfg) {
+    return cfg ? JSON.parse(JSON.stringify(cfg)) : cfg;
+}
+
 document.addEventListener('alpine:init', () => {
     /**
      * Owns one report/dashboard chart panel: the keyed series, which one is
@@ -278,16 +283,24 @@ document.addEventListener('alpine:init', () => {
      * Keeping volatile data out of x-data is what stops a Livewire morph from
      * re-initializing this component (and resetting open/selection) on each
      * date-range change. See chart-panel.blade.php.
+     *
+     * Chart.js instances and observers live in a closure — NEVER on `this`.
+     * Alpine wraps component state in a reactive proxy; Chart.js has circular
+     * refs, so a proxied Chart silently fails to paint (blank canvas) and can
+     * stack-overflow on resize/update. Same for MutationObserver/ResizeObserver.
      */
-    window.Alpine.data('chartPanel', (opts = {}) => ({
+    window.Alpine.data('chartPanel', (opts = {}) => {
+        let chart = null;
+        let themeObserver = null;
+        let resizeObserver = null;
+
+        return {
         charts: {},
         open: opts.open === true,
         selected: '',
         title: '',
         period: '',
         labels: opts.labels || { hide: 'Hide', show: 'Show' },
-        chart: null,
-        themeObserver: null,
 
         init() {
             this.selected = Object.keys(this.charts)[0] || '';
@@ -295,16 +308,50 @@ document.addEventListener('alpine:init', () => {
             this.$watch('open', () => this.redraw());
 
             // Re-theme the live chart when the user toggles light/dark.
-            this.themeObserver = new MutationObserver(() => this.redraw());
-            this.themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+            themeObserver = new MutationObserver(() => this.redraw());
+            themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 
-            this.$nextTick(() => this.redraw());
+            // Chart.js paints at 0×0 while x-cloak / x-show still hide the frame;
+            // resize once the frame has a real box so the chart doesn't vanish.
+            if (typeof ResizeObserver === 'function') {
+                resizeObserver = new ResizeObserver(() => this.onFrameResize());
+            }
+
+            this.$nextTick(() => {
+                this.consumeFeeder();
+                this.observeFrame();
+                this.redraw();
+            });
+        },
+
+        observeFrame() {
+            if (!resizeObserver || !this.$refs.frame) {
+                return;
+            }
+            resizeObserver.disconnect();
+            resizeObserver.observe(this.$refs.frame);
         },
 
         destroy() {
-            this.themeObserver?.disconnect();
-            this.chart?.destroy();
-            this.chart = null;
+            themeObserver?.disconnect();
+            resizeObserver?.disconnect();
+            themeObserver = null;
+            resizeObserver = null;
+            chart?.destroy();
+            chart = null;
+        },
+
+        /**
+         * Recover series if Alpine re-inited after the feeder's x-init already
+         * ran against a previous scope (classic "chart flashes then disappears").
+         */
+        consumeFeeder() {
+            const feeder = this.$el.querySelector('[data-chart-feed]');
+            const payload = feeder?._chartFeed;
+            if (!payload) {
+                return;
+            }
+            this.setCharts(payload.charts, payload.period, payload.title);
         },
 
         /** Replace the series + period + title (called by the feeder on changes). */
@@ -319,7 +366,10 @@ document.addEventListener('alpine:init', () => {
             if (!this.charts[this.selected]) {
                 this.selected = Object.keys(this.charts)[0] || '';
             }
-            this.redraw();
+            this.$nextTick(() => {
+                this.observeFrame();
+                this.redraw();
+            });
         },
 
         select(key) {
@@ -338,6 +388,31 @@ document.addEventListener('alpine:init', () => {
             return Object.keys(this.charts).length > 1;
         },
 
+        frameSize() {
+            const frame = this.$refs.frame;
+            if (!frame) {
+                return { width: 0, height: 0 };
+            }
+            const rect = frame.getBoundingClientRect();
+
+            return { width: rect.width, height: rect.height };
+        },
+
+        onFrameResize() {
+            if (!this.open || !this.hasCharts()) {
+                return;
+            }
+            const { width, height } = this.frameSize();
+            if (width < 2 || height < 2) {
+                return;
+            }
+            if (!chart) {
+                this.redraw();
+                return;
+            }
+            chart.resize();
+        },
+
         redraw() {
             if (!this.open) {
                 return;
@@ -345,8 +420,15 @@ document.addEventListener('alpine:init', () => {
             const cfg = this.charts[this.selected];
             const canvas = this.$refs.canvas;
             if (!cfg || !canvas) {
-                this.chart?.destroy();
-                this.chart = null;
+                chart?.destroy();
+                chart = null;
+                return;
+            }
+
+            // Skip painting into a collapsed box (x-cloak / display:none); the
+            // ResizeObserver will redraw once the frame is visible.
+            const { width, height } = this.frameSize();
+            if (width < 2 || height < 2) {
                 return;
             }
 
@@ -354,13 +436,17 @@ document.addEventListener('alpine:init', () => {
             // instance doesn't reliably refresh Chart.js (a doughnut→doughnut
             // switch kept the old slices), and a fresh instance restores clean
             // hover/tooltip handlers. These charts are small + switched rarely.
-            this.chart?.destroy();
-            this.chart = new Chart(canvas.getContext('2d'), buildChartConfig(cfg, themeColors(false), true));
+            chart?.destroy();
+            Chart.getChart(canvas)?.destroy();
+            chart = new Chart(
+                canvas.getContext('2d'),
+                buildChartConfig(plainConfig(cfg), themeColors(false), true),
+            );
         },
 
         /** High-res PNG of the current chart, downscaling once if it's too large. */
         captureImage() {
-            const cfg = this.charts[this.selected];
+            const cfg = plainConfig(this.charts[this.selected]);
             if (!cfg) {
                 return null;
             }
@@ -370,6 +456,7 @@ document.addEventListener('alpine:init', () => {
             }
             return url;
         },
+
 
         downloadPng() {
             const url = this.captureImage();
@@ -419,5 +506,6 @@ document.addEventListener('alpine:init', () => {
             );
             win.document.close();
         },
-    }));
+    };
+    });
 });

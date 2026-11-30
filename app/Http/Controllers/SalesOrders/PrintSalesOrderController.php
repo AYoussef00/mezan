@@ -14,6 +14,7 @@ class PrintSalesOrderController extends Controller
 {
     public function __invoke(Company $company, SalesOrder $salesOrder, PdfExporter $pdf): Response
     {
+        abort_unless((bool) ($company->features_sales_orders ?? true), 404);
         abort_unless($salesOrder->company_id === $company->id, 404);
 
         $salesOrder->loadMissing('lines.taxCode', 'lines.item', 'contact', 'terms', 'salesRep');

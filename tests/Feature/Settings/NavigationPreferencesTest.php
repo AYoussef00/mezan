@@ -58,13 +58,13 @@ it('refreshes the sidebar-nav island when preferences change', function () {
         ->assertDontSee('Transfers');
 });
 
-it('defaults Banking, Revenues and Purchases open when no expand cookie is set', function () {
+it('defaults every sidebar group collapsed when no expand cookie is set', function () {
     $open = Livewire::actingAs($this->user)->test('sidebar-nav')->instance()->openGroups();
 
-    expect($open)->toEqualCanonicalizing(['banking', 'customers', 'vendors']);
+    expect($open)->toBe([]);
 });
 
-it('respects an explicit expand cookie over the defaults', function () {
+it('respects an explicit expand cookie', function () {
     $open = Livewire::actingAs($this->user)
         ->withCookie('sidebar_groups', 'reports')
         ->test('sidebar-nav')

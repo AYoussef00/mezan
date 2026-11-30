@@ -1,27 +1,33 @@
 @php
-    $sar = fn (int $n) => number_format($n, 0, '.', ',').' ر.س';
+    $sar = fn (int $n) => number_format($n, 0, '.', ',').' '.__('marketing.currency_suffix');
     // Public self-serve signup is closed — leads go to the hero interest form.
     $registerUrl = '#register';
+    $rtl = \App\Support\Locales::isRtl();
+    $ctaArrow = $rtl ? 'arrow-left' : 'arrow-right';
+    $ctaArrowMotion = $rtl
+        ? 'size-4 transition group-hover:-translate-x-1'
+        : 'size-4 transition group-hover:translate-x-1';
+    $underlineAnchor = $rtl ? 'right-0' : 'left-0';
 
     $navLinks = [
-        ['href' => '#home', 'label' => 'الرئيسية'],
-        ['href' => '#features', 'label' => 'المميزات'],
-        ['href' => '#solutions', 'label' => 'الحلول'],
-        ['href' => '#how', 'label' => 'كيف يعمل'],
-        ['href' => '#faq', 'label' => 'الأسئلة الشائعة'],
+        ['href' => '#home', 'label' => __('marketing.nav.home')],
+        ['href' => '#features', 'label' => __('marketing.nav.features')],
+        ['href' => '#solutions', 'label' => __('marketing.nav.solutions')],
+        ['href' => '#how', 'label' => __('marketing.nav.how')],
+        ['href' => '#faq', 'label' => __('marketing.nav.faq')],
     ];
 
     $faqItems = [
-        ['q' => 'هل ميزان مناسب للمنشآت الصغيرة والمتوسطة؟', 'a' => 'نعم، ميزان مناسب للمنشآت اللي تحتاج تنظّم حساباتها وتتابع عملياتها المالية، سواء كانت مؤسسة صغيرة أو شركة لديها عدة فروع. ويمكنك التواصل معنا للتأكد من ملاءمة النظام لطبيعة نشاطك.'],
-        ['q' => 'هل أحتاج أثبّت برنامج على جهازي؟', 'a' => 'لا، ميزان منصة سحابية تقدر تدخل عليها من خلال المتصفح، وتتابع حسابات منشأتك دون الحاجة إلى تثبيت برنامج على جهازك.'],
-        ['q' => 'هل أقدر أدير أكثر من منشأة؟', 'a' => 'نعم، يدعم ميزان إدارة أكثر من منشأة ضمن بيئة موحدة، بحيث تقدر تتابع حسابات كل منشأة بشكل منظم.'],
-        ['q' => 'كيف أبدأ استخدام ميزان؟', 'a' => 'كل اللي عليك تعبئة نموذج طلب التسجيل. فريقنا بيتواصل معك للتعرف على احتياجك وترتيب تفعيل حسابك.'],
-        ['q' => 'هل يدعم ميزان ضريبة القيمة المضافة؟', 'a' => 'يوفر ميزان أدوات لتنظيم ومتابعة بيانات ضريبة القيمة المضافة على المبيعات والمشتريات، بما يساعدك في مراجعة بياناتك الضريبية.'],
+        ['q' => __('marketing.faq.q1'), 'a' => __('marketing.faq.a1')],
+        ['q' => __('marketing.faq.q2'), 'a' => __('marketing.faq.a2')],
+        ['q' => __('marketing.faq.q3'), 'a' => __('marketing.faq.a3')],
+        ['q' => __('marketing.faq.q4'), 'a' => __('marketing.faq.a4')],
+        ['q' => __('marketing.faq.q5'), 'a' => __('marketing.faq.a5')],
     ];
 
-    $activityTypes = \App\Support\InterestRequestOptions::ACTIVITIES;
-    $teamSizes = \App\Support\InterestRequestOptions::TEAM_SIZES;
-    $needOptions = \App\Support\InterestRequestOptions::NEEDS;
+    $activityLabels = \App\Support\InterestRequestOptions::activityLabels();
+    $teamSizeLabels = \App\Support\InterestRequestOptions::teamSizeLabels();
+    $needLabels = \App\Support\InterestRequestOptions::needLabels();
 
     $inputClass = 'h-12 w-full rounded-lg border border-input bg-card px-4 text-sm outline-none transition placeholder:text-muted-foreground/60 focus:border-primary focus:ring-4 focus:ring-primary/10';
 
@@ -29,7 +35,7 @@
     $canonical = \App\Support\Seo\MarketingPageCatalog::canonicalUrl($seo);
 @endphp
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" dir="{{ \App\Support\Locales::dir() }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -61,11 +67,11 @@
         class="fixed inset-x-0 top-0 z-50 border-b border-transparent bg-transparent transition duration-300 data-[open=true]:border-border data-[open=true]:bg-background/85 data-[open=true]:backdrop-blur-lg data-[scrolled=true]:border-border data-[scrolled=true]:bg-background/85 data-[scrolled=true]:backdrop-blur-lg"
     >
         <div class="mx-auto flex h-18 max-w-7xl items-center justify-between gap-4 px-5 py-3 lg:relative lg:px-8">
-            <a href="#home" aria-label="ميزان – الرئيسية">
+            <a href="#home" aria-label="{{ __('marketing.brand_home') }}">
                 @include('marketing.partials.logo')
             </a>
 
-            <nav class="hidden items-center gap-8 lg:absolute lg:left-1/2 lg:flex lg:-translate-x-1/2" aria-label="التنقل الرئيسي">
+            <nav class="hidden items-center gap-8 lg:absolute lg:left-1/2 lg:flex lg:-translate-x-1/2" aria-label="{{ __('marketing.nav_main') }}">
                 @foreach ($navLinks as $link)
                     <a href="{{ $link['href'] }}" class="text-sm font-medium text-foreground/75 transition hover:text-primary">{{ $link['label'] }}</a>
                 @endforeach
@@ -73,10 +79,10 @@
 
             <div class="hidden items-center gap-3 lg:flex">
                 <x-language-switcher variant="globe" :except="['fr']" />
-                <a href="{{ route('login') }}" class="px-3 text-sm font-semibold text-navy transition hover:text-primary">تسجيل الدخول</a>
+                <a href="{{ route('login') }}" class="px-3 text-sm font-semibold text-navy transition hover:text-primary">{{ __('marketing.log_in') }}</a>
                 <a href="{{ $registerUrl }}" data-mizan-cta="header_request_account" class="group inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-glow transition duration-300 hover:-translate-y-0.5 hover:bg-primary/90">
-                    اطلب حسابك
-                    @include('marketing.partials.icon', ['name' => 'arrow-left', 'class' => 'size-4 transition group-hover:-translate-x-1'])
+                    {{ __('marketing.request_account') }}
+                    @include('marketing.partials.icon', ['name' => $ctaArrow, 'class' => $ctaArrowMotion])
                 </a>
             </div>
 
@@ -84,7 +90,7 @@
                 type="button"
                 data-mizan-nav-toggle
                 class="grid size-10 place-items-center rounded-lg border border-border bg-card lg:hidden"
-                aria-label="فتح القائمة"
+                aria-label="{{ __('marketing.open_menu') }}"
                 aria-expanded="false"
             >
                 <span data-icon-menu class="grid place-items-center">
@@ -104,10 +110,10 @@
                 <x-language-switcher variant="globe" :except="['fr']" />
             </div>
             <div class="mt-5 grid grid-cols-2 gap-3">
-                <a href="{{ route('login') }}" class="inline-flex h-11 w-full items-center justify-center rounded-lg border bg-card text-sm font-semibold text-navy transition hover:border-primary/40 hover:text-primary">تسجيل الدخول</a>
+                <a href="{{ route('login') }}" class="inline-flex h-11 w-full items-center justify-center rounded-lg border bg-card text-sm font-semibold text-navy transition hover:border-primary/40 hover:text-primary">{{ __('marketing.log_in') }}</a>
                 <a href="{{ $registerUrl }}" class="group inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-primary text-sm font-semibold text-primary-foreground shadow-glow transition hover:bg-primary/90">
-                    اطلب حسابك
-                    @include('marketing.partials.icon', ['name' => 'arrow-left', 'class' => 'size-4'])
+                    {{ __('marketing.request_account') }}
+                    @include('marketing.partials.icon', ['name' => $ctaArrow, 'class' => 'size-4'])
                 </a>
             </div>
         </div>
@@ -123,33 +129,33 @@
                 <div class="mizan-fade-up">
                     <p class="inline-flex items-center gap-2 text-xs font-semibold tracking-wide text-primary">
                         <span class="size-1.5 rotate-45 bg-gold" aria-hidden="true"></span>
-                        نظام محاسبي سحابي لإدارة منشأتك في السعودية
+                        {{ __('marketing.hero.eyebrow') }}
                     </p>
                     <h1 class="mt-5 text-4xl font-bold leading-[1.35] text-navy sm:text-5xl lg:text-[3.35rem] lg:leading-[1.3]">
-                        تعرف على وضع منشأتك..
+                        {{ __('marketing.hero.title_line1') }}
                         <br>
                         <span class="relative text-primary">
-                            قبل ما تتخذ قرارك.
-                            <svg viewBox="0 0 100 8" class="absolute -bottom-2 right-0 h-2 w-full" preserveAspectRatio="none" aria-hidden="true">
+                            {{ __('marketing.hero.title_line2') }}
+                            <svg viewBox="0 0 100 8" class="absolute -bottom-2 {{ $underlineAnchor }} h-2 w-full" preserveAspectRatio="none" aria-hidden="true">
                                 <path d="M2 6 Q50 0 98 5" class="stroke-gold" stroke-width="2.5" fill="none" stroke-linecap="round"></path>
                             </svg>
                         </span>
                     </h1>
                     <p class="mt-6 max-w-xl text-lg leading-9 text-muted-foreground">
-                        من الفواتير والمصروفات إلى المبيعات والتقارير المالية، يجمع ميزان حسابات منشأتك في مكان واحد. تشوف وش لك، وش عليك، وكيف ماشية أعمالك، بدون ما تتشتت بين ملفات وأنظمة مختلفة.
+                        {{ __('marketing.hero.lede') }}
                     </p>
                     <div class="mt-9 flex flex-col gap-3 sm:flex-row">
                         <a href="#register" data-mizan-cta="hero_request_account" class="group inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-glow transition duration-300 hover:-translate-y-0.5 hover:bg-primary/90">
-                            اطلب تفعيل حسابك
-                            @include('marketing.partials.icon', ['name' => 'arrow-left', 'class' => 'size-4 transition group-hover:-translate-x-1'])
+                            {{ __('marketing.request_activation') }}
+                            @include('marketing.partials.icon', ['name' => $ctaArrow, 'class' => $ctaArrowMotion])
                         </a>
-                        <a href="#features" data-mizan-cta="hero_learn_more" class="inline-flex h-12 items-center justify-center rounded-lg border bg-card px-6 text-sm font-semibold text-navy transition hover:border-primary/40 hover:text-primary">تعرّف على ميزان</a>
+                        <a href="#features" data-mizan-cta="hero_learn_more" class="inline-flex h-12 items-center justify-center rounded-lg border bg-card px-6 text-sm font-semibold text-navy transition hover:border-primary/40 hover:text-primary">{{ __('marketing.learn_mizan') }}</a>
                     </div>
                     <div class="mt-8 flex items-center gap-3 text-sm text-muted-foreground">
                         <span class="grid size-8 place-items-center rounded-full bg-mint">
                             @include('marketing.partials.icon', ['name' => 'shield-check', 'class' => 'size-4 text-primary'])
                         </span>
-                        خلّنا نتعرف على نشاطك، ونوضح لك كيف ممكن ميزان يخدم احتياج منشأتك.
+                        {{ __('marketing.hero.trust') }}
                     </div>
                 </div>
 
@@ -161,7 +167,7 @@
                                 <i class="size-2.5 rounded-full bg-border" aria-hidden="true"></i>
                                 <i class="size-2.5 rounded-full bg-border" aria-hidden="true"></i>
                             </div>
-                            <div class="mx-auto rounded-md bg-card px-6 py-0.5 text-[10px] text-muted-foreground">mizan.sa/register-interest</div>
+                            <div class="mx-auto rounded-md bg-card px-6 py-0.5 text-[10px] text-muted-foreground">{{ __('marketing.form.url_bar') }}</div>
                         </div>
 
                         <div class="relative p-5 sm:p-7">
@@ -172,86 +178,102 @@
                                 <span class="grid size-16 place-items-center rounded-full bg-mint text-primary">
                                     @include('marketing.partials.icon', ['name' => 'check-circle', 'class' => 'size-8'])
                                 </span>
-                                <h3 class="mt-6 text-2xl font-bold text-navy">تم استلام طلبك</h3>
-                                <p class="mt-3 max-w-sm leading-8 text-muted-foreground">فريق ميزان بيتواصل معك قريبًا عشان نرتب البداية المناسبة لمنشأتك.</p>
-                                <button type="button" data-mizan-contact-reset class="mt-6 text-sm font-semibold text-primary underline-offset-4 hover:underline">إرسال طلب آخر</button>
+                                <h3 class="mt-6 text-2xl font-bold text-navy">{{ __('marketing.form.success_title') }}</h3>
+                                <p class="mt-3 max-w-sm leading-8 text-muted-foreground">{{ __('marketing.form.success_body') }}</p>
+                                <button type="button" data-mizan-contact-reset class="mt-6 text-sm font-semibold text-primary underline-offset-4 hover:underline">{{ __('marketing.form.success_reset') }}</button>
                             </div>
 
-                            <form data-mizan-contact class="relative space-y-3.5" novalidate>
+                            <form
+                                data-mizan-contact
+                                class="relative space-y-3.5"
+                                novalidate
+                                data-msg-name="{{ __('marketing.form.error_name') }}"
+                                data-msg-company="{{ __('marketing.form.error_company') }}"
+                                data-msg-phone="{{ __('marketing.form.error_phone') }}"
+                                data-msg-email="{{ __('marketing.form.error_email') }}"
+                                data-msg-activity="{{ __('marketing.form.error_activity') }}"
+                                data-msg-size="{{ __('marketing.form.error_size') }}"
+                                data-msg-needs="{{ __('marketing.form.error_needs') }}"
+                                data-msg-generic="{{ __('marketing.form.error_generic') }}"
+                                data-msg-csrf="{{ __('marketing.form.error_csrf') }}"
+                                data-activities="{{ e(json_encode(array_keys($activityLabels), JSON_UNESCAPED_UNICODE)) }}"
+                                data-team-sizes="{{ e(json_encode(array_keys($teamSizeLabels), JSON_UNESCAPED_UNICODE)) }}"
+                                data-needs="{{ e(json_encode(array_keys($needLabels), JSON_UNESCAPED_UNICODE)) }}"
+                            >
                                 <div>
                                     <p class="inline-flex items-center gap-2 text-xs font-semibold tracking-wide text-primary">
                                         <span class="size-1.5 rotate-45 bg-gold" aria-hidden="true"></span>
-                                        ابدأ مع ميزان
+                                        {{ __('marketing.form.eyebrow') }}
                                     </p>
-                                    <h2 class="mt-2 text-2xl font-bold text-navy">خلّنا نجهز لك البداية المناسبة.</h2>
-                                    <p class="mt-2 text-sm leading-7 text-muted-foreground">عبّ البيانات الأساسية، وفريق ميزان يتواصل معك لفهم احتياج منشأتك وتفعيل الحساب.</p>
+                                    <h2 class="mt-2 text-2xl font-bold text-navy">{{ __('marketing.form.title') }}</h2>
+                                    <p class="mt-2 text-sm leading-7 text-muted-foreground">{{ __('marketing.form.lede') }}</p>
                                 </div>
 
                                 <div class="grid gap-4 sm:grid-cols-2">
                                     <div class="space-y-1.5">
-                                        <label for="name" class="text-sm font-semibold text-navy">اسمك الكامل</label>
-                                        <input id="name" name="name" type="text" class="{{ $inputClass }}" placeholder="مثال: عبدالله السبيعي" autocomplete="name">
+                                        <label for="name" class="text-sm font-semibold text-navy">{{ __('marketing.form.name') }}</label>
+                                        <input id="name" name="name" type="text" class="{{ $inputClass }}" placeholder="{{ __('marketing.form.name_ph') }}" autocomplete="name">
                                         <p data-error-for="name" class="text-xs text-destructive" hidden role="alert"></p>
                                     </div>
                                     <div class="space-y-1.5">
-                                        <label for="company" class="text-sm font-semibold text-navy">اسم المنشأة أو الشركة</label>
-                                        <input id="company" name="company" type="text" class="{{ $inputClass }}" placeholder="مثال: مؤسسة الأفق التجارية" autocomplete="organization">
+                                        <label for="company" class="text-sm font-semibold text-navy">{{ __('marketing.form.company') }}</label>
+                                        <input id="company" name="company" type="text" class="{{ $inputClass }}" placeholder="{{ __('marketing.form.company_ph') }}" autocomplete="organization">
                                         <p data-error-for="company" class="text-xs text-destructive" hidden role="alert"></p>
                                     </div>
                                     <div class="space-y-1.5">
-                                        <label for="phone" class="text-sm font-semibold text-navy">رقم جوالك</label>
-                                        <input id="phone" name="phone" type="tel" dir="ltr" class="{{ $inputClass }} text-right" placeholder="05XXXXXXXX" autocomplete="tel">
+                                        <label for="phone" class="text-sm font-semibold text-navy">{{ __('marketing.form.phone') }}</label>
+                                        <input id="phone" name="phone" type="tel" dir="ltr" class="{{ $inputClass }} text-start" placeholder="{{ __('marketing.form.phone_ph') }}" autocomplete="tel">
                                         <p data-error-for="phone" class="text-xs text-destructive" hidden role="alert"></p>
                                     </div>
                                     <div class="space-y-1.5">
-                                        <label for="email" class="text-sm font-semibold text-navy">بريد العمل الإلكتروني</label>
-                                        <input id="email" name="email" type="email" dir="ltr" class="{{ $inputClass }} text-right" placeholder="name@company.sa" autocomplete="email">
+                                        <label for="email" class="text-sm font-semibold text-navy">{{ __('marketing.form.email') }}</label>
+                                        <input id="email" name="email" type="email" dir="ltr" class="{{ $inputClass }} text-start" placeholder="{{ __('marketing.form.email_ph') }}" autocomplete="email">
                                         <p data-error-for="email" class="text-xs text-destructive" hidden role="alert"></p>
                                     </div>
                                 </div>
 
                                 <div class="space-y-1.5">
-                                    <span class="text-sm font-semibold text-navy">نشاط منشأتك</span>
-                                    <div data-field="activity" class="flex flex-wrap gap-2" role="radiogroup" aria-label="طبيعة نشاط المنشأة">
-                                        @foreach ($activityTypes as $type)
-                                            <button type="button" data-chip data-value="{{ $type }}" aria-checked="false" class="rounded-lg border border-border px-3 py-1.5 text-sm transition hover:border-primary/40">{{ $type }}</button>
+                                    <span class="text-sm font-semibold text-navy">{{ __('marketing.form.activity') }}</span>
+                                    <div data-field="activity" class="flex flex-wrap gap-2" role="radiogroup" aria-label="{{ __('marketing.form.activity_aria') }}">
+                                        @foreach ($activityLabels as $value => $label)
+                                            <button type="button" data-chip data-value="{{ $value }}" aria-checked="false" class="rounded-lg border border-border px-3 py-1.5 text-sm transition hover:border-primary/40">{{ $label }}</button>
                                         @endforeach
                                     </div>
                                     <p data-error-for="activity" class="text-xs text-destructive" hidden role="alert"></p>
                                 </div>
 
                                 <div class="space-y-1.5">
-                                    <span class="text-sm font-semibold text-navy">عدد العاملين</span>
-                                    <div data-field="size" class="flex flex-wrap gap-2" role="radiogroup" aria-label="عدد العاملين">
-                                        @foreach ($teamSizes as $size)
-                                            <button type="button" data-chip data-value="{{ $size }}" aria-checked="false" class="rounded-lg border border-border px-3 py-1.5 text-sm transition hover:border-primary/40">{{ $size }}</button>
+                                    <span class="text-sm font-semibold text-navy">{{ __('marketing.form.team_size') }}</span>
+                                    <div data-field="size" class="flex flex-wrap gap-2" role="radiogroup" aria-label="{{ __('marketing.form.team_size_aria') }}">
+                                        @foreach ($teamSizeLabels as $value => $label)
+                                            <button type="button" data-chip data-value="{{ $value }}" aria-checked="false" class="rounded-lg border border-border px-3 py-1.5 text-sm transition hover:border-primary/40">{{ $label }}</button>
                                         @endforeach
                                     </div>
                                     <p data-error-for="size" class="text-xs text-destructive" hidden role="alert"></p>
                                 </div>
 
                                 <div class="space-y-1.5">
-                                    <span class="text-sm font-semibold text-navy">وش تبي ترتب أول؟</span>
-                                    <div data-field="needs" data-multi="true" class="flex flex-wrap gap-2" role="group" aria-label="جانب التنظيم">
-                                        @foreach ($needOptions as $need)
-                                            <button type="button" data-chip data-value="{{ $need }}" aria-checked="false" class="rounded-lg border border-border px-3 py-1.5 text-sm transition hover:border-primary/40">{{ $need }}</button>
+                                    <span class="text-sm font-semibold text-navy">{{ __('marketing.form.needs') }}</span>
+                                    <div data-field="needs" data-multi="true" class="flex flex-wrap gap-2" role="group" aria-label="{{ __('marketing.form.needs_aria') }}">
+                                        @foreach ($needLabels as $value => $label)
+                                            <button type="button" data-chip data-value="{{ $value }}" aria-checked="false" class="rounded-lg border border-border px-3 py-1.5 text-sm transition hover:border-primary/40">{{ $label }}</button>
                                         @endforeach
                                     </div>
                                     <p data-error-for="needs" class="text-xs text-destructive" hidden role="alert"></p>
                                 </div>
 
                                 <button type="submit" class="group inline-flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-primary font-semibold text-primary-foreground shadow-glow transition hover:-translate-y-0.5 hover:bg-primary/90">
-                                    اطلب تفعيل الحساب
-                                    <span class="inline-block transition group-hover:-translate-x-1" aria-hidden="true">←</span>
+                                    {{ __('marketing.form.submit') }}
+                                    <span class="inline-block transition {{ $rtl ? 'group-hover:-translate-x-1' : 'group-hover:translate-x-1' }}" aria-hidden="true">{{ $rtl ? '←' : '→' }}</span>
                                 </button>
-                                <p class="text-center text-xs leading-6 text-muted-foreground">نراجع طلبك ونتواصل معك خلال يوم عمل.</p>
+                                <p class="text-center text-xs leading-6 text-muted-foreground">{{ __('marketing.form.footnote') }}</p>
                             </form>
                         </div>
                     </div>
 
-                    <div class="absolute -left-3 top-1/4 z-10 hidden w-36 animate-float-slow rounded-xl border bg-navy p-3 text-navy-foreground shadow-float sm:block lg:-left-8">
-                        <p class="text-[11px] text-navy-foreground/70">رد سريع</p>
-                        <p class="font-display text-base font-bold text-gold">يوم عمل</p>
+                    <div class="absolute {{ $rtl ? '-left-3 lg:-left-8' : '-right-3 lg:-right-8' }} top-1/4 z-10 hidden w-36 animate-float-slow rounded-xl border bg-navy p-3 text-navy-foreground shadow-float sm:block">
+                        <p class="text-[11px] text-navy-foreground/70">{{ __('marketing.form.quick_reply') }}</p>
+                        <p class="font-display text-base font-bold text-gold">{{ __('marketing.form.business_day') }}</p>
                     </div>
                 </div>
             </div>
@@ -261,16 +283,16 @@
         <section id="solutions" class="border-y border-border bg-card py-20">
             <div class="mx-auto max-w-7xl px-5 lg:px-8">
                 <div class="mizan-reveal mx-auto max-w-2xl text-center" data-mizan-reveal>
-                    <h2 class="text-3xl font-bold text-navy sm:text-4xl">لما تكون أرقامك واضحة، قراراتك تكون أهدأ.</h2>
-                    <p class="mt-4 text-lg leading-8 text-muted-foreground">إدارة المنشأة فيها تفاصيل كثيرة، لكن متابعة وضعها المالي ما المفترض تكون معقدة. ميزان يرتّب لك المعلومات المهمة ويخليها قدامك وقت ما تحتاجها.</p>
+                    <h2 class="text-3xl font-bold text-navy sm:text-4xl">{{ __('marketing.values.title') }}</h2>
+                    <p class="mt-4 text-lg leading-8 text-muted-foreground">{{ __('marketing.values.lede') }}</p>
                 </div>
                 <div class="mt-14 grid gap-px overflow-hidden rounded-2xl border border-border bg-border sm:grid-cols-2 lg:grid-cols-4">
                     @php
                         $values = [
-                            ['icon' => 'eye', 'title' => 'صورة مالية أوضح', 'desc' => 'اعرف إيراداتك ومصروفاتك والتزاماتك، وتابع وضع منشأتك من مكان واحد.'],
-                            ['icon' => 'layout-grid', 'title' => 'شغل مرتب', 'desc' => 'خلّ الفواتير والقيود والمبيعات والمشتريات في نظام واحد، بدل تشتت البيانات بين أكثر من ملف.'],
-                            ['icon' => 'timer', 'title' => 'متابعة أسهل', 'desc' => 'تابع العمليات المالية أولاً بأول، واعرف وش تم ووش باقي عليه متابعة.'],
-                            ['icon' => 'lightbulb', 'title' => 'قرارات مبنية على أرقام', 'desc' => 'ارجع للتقارير المالية وشوف أداء منشأتك بصورة تساعدك تخطط للخطوة الجاية.'],
+                            ['icon' => 'eye', 'title' => __('marketing.values.clearer_title'), 'desc' => __('marketing.values.clearer_desc')],
+                            ['icon' => 'layout-grid', 'title' => __('marketing.values.organized_title'), 'desc' => __('marketing.values.organized_desc')],
+                            ['icon' => 'timer', 'title' => __('marketing.values.followup_title'), 'desc' => __('marketing.values.followup_desc')],
+                            ['icon' => 'lightbulb', 'title' => __('marketing.values.decisions_title'), 'desc' => __('marketing.values.decisions_desc')],
                         ];
                     @endphp
                     @foreach ($values as $i => $value)
@@ -292,10 +314,10 @@
                 <div class="mizan-reveal max-w-2xl" data-mizan-reveal>
                     <p class="inline-flex items-center gap-2 text-xs font-semibold tracking-wide text-primary">
                         <span class="size-1.5 rotate-45 bg-gold" aria-hidden="true"></span>
-                        المميزات
+                        {{ __('marketing.features.eyebrow') }}
                     </p>
-                    <h2 class="mt-4 text-3xl font-bold leading-snug text-navy sm:text-4xl">كل تفاصيل حساباتك، مرتبة في مكان واحد.</h2>
-                    <p class="mt-4 max-w-2xl text-lg leading-8 text-muted-foreground">من تسجيل أول عملية مالية إلى مراجعة نتائج منشأتك، ميزان يجمع الأدوات اللي تحتاجها لإدارة حساباتك ومتابعة أعمالك اليومية.</p>
+                    <h2 class="mt-4 text-3xl font-bold leading-snug text-navy sm:text-4xl">{{ __('marketing.features.title') }}</h2>
+                    <p class="mt-4 max-w-2xl text-lg leading-8 text-muted-foreground">{{ __('marketing.features.lede') }}</p>
                 </div>
 
                 <div class="mt-14 grid gap-5 md:grid-cols-2 lg:grid-cols-6">
@@ -306,23 +328,23 @@
                                 <span class="grid size-11 place-items-center rounded-lg bg-navy-foreground/10 text-gold">
                                     @include('marketing.partials.icon', ['name' => 'calculator', 'class' => 'size-5'])
                                 </span>
-                                <p class="mt-5 text-xs font-semibold tracking-wide text-gold">المحاسبة المالية</p>
-                                <h3 class="mt-2 text-xl font-bold text-navy-foreground">كل عملية مالية لها مكانها.</h3>
-                                <p class="mt-2 leading-7 text-navy-foreground/75">سجّل الإيرادات والمصروفات والقيود اليومية، وتابع أرصدة الحسابات وراجع ميزان المراجعة من خلال نظام محاسبي مترابط.</p>
+                                <p class="mt-5 text-xs font-semibold tracking-wide text-gold">{{ __('marketing.features.accounting_eyebrow') }}</p>
+                                <h3 class="mt-2 text-xl font-bold text-navy-foreground">{{ __('marketing.features.accounting_title') }}</h3>
+                                <p class="mt-2 leading-7 text-navy-foreground/75">{{ __('marketing.features.accounting_desc') }}</p>
                             </div>
                             <div class="relative mt-6 grid flex-1 gap-3 sm:grid-cols-2">
                                 <div class="rounded-xl border border-navy-foreground/10 bg-navy-foreground/5 p-4">
-                                    <p class="text-xs text-navy-foreground/60">ميزان المراجعة</p>
-                                    @foreach ([['الأصول', '2,480,000'], ['الخصوم', '1,120,500'], ['حقوق الملكية', '1,359,500']] as $row)
+                                    <p class="text-xs text-navy-foreground/60">{{ __('marketing.features.trial_balance') }}</p>
+                                    @foreach ([[__('marketing.features.assets'), '2,480,000'], [__('marketing.features.liabilities'), '1,120,500'], [__('marketing.features.equity'), '1,359,500']] as $row)
                                         <div class="mt-2.5 flex justify-between text-sm">
                                             <span>{{ $row[0] }}</span>
                                             <span class="font-semibold text-gold">{{ $row[1] }}</span>
                                         </div>
                                     @endforeach
-                                    <div class="mt-3 border-t border-navy-foreground/10 pt-2 text-xs text-gold">✓ الحسابات متوازنة</div>
+                                    <div class="mt-3 border-t border-navy-foreground/10 pt-2 text-xs text-gold">{{ __('marketing.features.balanced') }}</div>
                                 </div>
                                 <div class="rounded-xl border border-navy-foreground/10 bg-navy-foreground/5 p-4">
-                                    <p class="mb-2 text-xs text-navy-foreground/60">الإيرادات مقابل المصروفات</p>
+                                    <p class="mb-2 text-xs text-navy-foreground/60">{{ __('marketing.features.revenue_vs_expense') }}</p>
                                     <div class="h-28 [&_span]:text-navy-foreground/50">
                                         @include('marketing.partials.cashflow-chart')
                                     </div>
@@ -336,11 +358,11 @@
                             <span class="grid size-11 place-items-center rounded-lg bg-mint text-primary">
                                 @include('marketing.partials.icon', ['name' => 'file-text', 'class' => 'size-5'])
                             </span>
-                            <p class="mt-5 text-xs font-semibold tracking-wide text-primary">إدارة الفواتير</p>
-                            <h3 class="mt-2 text-xl font-bold text-navy">فواتيرك ومستحقاتك تحت المتابعة.</h3>
-                            <p class="mt-2 leading-7 text-muted-foreground">أنشئ فواتير البيع، وتابع المدفوع منها والمتبقي، واعرف المبالغ المستحقة ومواعيد متابعتها.</p>
+                            <p class="mt-5 text-xs font-semibold tracking-wide text-primary">{{ __('marketing.features.invoicing_eyebrow') }}</p>
+                            <h3 class="mt-2 text-xl font-bold text-navy">{{ __('marketing.features.invoicing_title') }}</h3>
+                            <p class="mt-2 leading-7 text-muted-foreground">{{ __('marketing.features.invoicing_desc') }}</p>
                             <div class="mt-6 space-y-2">
-                                @foreach ([['INV-2048', 'مدفوعة'], ['INV-2047', 'مستحقة']] as $inv)
+                                @foreach ([['INV-2048', 'paid'], ['INV-2047', 'due']] as $inv)
                                     <div class="flex items-center justify-between rounded-lg border bg-ivory px-3 py-2 text-xs">
                                         <span dir="ltr" class="text-muted-foreground">{{ $inv[0] }}</span>
                                         @include('marketing.partials.status-pill', ['status' => $inv[1]])
@@ -355,12 +377,12 @@
                             <span class="grid size-11 place-items-center rounded-lg bg-mint text-primary">
                                 @include('marketing.partials.icon', ['name' => 'trending-up', 'class' => 'size-5'])
                             </span>
-                            <p class="mt-5 text-xs font-semibold tracking-wide text-primary">إدارة المبيعات</p>
-                            <h3 class="mt-2 text-xl font-bold text-navy">من أول عملية بيع إلى متابعة الإيرادات.</h3>
-                            <p class="mt-2 leading-7 text-muted-foreground">نظّم عمليات البيع، وتابع فواتير العملاء والمبالغ المحصلة والمستحقة، وخلك على اطلاع بحركة مبيعات منشأتك.</p>
+                            <p class="mt-5 text-xs font-semibold tracking-wide text-primary">{{ __('marketing.features.sales_eyebrow') }}</p>
+                            <h3 class="mt-2 text-xl font-bold text-navy">{{ __('marketing.features.sales_title') }}</h3>
+                            <p class="mt-2 leading-7 text-muted-foreground">{{ __('marketing.features.sales_desc') }}</p>
                             <div class="mt-6 flex items-end justify-between gap-3 rounded-lg border bg-ivory p-3">
                                 <div>
-                                    <p class="text-[11px] text-muted-foreground">مبيعات الشهر</p>
+                                    <p class="text-[11px] text-muted-foreground">{{ __('marketing.features.month_sales') }}</p>
                                     <p class="font-display font-bold text-navy">{{ $sar(318400) }}</p>
                                 </div>
                                 @include('marketing.partials.sparkline', ['up' => true, 'class' => 'w-24'])
@@ -373,16 +395,16 @@
                             <span class="grid size-11 place-items-center rounded-lg bg-mint text-primary">
                                 @include('marketing.partials.icon', ['name' => 'shopping-bag', 'class' => 'size-5'])
                             </span>
-                            <p class="mt-5 text-xs font-semibold tracking-wide text-primary">إدارة المشتريات</p>
-                            <h3 class="mt-2 text-xl font-bold text-navy">اعرف التزاماتك قبل موعد استحقاقها.</h3>
-                            <p class="mt-2 leading-7 text-muted-foreground">سجّل مشترياتك، وتابع أوامر الشراء وفواتير الموردين، واعرف المبالغ اللي عليك والمواعيد اللي تحتاج تنتبه لها.</p>
+                            <p class="mt-5 text-xs font-semibold tracking-wide text-primary">{{ __('marketing.features.purchases_eyebrow') }}</p>
+                            <h3 class="mt-2 text-xl font-bold text-navy">{{ __('marketing.features.purchases_title') }}</h3>
+                            <p class="mt-2 leading-7 text-muted-foreground">{{ __('marketing.features.purchases_desc') }}</p>
                             <div class="mt-6 space-y-2 text-xs">
                                 <div class="flex justify-between border-b border-border pb-2">
-                                    <span class="text-muted-foreground">أوامر شراء مفتوحة</span>
+                                    <span class="text-muted-foreground">{{ __('marketing.features.open_pos') }}</span>
                                     <b class="text-navy">6</b>
                                 </div>
                                 <div class="flex justify-between">
-                                    <span class="text-muted-foreground">مستحقات للموردين</span>
+                                    <span class="text-muted-foreground">{{ __('marketing.features.vendor_payables') }}</span>
                                     <b class="text-navy">{{ $sar(96200) }}</b>
                                 </div>
                             </div>
@@ -394,11 +416,11 @@
                             <span class="grid size-11 place-items-center rounded-lg bg-mint text-primary">
                                 @include('marketing.partials.icon', ['name' => 'pie-chart', 'class' => 'size-5'])
                             </span>
-                            <p class="mt-5 text-xs font-semibold tracking-wide text-primary">التقارير المالية</p>
-                            <h3 class="mt-2 text-xl font-bold text-navy">لا تكتفي بمعرفة الأرقام، افهم وش تعني.</h3>
-                            <p class="mt-2 leading-7 text-muted-foreground">استعرض التقارير المالية الأساسية، وقارن الإيرادات بالمصروفات، وتابع الأرباح والتدفقات النقدية وأعمار الديون.</p>
+                            <p class="mt-5 text-xs font-semibold tracking-wide text-primary">{{ __('marketing.features.reports_eyebrow') }}</p>
+                            <h3 class="mt-2 text-xl font-bold text-navy">{{ __('marketing.features.reports_title') }}</h3>
+                            <p class="mt-2 leading-7 text-muted-foreground">{{ __('marketing.features.reports_desc') }}</p>
                             <div class="mt-6 flex flex-wrap gap-2">
-                                @foreach (['قائمة الدخل', 'الميزانية العمومية', 'التدفقات النقدية', 'أعمار الديون'] as $report)
+                                @foreach ([__('marketing.features.income_statement'), __('marketing.features.balance_sheet'), __('marketing.features.cash_flow'), __('marketing.features.aging')] as $report)
                                     <span class="rounded-md border bg-ivory px-2.5 py-1 text-xs text-navy">{{ $report }}</span>
                                 @endforeach
                             </div>
@@ -410,16 +432,16 @@
                             <span class="grid size-11 place-items-center rounded-lg bg-mint text-primary">
                                 @include('marketing.partials.icon', ['name' => 'percent', 'class' => 'size-5'])
                             </span>
-                            <p class="mt-5 text-xs font-semibold tracking-wide text-primary">إدارة الضرائب</p>
-                            <h3 class="mt-2 text-xl font-bold text-navy">بياناتك الضريبية في مكان واحد.</h3>
-                            <p class="mt-2 leading-7 text-muted-foreground">تابع ضريبة القيمة المضافة على المبيعات والمشتريات، وراجع ضريبة المدخلات والمخرجات ضمن سجلاتك المالية.</p>
+                            <p class="mt-5 text-xs font-semibold tracking-wide text-primary">{{ __('marketing.features.tax_eyebrow') }}</p>
+                            <h3 class="mt-2 text-xl font-bold text-navy">{{ __('marketing.features.tax_title') }}</h3>
+                            <p class="mt-2 leading-7 text-muted-foreground">{{ __('marketing.features.tax_desc') }}</p>
                             <div class="mt-6 grid grid-cols-2 gap-2 text-center text-xs">
                                 <div class="rounded-lg bg-mint p-2.5">
-                                    <p class="text-muted-foreground">ضريبة المخرجات</p>
+                                    <p class="text-muted-foreground">{{ __('marketing.features.output_vat') }}</p>
                                     <b class="text-primary">48,120</b>
                                 </div>
                                 <div class="rounded-lg border border-gold/40 bg-ivory p-2.5">
-                                    <p class="text-muted-foreground">ضريبة المدخلات</p>
+                                    <p class="text-muted-foreground">{{ __('marketing.features.input_vat') }}</p>
                                     <b class="text-navy">21,540</b>
                                 </div>
                             </div>
@@ -436,19 +458,22 @@
                 <div class="mizan-reveal mx-auto max-w-2xl text-center" data-mizan-reveal>
                     <p class="inline-flex items-center gap-2 text-xs font-semibold tracking-wide text-gold">
                         <span class="size-1.5 rotate-45 bg-gold" aria-hidden="true"></span>
-                        جولة في المنصة
+                        {{ __('marketing.showcase.eyebrow') }}
                     </p>
-                    <h2 class="mt-4 text-3xl font-bold leading-snug sm:text-4xl">خلّنا نوريك كيف تبدو حساباتك لما تكون مرتبة.</h2>
-                    <p class="mx-auto mt-4 max-w-2xl text-lg leading-8 text-navy-foreground/75">واجهة واحدة تجمع أهم المعلومات المالية، وتخليك تنتقل بين حساباتك وفواتيرك وتقاريرك بدون ما تضيع وقتك في البحث.</p>
+                    <h2 class="mt-4 text-3xl font-bold leading-snug sm:text-4xl">{{ __('marketing.showcase.title') }}</h2>
+                    <p class="mx-auto mt-4 max-w-2xl text-lg leading-8 text-navy-foreground/75">{{ __('marketing.showcase.lede') }}</p>
                 </div>
 
-                <div class="mx-auto mt-10 flex max-w-full gap-1 overflow-x-auto rounded-xl border border-navy-foreground/10 bg-navy-foreground/5 p-1 sm:w-fit" role="tablist" aria-label="شاشات المنصة">
+                <div class="mx-auto mt-10 flex max-w-full gap-1 overflow-x-auto rounded-xl border border-navy-foreground/10 bg-navy-foreground/5 p-1 sm:w-fit" role="tablist" aria-label="{{ __('marketing.showcase.tabs_aria') }}">
                     @php
+                        // Demo-only product shots for marketing display (not live tenant data).
                         $showcaseTabs = [
-                            ['label' => 'لوحة التحكم', 'url' => 'app.mizan.sa/dashboard', 'screen' => 'screen-dashboard'],
-                            ['label' => 'دفتر اليومية', 'url' => 'app.mizan.sa/journal', 'screen' => 'screen-journal'],
-                            ['label' => 'الفواتير', 'url' => 'app.mizan.sa/invoices', 'screen' => 'screen-invoices'],
-                            ['label' => 'التقارير المالية', 'url' => 'app.mizan.sa/reports', 'screen' => 'screen-reports'],
+                            ['label' => __('marketing.showcase.dashboard'), 'url' => 'app.mizan.sa/dashboard', 'image' => 'dashboard.png', 'alt' => __('marketing.showcase.alt_dashboard')],
+                            ['label' => __('marketing.showcase.journal'), 'url' => 'app.mizan.sa/journal', 'image' => 'journal.png', 'alt' => __('marketing.showcase.alt_journal')],
+                            ['label' => __('marketing.showcase.invoices'), 'url' => 'app.mizan.sa/invoices', 'image' => 'invoices.png', 'alt' => __('marketing.showcase.alt_invoices')],
+                            ['label' => __('marketing.showcase.customers'), 'url' => 'app.mizan.sa/customers', 'image' => 'customers.png', 'alt' => __('marketing.showcase.alt_customers')],
+                            ['label' => __('marketing.showcase.purchases'), 'url' => 'app.mizan.sa/purchases', 'image' => 'purchases.png', 'alt' => __('marketing.showcase.alt_purchases')],
+                            ['label' => __('marketing.showcase.reports'), 'url' => 'app.mizan.sa/reports', 'image' => 'reports.png', 'alt' => __('marketing.showcase.alt_reports')],
                         ];
                     @endphp
                     @foreach ($showcaseTabs as $i => $tab)
@@ -474,8 +499,19 @@
                             <div data-showcase-url class="mx-auto rounded-md bg-card px-6 py-0.5 text-[10px] text-muted-foreground">app.mizan.sa/dashboard</div>
                         </div>
                         @foreach ($showcaseTabs as $i => $tab)
-                            <div data-showcase-panel class="h-[380px] sm:h-[480px]" @if ($i > 0) hidden @endif>
-                                @include('marketing.partials.'.$tab['screen'])
+                            <div data-showcase-panel class="bg-ivory" @if ($i > 0) hidden @endif>
+                                <img
+                                    src="{{ asset('marketing/screenshots/'.$tab['image']) }}"
+                                    alt="{{ $tab['alt'] }}"
+                                    width="1280"
+                                    height="800"
+                                    class="block h-auto w-full"
+                                    loading="{{ $i === 0 ? 'eager' : 'lazy' }}"
+                                    decoding="async"
+                                >
+                                <p class="border-t border-border/70 bg-muted/40 px-4 py-2 text-center text-[11px] text-muted-foreground">
+                                    {{ __('marketing.showcase.demo_note') }}
+                                </p>
                             </div>
                         @endforeach
                     </div>
@@ -489,19 +525,19 @@
                 <div class="mizan-reveal text-center" data-mizan-reveal>
                     <p class="inline-flex items-center gap-2 text-xs font-semibold tracking-wide text-primary">
                         <span class="size-1.5 rotate-45 bg-gold" aria-hidden="true"></span>
-                        كيف يعمل
+                        {{ __('marketing.how.eyebrow') }}
                     </p>
-                    <h2 class="mt-4 text-3xl font-bold text-navy sm:text-4xl">البداية أبسط مما تتوقع.</h2>
-                    <p class="mx-auto mt-4 max-w-2xl text-lg leading-8 text-muted-foreground">ما تحتاج تغيّر طريقة شغلك بالكامل. نبدأ بفهم احتياج منشأتك، ونساعدك في تجهيز النظام، وبعدها تقدر تدير حساباتك من مكان واحد.</p>
+                    <h2 class="mt-4 text-3xl font-bold text-navy sm:text-4xl">{{ __('marketing.how.title') }}</h2>
+                    <p class="mx-auto mt-4 max-w-2xl text-lg leading-8 text-muted-foreground">{{ __('marketing.how.lede') }}</p>
                 </div>
                 <div class="relative mt-16 grid gap-10 md:grid-cols-3 md:gap-8">
                     <div class="absolute inset-x-[16%] top-8 hidden h-px bg-linear-to-l from-primary via-gold to-primary md:block" aria-hidden="true"></div>
-                    <div class="absolute bottom-8 right-8 top-8 w-px bg-linear-to-b from-primary via-gold to-primary md:hidden" aria-hidden="true"></div>
+                    <div class="absolute bottom-8 {{ $rtl ? 'right-8' : 'left-8' }} top-8 w-px bg-linear-to-b from-primary via-gold to-primary md:hidden" aria-hidden="true"></div>
                     @php
                         $steps = [
-                            ['n' => '01', 't' => 'عرّفنا على منشأتك', 'd' => 'شاركنا بيانات نشاطك واحتياجك، عشان نجهز لك البداية المناسبة.'],
-                            ['n' => '02', 't' => 'جهّز حساباتك', 'd' => 'رتّب بيانات منشأتك وحساباتها، وابدأ بإدارة فواتيرك وعملياتك المالية من ميزان.'],
-                            ['n' => '03', 't' => 'تابع أعمالك', 'd' => 'راجع تقاريرك، وتابع مستحقاتك، وخلّ أرقام منشأتك حاضرة وقت ما تحتاجها.'],
+                            ['n' => '01', 't' => __('marketing.how.step1_title'), 'd' => __('marketing.how.step1_desc')],
+                            ['n' => '02', 't' => __('marketing.how.step2_title'), 'd' => __('marketing.how.step2_desc')],
+                            ['n' => '03', 't' => __('marketing.how.step3_title'), 'd' => __('marketing.how.step3_desc')],
                         ];
                     @endphp
                     @foreach ($steps as $i => $step)
@@ -527,23 +563,23 @@
                     <div class="mizan-reveal relative" data-mizan-reveal>
                         <p class="inline-flex items-center gap-2 text-xs font-semibold tracking-wide text-primary">
                             <span class="size-1.5 rotate-45 bg-gold" aria-hidden="true"></span>
-                            صُنع للسوق السعودي
+                            {{ __('marketing.saudi.eyebrow') }}
                         </p>
-                        <h2 class="mt-4 text-3xl font-bold leading-snug text-navy sm:text-4xl">نفهم طبيعة أعمالك في السعودية.</h2>
-                        <p class="mt-5 text-lg leading-9 text-muted-foreground">كل منشأة لها طريقة عملها والتزاماتها. عشان كذا صُمم ميزان ليكون مناسباً لبيئة الأعمال في المملكة، بواجهة عربية وبيانات مالية منظمة تساعدك في متابعة نشاطك.</p>
+                        <h2 class="mt-4 text-3xl font-bold leading-snug text-navy sm:text-4xl">{{ __('marketing.saudi.title') }}</h2>
+                        <p class="mt-5 text-lg leading-9 text-muted-foreground">{{ __('marketing.saudi.lede') }}</p>
                         <div class="mt-8 inline-flex items-center gap-3 rounded-xl border border-gold/50 bg-card px-5 py-4 shadow-soft">
-                            <span class="font-display text-3xl font-bold text-gold">ر.س</span>
-                            <span class="text-sm text-muted-foreground">بالريال السعودي<br>تابع حساباتك وتقاريرك بكل وضوح</span>
+                            <span class="font-display text-3xl font-bold text-gold">{{ __('marketing.saudi.sar_label') }}</span>
+                            <span class="text-sm whitespace-pre-line text-muted-foreground">{{ __('marketing.saudi.sar_note') }}</span>
                         </div>
                     </div>
                     <div class="relative grid gap-3 sm:grid-cols-2">
                         @php
                             $saudiItems = [
-                                ['icon' => 'coins', 'title' => 'بالريال السعودي', 'desc' => 'تابع حساباتك وتقاريرك بالريال السعودي، بكل وضوح.', 'wide' => false],
-                                ['icon' => 'workflow', 'title' => 'تنظيم مالي متكامل', 'desc' => 'سجّل القيود والمقبوضات والمدفوعات، وتابع حركة حساباتك من مكان واحد.', 'wide' => false],
-                                ['icon' => 'percent', 'title' => 'متابعة ضريبة القيمة المضافة', 'desc' => 'نظّم بيانات ضريبة القيمة المضافة على عمليات البيع والشراء.', 'wide' => false],
-                                ['icon' => 'building', 'title' => 'إدارة أكثر من منشأة', 'desc' => 'تابع حسابات شركاتك ومنشآتك وفروعك من خلال بيئة عمل موحدة.', 'wide' => false],
-                                ['icon' => 'languages', 'title' => 'واجهة عربية من البداية', 'desc' => 'تجربة استخدام عربية واضحة، مصممة لتناسب طريقة عملك، وليست مجرد ترجمة لواجهة أجنبية.', 'wide' => true],
+                                ['icon' => 'coins', 'title' => __('marketing.saudi.sar_title'), 'desc' => __('marketing.saudi.sar_desc'), 'wide' => false],
+                                ['icon' => 'workflow', 'title' => __('marketing.saudi.workflow_title'), 'desc' => __('marketing.saudi.workflow_desc'), 'wide' => false],
+                                ['icon' => 'percent', 'title' => __('marketing.saudi.vat_title'), 'desc' => __('marketing.saudi.vat_desc'), 'wide' => false],
+                                ['icon' => 'building', 'title' => __('marketing.saudi.multi_title'), 'desc' => __('marketing.saudi.multi_desc'), 'wide' => false],
+                                ['icon' => 'languages', 'title' => __('marketing.saudi.arabic_title'), 'desc' => __('marketing.saudi.arabic_desc'), 'wide' => true],
                             ];
                         @endphp
                         @foreach ($saudiItems as $i => $item)
@@ -573,13 +609,13 @@
                     <path d="M15 70a15 15 0 0 0 30 0L30 35zM155 70a15 15 0 0 0 30 0L170 35z" class="fill-gold"></path>
                 </svg>
                 <div class="mizan-reveal relative mx-auto max-w-3xl" data-mizan-reveal>
-                    <h2 class="text-3xl font-bold leading-snug sm:text-5xl sm:leading-tight">ابدأ وأنت عارف وضع منشأتك.</h2>
-                    <p class="mx-auto mt-6 max-w-xl text-lg leading-9 text-navy-foreground/80">الحسابات المرتبة تعطيك صورة أوضح عن أعمالك. تعرّف على ميزان، وشوف كيف ممكن يساعدك في تنظيم حسابات منشأتك ومتابعة تفاصيلها اليومية.</p>
+                    <h2 class="text-3xl font-bold leading-snug sm:text-5xl sm:leading-tight">{{ __('marketing.cta.title') }}</h2>
+                    <p class="mx-auto mt-6 max-w-xl text-lg leading-9 text-navy-foreground/80">{{ __('marketing.cta.lede') }}</p>
                     <a href="#register" class="group mt-9 inline-flex h-14 items-center justify-center gap-2 rounded-lg bg-gold px-9 text-base font-semibold text-navy transition duration-300 hover:-translate-y-0.5 hover:bg-gold/90">
-                        تعرّف على ميزان واطلب حسابك
-                        @include('marketing.partials.icon', ['name' => 'arrow-left', 'class' => 'size-4 transition group-hover:-translate-x-1'])
+                        {{ __('marketing.cta.button') }}
+                        @include('marketing.partials.icon', ['name' => $ctaArrow, 'class' => $ctaArrowMotion])
                     </a>
-                    <p class="mt-5 text-sm text-navy-foreground/65">شاركنا بيانات منشأتك، وفريقنا يساعدك في الخطوات الأولى.</p>
+                    <p class="mt-5 text-sm text-navy-foreground/65">{{ __('marketing.cta.footnote') }}</p>
                 </div>
             </div>
         </section>
@@ -590,10 +626,10 @@
                 <div class="mizan-reveal text-center" data-mizan-reveal>
                     <p class="inline-flex items-center gap-2 text-xs font-semibold tracking-wide text-primary">
                         <span class="size-1.5 rotate-45 bg-gold" aria-hidden="true"></span>
-                        الأسئلة الشائعة
+                        {{ __('marketing.faq.eyebrow') }}
                     </p>
-                    <h2 class="mt-4 text-3xl font-bold text-navy sm:text-4xl">عندك استفسار عن ميزان؟</h2>
-                    <p class="mx-auto mt-4 max-w-xl text-lg leading-8 text-muted-foreground">جمعنا لك إجابات عن الأسئلة اللي ممكن تخطر ببالك قبل البدء.</p>
+                    <h2 class="mt-4 text-3xl font-bold text-navy sm:text-4xl">{{ __('marketing.faq.title') }}</h2>
+                    <p class="mx-auto mt-4 max-w-xl text-lg leading-8 text-muted-foreground">{{ __('marketing.faq.lede') }}</p>
                 </div>
                 <div class="mt-10 divide-y divide-border rounded-2xl border border-border bg-card">
                     @foreach ($faqItems as $item)
@@ -616,26 +652,26 @@
                     <div class="p-8 sm:p-12">
                         <p class="inline-flex items-center gap-2 text-xs font-semibold tracking-wide text-primary">
                             <span class="size-1.5 rotate-45 bg-gold" aria-hidden="true"></span>
-                            تواصل معنا
+                            {{ __('marketing.contact.eyebrow') }}
                         </p>
-                        <h2 class="mt-4 text-3xl font-bold text-navy sm:text-4xl">عندك سؤال؟ خلّنا نساعدك.</h2>
-                        <p class="mt-4 max-w-xl text-lg leading-8 text-muted-foreground">إذا تبي تعرف أكثر عن ميزان، أو عندك استفسار عن إمكانياته ومدى مناسبته لنشاطك، فريقنا يسعده يتواصل معك.</p>
+                        <h2 class="mt-4 text-3xl font-bold text-navy sm:text-4xl">{{ __('marketing.contact.title') }}</h2>
+                        <p class="mt-4 max-w-xl text-lg leading-8 text-muted-foreground">{{ __('marketing.contact.lede') }}</p>
                         <a href="#register" class="group mt-8 inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-glow transition hover:-translate-y-0.5 hover:bg-primary/90">
-                            اطلب تفعيل حسابك
-                            @include('marketing.partials.icon', ['name' => 'arrow-left', 'class' => 'size-4 transition group-hover:-translate-x-1'])
+                            {{ __('marketing.request_activation') }}
+                            @include('marketing.partials.icon', ['name' => $ctaArrow, 'class' => $ctaArrowMotion])
                         </a>
                     </div>
                     <aside class="relative overflow-hidden bg-brand-gradient p-8 text-navy-foreground sm:p-10">
                         <div class="pattern-geo-light absolute inset-0" aria-hidden="true"></div>
                         <div class="relative">
-                            <p class="text-xs font-semibold tracking-[0.25em] text-gold">تواصل مباشر</p>
+                            <p class="text-xs font-semibold tracking-[0.25em] text-gold">{{ __('marketing.contact.direct') }}</p>
                             <ul class="mt-8 space-y-5 text-sm">
                                 <li class="flex items-center gap-3">
                                     <span class="grid size-10 shrink-0 place-items-center rounded-lg border border-navy-foreground/15 bg-navy-foreground/5">
                                         @include('marketing.partials.icon', ['name' => 'phone', 'class' => 'size-4 text-gold'])
                                     </span>
                                     <div>
-                                        <p class="text-xs text-navy-foreground/60">اتصل بنا</p>
+                                        <p class="text-xs text-navy-foreground/60">{{ __('marketing.contact.call') }}</p>
                                         <span dir="ltr">920000000</span>
                                     </div>
                                 </li>
@@ -644,7 +680,7 @@
                                         @include('marketing.partials.icon', ['name' => 'mail', 'class' => 'size-4 text-gold'])
                                     </span>
                                     <div>
-                                        <p class="text-xs text-navy-foreground/60">راسلنا عبر البريد</p>
+                                        <p class="text-xs text-navy-foreground/60">{{ __('marketing.contact.email') }}</p>
                                         <span dir="ltr">hello@mizan.sa</span>
                                     </div>
                                 </li>
@@ -652,13 +688,13 @@
                                     <span class="grid size-10 shrink-0 place-items-center rounded-lg border border-navy-foreground/15 bg-navy-foreground/5">
                                         @include('marketing.partials.icon', ['name' => 'map-pin', 'class' => 'size-4 text-gold'])
                                     </span>
-                                    <span>الرياض، المملكة العربية السعودية</span>
+                                    <span>{{ __('marketing.contact.address') }}</span>
                                 </li>
                                 <li class="flex items-center gap-3">
                                     <span class="grid size-10 shrink-0 place-items-center rounded-lg border border-navy-foreground/15 bg-navy-foreground/5">
                                         @include('marketing.partials.icon', ['name' => 'clock', 'class' => 'size-4 text-gold'])
                                     </span>
-                                    <span>الأحد – الخميس، 9 صباحاً – 6 مساءً</span>
+                                    <span>{{ __('marketing.contact.hours') }}</span>
                                 </li>
                             </ul>
                         </div>
@@ -672,11 +708,11 @@
         <div class="mx-auto grid max-w-7xl gap-12 px-5 py-16 lg:grid-cols-[minmax(0,2fr)_1fr_1fr_1fr] lg:px-8">
             <div>
                 @include('marketing.partials.logo', ['light' => true])
-                <p class="mt-5 max-w-sm leading-7 text-navy-foreground/65">ميزان نظام محاسبي سحابي يساعد المنشآت في السعودية على تنظيم حساباتها، وإدارة فواتيرها، ومتابعة عملياتها المالية من مكان واحد.</p>
-                <p class="mt-6 font-display text-gold">ميزان.. لأن كل رقم له أهميته.</p>
+                <p class="mt-5 max-w-sm leading-7 text-navy-foreground/65">{{ __('marketing.footer.about') }}</p>
+                <p class="mt-6 font-display text-gold">{{ __('marketing.footer.tagline') }}</p>
             </div>
             <div>
-                <h3 class="text-sm font-semibold text-gold">روابط سريعة</h3>
+                <h3 class="text-sm font-semibold text-gold">{{ __('marketing.footer.quick_links') }}</h3>
                 <ul class="mt-5 space-y-3 text-sm text-navy-foreground/70">
                     @foreach ($navLinks as $link)
                         <li><a href="{{ $link['href'] }}" class="transition hover:text-navy-foreground">{{ $link['label'] }}</a></li>
@@ -684,25 +720,25 @@
                 </ul>
             </div>
             <div>
-                <h3 class="text-sm font-semibold text-gold">المنتج</h3>
+                <h3 class="text-sm font-semibold text-gold">{{ __('marketing.footer.product') }}</h3>
                 <ul class="mt-5 space-y-3 text-sm text-navy-foreground/70">
-                    <li><a href="{{ route('marketing.accounting-software') }}" class="transition hover:text-navy-foreground">برنامج محاسبة</a></li>
-                    <li><a href="{{ route('marketing.invoicing') }}" class="transition hover:text-navy-foreground">إدارة الفواتير</a></li>
-                    <li><a href="{{ route('marketing.sales-and-purchases') }}" class="transition hover:text-navy-foreground">المبيعات والمشتريات</a></li>
-                    <li><a href="{{ route('marketing.financial-reports') }}" class="transition hover:text-navy-foreground">التقارير المالية</a></li>
-                    <li><a href="{{ route('marketing.vat-management') }}" class="transition hover:text-navy-foreground">ضريبة القيمة المضافة</a></li>
-                    <li><a href="{{ route('marketing.multi-company-accounting') }}" class="transition hover:text-navy-foreground">متعدد المنشآت</a></li>
+                    <li><a href="{{ route('marketing.accounting-software') }}" class="transition hover:text-navy-foreground">{{ __('marketing.footer.accounting') }}</a></li>
+                    <li><a href="{{ route('marketing.invoicing') }}" class="transition hover:text-navy-foreground">{{ __('marketing.footer.invoicing') }}</a></li>
+                    <li><a href="{{ route('marketing.sales-and-purchases') }}" class="transition hover:text-navy-foreground">{{ __('marketing.footer.sales_purchases') }}</a></li>
+                    <li><a href="{{ route('marketing.financial-reports') }}" class="transition hover:text-navy-foreground">{{ __('marketing.footer.reports') }}</a></li>
+                    <li><a href="{{ route('marketing.vat-management') }}" class="transition hover:text-navy-foreground">{{ __('marketing.footer.vat') }}</a></li>
+                    <li><a href="{{ route('marketing.multi-company-accounting') }}" class="transition hover:text-navy-foreground">{{ __('marketing.footer.multi') }}</a></li>
                 </ul>
             </div>
             <div>
-                <h3 class="text-sm font-semibold text-gold">التواصل</h3>
+                <h3 class="text-sm font-semibold text-gold">{{ __('marketing.footer.contact') }}</h3>
                 <ul class="mt-5 space-y-3 text-sm text-navy-foreground/70">
-                    <li dir="ltr" class="text-right">hello@mizan.sa</li>
-                    <li dir="ltr" class="text-right">920000000</li>
-                    <li>الرياض، السعودية</li>
+                    <li dir="ltr" class="text-start">hello@mizan.sa</li>
+                    <li dir="ltr" class="text-start">920000000</li>
+                    <li>{{ __('marketing.contact.city') }}</li>
                 </ul>
                 <div class="mt-6 flex gap-2">
-                    @foreach ([['linkedin', 'لينكدإن'], ['instagram', 'إنستغرام'], ['youtube', 'يوتيوب']] as $social)
+                    @foreach ([['linkedin', __('marketing.footer.linkedin')], ['instagram', __('marketing.footer.instagram')], ['youtube', __('marketing.footer.youtube')]] as $social)
                         <a href="#home" aria-label="{{ $social[1] }}" class="grid size-9 place-items-center rounded-lg border border-navy-foreground/15 transition hover:border-gold hover:text-gold">
                             @include('marketing.partials.icon', ['name' => $social[0], 'class' => 'size-4'])
                         </a>
@@ -712,10 +748,10 @@
         </div>
         <div class="border-t border-navy-foreground/10">
             <div class="mx-auto flex max-w-7xl flex-col gap-3 px-5 py-6 text-xs text-navy-foreground/55 sm:flex-row sm:items-center sm:justify-between lg:px-8">
-                <p>© {{ date('Y') }} ميزان. جميع الحقوق محفوظة.</p>
+                <p>© {{ date('Y') }} {{ config('app.name', 'MIZAN') }}. {{ __('marketing.footer.rights') }}</p>
                 <div class="flex gap-5">
-                    <a href="#home" class="transition hover:text-navy-foreground">سياسة الخصوصية</a>
-                    <a href="#home" class="transition hover:text-navy-foreground">الشروط والأحكام</a>
+                    <a href="#home" class="transition hover:text-navy-foreground">{{ __('marketing.footer.privacy') }}</a>
+                    <a href="#home" class="transition hover:text-navy-foreground">{{ __('marketing.footer.terms') }}</a>
                 </div>
             </div>
         </div>

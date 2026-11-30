@@ -41,6 +41,8 @@ new #[Title('Credit memo')] class extends Component
 
     public ?int $contact_id = null;
 
+    public ?int $source_invoice_id = null;
+
     public string $contact_query = '';
 
     public bool $contact_creating = false;
@@ -101,6 +103,7 @@ new #[Title('Credit memo')] class extends Component
 
             $this->creditMemo = $credit_memo->load('lines');
             $this->contact_id = $credit_memo->contact_id;
+            $this->source_invoice_id = $credit_memo->source_invoice_id;
             $this->credit_memo_no = $credit_memo->credit_memo_no;
             $this->credit_memo_date = $credit_memo->credit_memo_date->toDateString();
             $this->sales_rep_id = $credit_memo->sales_rep_id;
@@ -149,6 +152,7 @@ new #[Title('Credit memo')] class extends Component
         }
 
         $this->contact_id = $invoice->contact_id;
+        $this->source_invoice_id = $invoice->id;
         $this->memo = __('Credit for invoice :number', ['number' => $invoice->invoice_no]);
 
         $lines = $invoice->lines->map(fn ($l) => [
@@ -447,6 +451,7 @@ new #[Title('Credit memo')] class extends Component
 
         $this->creditMemo = app(SaveCreditMemo::class)->handle([
             'contact_id' => $validated['contact_id'],
+            'source_invoice_id' => $this->source_invoice_id,
             'sales_rep_id' => $validated['sales_rep_id'] ?: null,
             'credit_memo_no' => $validated['credit_memo_no'],
             'credit_memo_date' => $validated['credit_memo_date'],

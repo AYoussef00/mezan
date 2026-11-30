@@ -69,15 +69,16 @@ final class ZatcaCompanySettings
     {
         $hash = (string) data_get($this->all(), 'previous_invoice_hash', '');
 
-        // ZATCA bootstrap PIH for the first invoice in the chain.
-        return $hash !== '' ? $hash : base64_encode(hash('sha256', '0', true));
+        // Official ZATCA bootstrap PIH for the first invoice in the chain.
+        return $hash !== '' ? $hash : InvoiceHashCalculator::BOOTSTRAP_PIH;
     }
 
     public function hasProductionCredentials(): bool
     {
         return filled(data_get($this->all(), 'csid'))
             && filled(data_get($this->all(), 'secret_encrypted'))
-            && filled(data_get($this->all(), 'certificate'));
+            && filled(data_get($this->all(), 'certificate'))
+            && filled(data_get($this->all(), 'private_key_encrypted'));
     }
 
     public function hasComplianceCredentials(): bool

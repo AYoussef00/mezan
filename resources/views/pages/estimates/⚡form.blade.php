@@ -83,6 +83,7 @@ new #[Title('Estimate')] class extends Component
 
     public function mount(Company $company, ?Estimate $estimate = null): void
     {
+        abort_unless((bool) ($company->features_estimates ?? true), 404);
         $this->company = $company;
 
         if ($estimate && $estimate->exists) {

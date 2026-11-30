@@ -30,7 +30,7 @@ class TransferResource extends JsonResource
             'from_fx_rate' => $this->from_fx_rate,
             'to_fx_rate' => $this->to_fx_rate,
             'home_amount_cents' => $this->home_amount_cents !== null ? (int) $this->home_amount_cents : null,
-            'status' => $this->status?->value,
+            'status' => $this->status->value,
             'posted_at' => optional($this->posted_at)->toIso8601String(),
             'journal_entry_id' => $this->journal_entry_id,
         ];

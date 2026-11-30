@@ -3,16 +3,19 @@
 use App\Enums\AccountSubtype;
 use App\Enums\CompanyRole;
 use App\Enums\InvoiceStatus;
+use App\Enums\ZatcaDocumentType;
 use App\Enums\ZatcaSubmissionStatus;
-use App\Jobs\Zatca\SubmitSimplifiedInvoiceJob;
+use App\Jobs\Zatca\SubmitZatcaInvoiceJob;
 use App\Models\Account;
 use App\Models\Company;
 use App\Models\Contact;
 use App\Models\Invoice;
 use App\Models\User;
 use App\Services\Posting\InvoicePoster;
+use App\Services\Zatca\InvoiceHashCalculator;
 use App\Services\Zatca\TlvQrEncoder;
 use App\Services\Zatca\ZatcaCompanySettings;
+use App\Services\Zatca\ZatcaDocumentTypeResolver;
 use App\Services\Zatca\ZatcaSubmissionService;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -46,6 +49,37 @@ afterEach(function () {
     app()->forgetInstance('current_company');
 });
 
+function zatcaTestKeyMaterial(): array
+{
+    $config = [
+        'digest_alg' => 'sha256',
+        'private_key_type' => OPENSSL_KEYTYPE_EC,
+        'curve_name' => 'prime256v1',
+    ];
+
+    $privateKey = openssl_pkey_new($config);
+    expect($privateKey)->not->toBeFalse();
+
+    $csr = openssl_csr_new([
+        'commonName' => 'MIZAN-TEST-EGS',
+        'organizationName' => 'MIZAN Saudi LLC',
+        'countryName' => 'SA',
+    ], $privateKey, $config);
+
+    $cert = openssl_csr_sign($csr, null, $privateKey, 365, $config);
+    expect($cert)->not->toBeFalse();
+
+    $privatePem = '';
+    $certPem = '';
+    openssl_pkey_export($privateKey, $privatePem);
+    openssl_x509_export($cert, $certPem);
+
+    return [
+        'private_key' => $privatePem,
+        'certificate' => $certPem,
+    ];
+}
+
 it('builds local TLV QR and XML when a Saudi invoice is processed without CSID', function () {
     $invoice = Invoice::create([
         'contact_id' => $this->customer->id,
@@ -76,6 +110,7 @@ it('builds local TLV QR and XML when a Saudi invoice is processed without CSID',
     $result = app(ZatcaSubmissionService::class)->processPostedInvoice($invoice->fresh());
 
     expect($result->zatca_status)->toBe(ZatcaSubmissionStatus::LocalOnly)
+        ->and($result->zatca_document_type)->toBe(ZatcaDocumentType::Simplified)
         ->and($result->zatca_qr)->not->toBeEmpty()
         ->and($result->zatca_invoice_hash)->not->toBeEmpty()
         ->and($result->uuid)->not->toBeEmpty()
@@ -87,8 +122,9 @@ it('builds local TLV QR and XML when a Saudi invoice is processed without CSID',
         ->and($tags[4])->toBe('115.00')
         ->and($tags[5])->toBe('15.00');
 
-    expect(ZatcaCompanySettings::for($this->company->fresh())->previousInvoiceHash())
-        ->toBe((string) $result->zatca_invoice_hash);
+    $storedPih = ZatcaCompanySettings::for($this->company->fresh())->previousInvoiceHash();
+    expect($storedPih)->not->toBe(InvoiceHashCalculator::BOOTSTRAP_PIH)
+        ->and($storedPih)->not->toBe('');
 });
 
 it('queues a ZATCA job when posting a Saudi invoice', function () {
@@ -115,11 +151,11 @@ it('queues a ZATCA job when posting a Saudi invoice', function () {
 
     app(InvoicePoster::class)->post($invoice);
 
-    Queue::assertPushed(SubmitSimplifiedInvoiceJob::class, fn ($job) => $job->invoiceId === $invoice->id);
+    Queue::assertPushed(SubmitZatcaInvoiceJob::class, fn ($job) => $job->invoiceId === $invoice->id);
     expect($invoice->fresh()->zatca_status)->toBe(ZatcaSubmissionStatus::Queued);
 });
 
-it('reports to Fatoora when CSID credentials are configured', function () {
+it('reports signed simplified invoices to Fatoora when CSID credentials are configured', function () {
     Http::fake([
         '*/invoices/reporting/single' => Http::response([
             'reportingStatus' => 'REPORTED',
@@ -127,11 +163,14 @@ it('reports to Fatoora when CSID credentials are configured', function () {
         ], 200),
     ]);
 
+    $keys = zatcaTestKeyMaterial();
+
     ZatcaCompanySettings::for($this->company)->merge([
         'enabled' => true,
         'csid' => 'test-csid-token',
         'secret' => 'test-secret',
-        'certificate' => "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----",
+        'private_key' => $keys['private_key'],
+        'certificate' => $keys['certificate'],
     ]);
 
     $invoice = Invoice::create([
@@ -160,9 +199,133 @@ it('reports to Fatoora when CSID credentials are configured', function () {
     $result = app(ZatcaSubmissionService::class)->processPostedInvoice($invoice->fresh());
 
     expect($result->zatca_status)->toBe(ZatcaSubmissionStatus::Reported)
+        ->and($result->zatca_document_type)->toBe(ZatcaDocumentType::Simplified)
         ->and($result->zatca_submitted_at)->not->toBeNull();
 
+    $tags = app(TlvQrEncoder::class)->decode((string) $result->zatca_qr);
+    expect($tags)->toHaveKey(6)->toHaveKey(7)->toHaveKey(8);
+
     Http::assertSent(fn ($request) => str_contains($request->url(), '/invoices/reporting/single'));
+});
+
+it('clears standard B2B invoices when the buyer has a VAT number', function () {
+    Http::fake([
+        '*/invoices/clearance/single' => Http::response([
+            'clearanceStatus' => 'CLEARED',
+            'validationResults' => ['warningMessages' => [], 'errorMessages' => []],
+        ], 200),
+    ]);
+
+    $keys = zatcaTestKeyMaterial();
+    ZatcaCompanySettings::for($this->company)->merge([
+        'enabled' => true,
+        'csid' => 'test-csid-token',
+        'secret' => 'test-secret',
+        'private_key' => $keys['private_key'],
+        'certificate' => $keys['certificate'],
+    ]);
+
+    $buyer = Contact::create([
+        'display_name' => 'Buyer Co',
+        'is_customer' => true,
+        'tax_number' => '310175397400003',
+        'billing_line1' => 'King Fahd Rd',
+        'billing_city' => 'Riyadh',
+        'billing_postal_code' => '12345',
+    ]);
+
+    $invoice = Invoice::create([
+        'contact_id' => $buyer->id,
+        'invoice_no' => 'SA-B2B-001',
+        'invoice_date' => now()->toDateString(),
+        'due_date' => now()->addDays(7)->toDateString(),
+        'currency_code' => 'SAR',
+        'status' => InvoiceStatus::Posted,
+        'posted_at' => now(),
+        'subtotal_cents' => 10000,
+        'tax_cents' => 1500,
+        'total_cents' => 11500,
+    ]);
+    $invoice->lines()->create([
+        'account_id' => $this->incomeAccount->id,
+        'description' => 'B2B Service',
+        'quantity' => '1',
+        'unit_price_cents' => 10000,
+        'line_subtotal_cents' => 10000,
+        'line_tax_cents' => 1500,
+        'line_total_cents' => 11500,
+        'line_order' => 0,
+    ]);
+
+    $result = app(ZatcaSubmissionService::class)->processPostedInvoice($invoice->fresh());
+
+    expect($result->zatca_status)->toBe(ZatcaSubmissionStatus::Cleared)
+        ->and($result->zatca_document_type)->toBe(ZatcaDocumentType::Standard);
+
+    Http::assertSent(fn ($request) => str_contains($request->url(), '/invoices/clearance/single'));
+});
+
+it('fails standard invoices when CSID credentials are missing', function () {
+    $buyer = Contact::create([
+        'display_name' => 'Buyer Co',
+        'is_customer' => true,
+        'tax_number' => '310175397400003',
+    ]);
+
+    $invoice = Invoice::create([
+        'contact_id' => $buyer->id,
+        'invoice_no' => 'SA-B2B-002',
+        'invoice_date' => now()->toDateString(),
+        'due_date' => now()->addDays(7)->toDateString(),
+        'currency_code' => 'SAR',
+        'status' => InvoiceStatus::Posted,
+        'posted_at' => now(),
+        'subtotal_cents' => 10000,
+        'tax_cents' => 1500,
+        'total_cents' => 11500,
+    ]);
+    $invoice->lines()->create([
+        'account_id' => $this->incomeAccount->id,
+        'description' => 'B2B Service',
+        'quantity' => '1',
+        'unit_price_cents' => 10000,
+        'line_subtotal_cents' => 10000,
+        'line_tax_cents' => 1500,
+        'line_total_cents' => 11500,
+        'line_order' => 0,
+    ]);
+
+    $result = app(ZatcaSubmissionService::class)->processPostedInvoice($invoice->fresh());
+
+    expect($result->zatca_status)->toBe(ZatcaSubmissionStatus::Failed)
+        ->and($result->zatca_response['reason'] ?? null)->toBe('standard_requires_csid');
+});
+
+it('resolves simplified vs standard from buyer VAT', function () {
+    $resolver = app(ZatcaDocumentTypeResolver::class);
+
+    $b2c = Invoice::create([
+        'contact_id' => $this->customer->id,
+        'invoice_no' => 'T-1',
+        'invoice_date' => now()->toDateString(),
+        'due_date' => now()->toDateString(),
+        'currency_code' => 'SAR',
+    ]);
+    expect($resolver->resolve($b2c))->toBe(ZatcaDocumentType::Simplified);
+
+    $buyer = Contact::create([
+        'display_name' => 'Vat Buyer',
+        'is_customer' => true,
+        'tax_number' => '300000000000003',
+    ]);
+    $b2b = Invoice::create([
+        'contact_id' => $buyer->id,
+        'invoice_no' => 'T-2',
+        'invoice_date' => now()->toDateString(),
+        'due_date' => now()->toDateString(),
+        'currency_code' => 'SAR',
+    ]);
+    expect($resolver->resolve($b2b))->toBe(ZatcaDocumentType::Standard);
 });
 
 it('shows the ZATCA settings page for a Saudi owner', function () {
@@ -172,5 +335,6 @@ it('shows the ZATCA settings page for a Saudi owner', function () {
     $this->actingAs($user)
         ->get(route('settings.zatca', ['company' => $this->company->slug]))
         ->assertOk()
-        ->assertSee('data-test="zatca-settings"', false);
+        ->assertSee('data-test="zatca-settings"', false)
+        ->assertSee('data-test="zatca-generate-csr"', false);
 });

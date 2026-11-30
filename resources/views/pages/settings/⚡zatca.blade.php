@@ -30,6 +30,8 @@ new #[Title('ZATCA e-invoicing')] class extends Component {
 
     public string $manual_certificate = '';
 
+    public string $manual_private_key = '';
+
     public ?string $lastError = null;
 
     public ?string $lastSuccess = null;
@@ -133,7 +135,7 @@ new #[Title('ZATCA e-invoicing')] class extends Component {
 
             $this->otp = '';
             $this->company->refresh();
-            $this->lastSuccess = __('Compliance CSID stored. Simplified invoices can now be reported after posting.');
+            $this->lastSuccess = __('Compliance CSID stored. Posted invoices can now be reported (B2C) or cleared (B2B) after signing.');
             $this->lastError = null;
         } catch (\Throwable $e) {
             $this->lastError = $e->getMessage();
@@ -146,13 +148,15 @@ new #[Title('ZATCA e-invoicing')] class extends Component {
         $this->validate([
             'manual_csid' => ['required', 'string'],
             'manual_secret' => ['required', 'string'],
-            'manual_certificate' => ['nullable', 'string'],
+            'manual_certificate' => ['required', 'string'],
+            'manual_private_key' => ['required', 'string'],
         ]);
 
         ZatcaCompanySettings::for($this->company)->merge([
             'csid' => $this->manual_csid,
             'secret' => $this->manual_secret,
-            'certificate' => $this->manual_certificate !== '' ? $this->manual_certificate : null,
+            'certificate' => $this->manual_certificate,
+            'private_key' => $this->manual_private_key,
             'enabled' => true,
         ]);
 
@@ -160,6 +164,7 @@ new #[Title('ZATCA e-invoicing')] class extends Component {
         $this->manual_csid = '';
         $this->manual_secret = '';
         $this->manual_certificate = '';
+        $this->manual_private_key = '';
         $this->company->refresh();
         $this->lastSuccess = __('CSID credentials saved.');
         $this->lastError = null;
@@ -184,7 +189,7 @@ new #[Title('ZATCA e-invoicing')] class extends Component {
 
     <x-pages::settings.layout
         :heading="__('ZATCA e-invoicing')"
-        :subheading="__('Connect MIZAN to Fatoora for simplified (B2C) tax invoices: TLV QR on every posted invoice, and optional reporting once a CSID is onboarded.')"
+        :subheading="__('Connect your own Fatoora credentials in MIZAN. Simplified (B2C) invoices are reported after posting; standard (B2B) invoices are cleared before delivery once signing is ready.')"
         contentClass="max-w-3xl"
     >
         <div class="space-y-8" data-test="zatca-settings">
@@ -195,6 +200,10 @@ new #[Title('ZATCA e-invoicing')] class extends Component {
                 <flux:callout variant="danger" icon="exclamation-triangle">{{ $lastError }}</flux:callout>
             @endif
 
+            <flux:callout variant="secondary" icon="information-circle">
+                {{ __('Each organization links its own ZATCA device certificate here. Start in Simulation, then switch to Production after successful test invoices.') }}
+            </flux:callout>
+
             <div class="rounded-lg border border-border p-4 space-y-4">
                 <flux:heading size="sm">{{ __('Seller profile') }}</flux:heading>
                 <flux:text class="text-sm text-muted-foreground">
@@ -202,7 +211,7 @@ new #[Title('ZATCA e-invoicing')] class extends Component {
                     <span class="font-medium text-foreground">{{ $vatNumber ?: __('Not set — add it on the company profile') }}</span>
                 </flux:text>
 
-                <flux:switch wire:model.live="enabled" :label="__('Enable ZATCA reporting')" />
+                <flux:switch wire:model.live="enabled" :label="__('Enable ZATCA e-invoicing')" />
 
                 <flux:select wire:model="environment" :label="__('Environment')">
                     @foreach ($environments as $env)
@@ -214,40 +223,41 @@ new #[Title('ZATCA e-invoicing')] class extends Component {
                 <flux:input wire:model="crn" :label="__('Commercial registration (CRN)')" />
                 <flux:input wire:model="egs_serial" :label="__('EGS device serial')" :description="__('Leave blank to auto-generate when creating a CSR.')" />
 
-                <flux:button variant="primary" wire:click="saveProfile">{{ __('Save') }}</flux:button>
+                <flux:button variant="primary" wire:click="saveProfile" data-test="zatca-save-profile">{{ __('Save') }}</flux:button>
             </div>
 
             <div class="rounded-lg border border-border p-4 space-y-4">
-                <flux:heading size="sm">{{ __('Onboarding') }}</flux:heading>
+                <flux:heading size="sm">{{ __('Self-serve onboarding') }}</flux:heading>
                 <flux:text class="text-sm text-muted-foreground">
-                    {{ __('1) Generate a CSR. 2) In the Fatoora portal, create an OTP for this EGS. 3) Request a compliance CSID below.') }}
+                    {{ __('1) Generate a CSR in MIZAN. 2) In the Fatoora portal, create an OTP for this EGS unit. 3) Paste the OTP below to request a compliance CSID. Keep the certificate with the CSID for XAdES signing.') }}
                 </flux:text>
 
                 <div class="flex flex-wrap gap-3">
-                    <flux:button wire:click="generateCsr" variant="filled">{{ __('Generate CSR') }}</flux:button>
+                    <flux:button wire:click="generateCsr" variant="filled" data-test="zatca-generate-csr">{{ __('Generate CSR') }}</flux:button>
                 </div>
 
                 @if ($hasCsr)
                     <flux:badge color="green" size="sm">{{ __('CSR on file') }}</flux:badge>
-                    <flux:input wire:model="otp" :label="__('Fatoora OTP')" autocomplete="one-time-code" />
-                    <flux:button wire:click="requestComplianceCsid" variant="primary">{{ __('Request compliance CSID') }}</flux:button>
+                    <flux:input wire:model="otp" :label="__('Fatoora OTP')" autocomplete="one-time-code" data-test="zatca-otp" />
+                    <flux:button wire:click="requestComplianceCsid" variant="primary" data-test="zatca-request-csid">{{ __('Request compliance CSID') }}</flux:button>
                 @endif
 
                 @if ($hasCredentials)
-                    <flux:badge color="green">{{ __('CSID configured — reporting enabled') }}</flux:badge>
+                    <flux:badge color="green" data-test="zatca-csid-ready">{{ __('CSID configured — B2C reporting and B2B clearance enabled') }}</flux:badge>
                 @else
-                    <flux:badge color="zinc">{{ __('No CSID yet — QR will still be generated locally') }}</flux:badge>
+                    <flux:badge color="zinc">{{ __('No CSID yet — B2C QR can still be generated locally; B2B needs credentials') }}</flux:badge>
                 @endif
             </div>
 
             <div class="rounded-lg border border-border p-4 space-y-4">
                 <flux:heading size="sm">{{ __('Paste existing CSID') }}</flux:heading>
                 <flux:text class="text-sm text-muted-foreground">
-                    {{ __('If you already completed onboarding outside MIZAN, paste the binary security token (CSID), secret, and certificate PEM.') }}
+                    {{ __('If you already completed onboarding in Fatoora, paste the binary security token (CSID), secret, and certificate PEM used for signing.') }}
                 </flux:text>
                 <flux:textarea wire:model="manual_csid" :label="__('CSID / binary security token')" rows="3" />
                 <flux:input wire:model="manual_secret" type="password" :label="__('Secret')" viewable />
-                <flux:textarea wire:model="manual_certificate" :label="__('Certificate PEM (optional)')" rows="4" />
+                <flux:textarea wire:model="manual_certificate" :label="__('Certificate PEM (required for XAdES)')" rows="4" />
+                <flux:textarea wire:model="manual_private_key" :label="__('Private key PEM (required for XAdES)')" rows="4" />
                 <flux:button wire:click="saveManualCredentials" variant="primary">{{ __('Save credentials') }}</flux:button>
             </div>
         </div>

@@ -259,12 +259,6 @@ parameters:
 			path: app/Http/Controllers/Api/V1/AccountController.php
 
 		-
-			message: '#^Using nullsafe property access on non\-nullable type string\. Use \-\> instead\.$#'
-			identifier: nullsafe.neverNull
-			count: 2
-			path: app/Http/Controllers/Api/V1/AccountController.php
-
-		-
 			message: '#^Parameter \#1 \$query of method App\\Http\\Controllers\\Api\\V1\\AssetCategoryController\:\:applyApiListFilters\(\) expects Illuminate\\Database\\Eloquent\\Builder\<Illuminate\\Database\\Eloquent\\Model\>, Illuminate\\Database\\Eloquent\\Builder\<App\\Models\\AssetCategory\> given\.$#'
 			identifier: argument.type
 			count: 1
@@ -601,20 +595,8 @@ parameters:
 			path: app/Http/Resources/Api/V1/AccountResource.php
 
 		-
-			message: '#^Using nullsafe property access on non\-nullable type string\. Use \-\> instead\.$#'
-			identifier: nullsafe.neverNull
-			count: 3
-			path: app/Http/Resources/Api/V1/AccountResource.php
-
-		-
 			message: '#^Cannot access property \$value on string\.$#'
 			identifier: property.nonObject
-			count: 1
-			path: app/Http/Resources/Api/V1/AssetResource.php
-
-		-
-			message: '#^Using nullsafe property access on non\-nullable type string\. Use \-\> instead\.$#'
-			identifier: nullsafe.neverNull
 			count: 1
 			path: app/Http/Resources/Api/V1/AssetResource.php
 
@@ -625,20 +607,8 @@ parameters:
 			path: app/Http/Resources/Api/V1/BankReconciliationResource.php
 
 		-
-			message: '#^Using nullsafe property access on non\-nullable type string\. Use \-\> instead\.$#'
-			identifier: nullsafe.neverNull
-			count: 1
-			path: app/Http/Resources/Api/V1/BankReconciliationResource.php
-
-		-
 			message: '#^Cannot access property \$value on string\.$#'
 			identifier: property.nonObject
-			count: 2
-			path: app/Http/Resources/Api/V1/BillPaymentResource.php
-
-		-
-			message: '#^Using nullsafe property access on non\-nullable type string\. Use \-\> instead\.$#'
-			identifier: nullsafe.neverNull
 			count: 2
 			path: app/Http/Resources/Api/V1/BillPaymentResource.php
 
@@ -649,20 +619,8 @@ parameters:
 			path: app/Http/Resources/Api/V1/BillResource.php
 
 		-
-			message: '#^Using nullsafe property access on non\-nullable type string\. Use \-\> instead\.$#'
-			identifier: nullsafe.neverNull
-			count: 2
-			path: app/Http/Resources/Api/V1/BillResource.php
-
-		-
 			message: '#^Cannot access property \$value on string\.$#'
 			identifier: property.nonObject
-			count: 1
-			path: app/Http/Resources/Api/V1/DepositResource.php
-
-		-
-			message: '#^Using nullsafe property access on non\-nullable type string\. Use \-\> instead\.$#'
-			identifier: nullsafe.neverNull
 			count: 1
 			path: app/Http/Resources/Api/V1/DepositResource.php
 
@@ -673,20 +631,8 @@ parameters:
 			path: app/Http/Resources/Api/V1/StockAdjustmentResource.php
 
 		-
-			message: '#^Using nullsafe property access on non\-nullable type string\. Use \-\> instead\.$#'
-			identifier: nullsafe.neverNull
-			count: 1
-			path: app/Http/Resources/Api/V1/StockAdjustmentResource.php
-
-		-
 			message: '#^Cannot access property \$value on string\.$#'
 			identifier: property.nonObject
-			count: 2
-			path: app/Http/Resources/Api/V1/TaxReturnPaymentResource.php
-
-		-
-			message: '#^Using nullsafe property access on non\-nullable type string\. Use \-\> instead\.$#'
-			identifier: nullsafe.neverNull
 			count: 2
 			path: app/Http/Resources/Api/V1/TaxReturnPaymentResource.php
 
@@ -697,20 +643,8 @@ parameters:
 			path: app/Http/Resources/Api/V1/TaxReturnResource.php
 
 		-
-			message: '#^Using nullsafe property access on non\-nullable type string\. Use \-\> instead\.$#'
-			identifier: nullsafe.neverNull
-			count: 1
-			path: app/Http/Resources/Api/V1/TaxReturnResource.php
-
-		-
 			message: '#^Cannot access property \$value on string\.$#'
 			identifier: property.nonObject
-			count: 1
-			path: app/Http/Resources/Api/V1/TransferResource.php
-
-		-
-			message: '#^Using nullsafe property access on non\-nullable type string\. Use \-\> instead\.$#'
-			identifier: nullsafe.neverNull
 			count: 1
 			path: app/Http/Resources/Api/V1/TransferResource.php
 

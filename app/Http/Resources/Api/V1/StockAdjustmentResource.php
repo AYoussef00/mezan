@@ -20,7 +20,7 @@ class StockAdjustmentResource extends JsonResource
             'id' => $this->id,
             'adjustment_no' => $this->adjustment_no,
             'adjustment_date' => optional($this->adjustment_date)->toDateString(),
-            'reason' => $this->reason?->value,
+            'reason' => $this->reason->value,
             'notes' => $this->notes,
             'journal_entry_id' => $this->journal_entry_id,
             'posted_at' => optional($this->posted_at)->toIso8601String(),

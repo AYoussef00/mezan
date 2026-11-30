@@ -3,6 +3,8 @@
 namespace App\Http\Responses\Concerns;
 
 use Illuminate\Support\Facades\URL;
+use Symfony\Component\HttpFoundation\Cookie;
+use Symfony\Component\HttpFoundation\Response;
 
 trait RedirectsToCurrentCompany
 {
@@ -28,5 +30,26 @@ trait RedirectsToCurrentCompany
         }
 
         return $user->currentCompany ?? $user->personalCompany();
+    }
+
+    /**
+     * Start every login with sidebar groups collapsed. The client cookie is
+     * rewritten as the user opens groups during the session.
+     */
+    protected function withCollapsedSidebarGroups(Response $response): Response
+    {
+        $response->headers->setCookie(Cookie::create(
+            'sidebar_groups',
+            '',
+            now()->addYear()->getTimestamp(),
+            '/',
+            null,
+            null,
+            false,
+            false,
+            Cookie::SAMESITE_LAX,
+        ));
+
+        return $response;
     }
 }

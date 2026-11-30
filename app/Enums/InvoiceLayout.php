@@ -12,12 +12,14 @@ enum InvoiceLayout: string
 {
     case Classic = 'classic';
     case Airy = 'airy';
+    case Mono = 'mono';
 
     public function label(): string
     {
         return match ($this) {
             self::Classic => __('Classic'),
             self::Airy => __('Airy'),
+            self::Mono => __('Mono'),
         };
     }
 
@@ -26,6 +28,7 @@ enum InvoiceLayout: string
         return match ($this) {
             self::Classic => __('Boxed header, bill-to and ship-to side by side'),
             self::Airy => __('Open layout, logo top right, balance due'),
+            self::Mono => __('Typewriter layout with bracket labels and clean totals'),
         };
     }
 
@@ -37,6 +40,7 @@ enum InvoiceLayout: string
         return match ($this) {
             self::Classic => 'pdf.invoices.invoice',
             self::Airy => 'pdf.invoices.airy',
+            self::Mono => 'pdf.invoices.mono',
         };
     }
 }

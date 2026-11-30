@@ -466,8 +466,8 @@ it('prints the document discount between the subtotal and the tax', function () 
     expect($html)->toContain('<td>Discount</td>')
         ->and($html)->toContain('-10.00')
         ->and($html)->toContain('$42.50')
-        ->and(strpos($html, '>Subtotal<'))->toBeLessThan(strpos($html, '>Discount<'))
-        ->and(strpos($html, '>Discount<'))->toBeLessThan(strpos($html, '>Total<'));
+        ->and(strpos($html, '<td>Subtotal</td>'))->toBeLessThan(strpos($html, '<td>Discount</td>'))
+        ->and(strpos($html, '<td>Discount</td>'))->toBeLessThan(strpos($html, '<td>Total</td>'));
 });
 
 it('prints credits and write-offs and the balance they leave', function () {
@@ -482,12 +482,12 @@ it('prints credits and write-offs and the balance they leave', function () {
     expect($render())
         ->toContain('<td>Credits and adjustments</td>')->toContain('20.00')
         ->toContain('<td>Balance Due</td>')->toContain('$32.50')
-        ->not->toContain('>Paid<');
+        ->not->toContain('<td>Payment</td>');
 
     // With a payment as well, both lines explain the balance.
     $invoice->forceFill(['amount_paid_cents' => 1000])->save();
     expect($render())
-        ->toContain('<td>Paid</td>')->toContain('10.00')
+        ->toContain('<td>Payment</td>')->toContain('10.00')
         ->toContain('<td>Credits and adjustments</td>')
         ->toContain('$22.50');
 });
@@ -496,7 +496,7 @@ it('prints the payment instructions while the invoice has a balance', function (
     $invoice = makePostedInvoice($this);
     $render = fn () => app(InvoicePdfRenderer::class)->html($this->company, $invoice->fresh());
 
-    expect($render())->not->toContain('How to pay');
+    expect($render())->not->toContain('Bank Info');
 
     $this->company->invoiceSettingsOrNew()->forceFill([
         'company_id' => $this->company->id,
@@ -505,10 +505,10 @@ it('prints the payment instructions while the invoice has a balance', function (
     $this->company->unsetRelation('invoiceSettings');
 
     expect($render())
-        ->toContain('<div class="how-to-pay-label">How to pay</div>')
+        ->toContain('[ Bank Info ]')
         ->toContain("Interac e-Transfer to billing@example.test\nReference: your invoice number");
 
     // Paid in full: nothing left to pay, so no instructions — as in the portal.
     $invoice->forceFill(['amount_paid_cents' => $invoice->total_cents])->save();
-    expect($render())->not->toContain('How to pay');
+    expect($render())->not->toContain('Bank Info');
 });

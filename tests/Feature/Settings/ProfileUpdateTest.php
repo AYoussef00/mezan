@@ -28,6 +28,24 @@ test('profile information can be updated', function () {
     expect($user->email_verified_at)->toBeNull();
 });
 
+test('system language can be switched to arabic without a server error', function () {
+    $user = User::factory()->create(['locale' => 'en']);
+
+    $this->actingAs($user);
+
+    Livewire::test('pages::settings.profile')
+        ->set('name', $user->name)
+        ->set('email', $user->email)
+        ->set('locale', 'ar')
+        ->call('updateProfileInformation')
+        ->assertHasNoErrors()
+        ->assertRedirect(route('profile.edit'));
+
+    expect($user->fresh()->locale)->toBe('ar');
+
+    $this->get(route('profile.edit'))->assertOk();
+});
+
 test('email verification status is unchanged when email address is unchanged', function () {
     $user = User::factory()->create();
 

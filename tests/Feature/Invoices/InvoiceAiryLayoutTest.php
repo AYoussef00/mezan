@@ -106,8 +106,11 @@ it('prints with the Airy layout when the invoice style uses it', function () {
     expect(substr(app(InvoicePdfRenderer::class)->raw($this->company->fresh(), $this->invoice), 0, 4))->toBe('%PDF');
 });
 
-it('keeps the classic layout when there is no style, or the style is classic', function () {
-    expect(($this->html)())->toContain('Ship To')->not->toContain('Invoice to');
+it('uses mono when there is no style, and classic when the style is classic', function () {
+    expect(($this->html)())
+        ->toContain('font-family: DejaVu Sans Mono')
+        ->toContain('[')
+        ->not->toContain('Invoice to');
 
     app(SaveFormStyle::class)->handle(['name' => 'Plain', 'layout' => InvoiceLayout::Classic, 'is_default' => true, 'is_active' => true]);
 

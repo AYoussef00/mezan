@@ -12,16 +12,24 @@ trait ProfileValidationRules
     /**
      * Get the validation rules used to validate user profiles.
      *
+     * @param  bool  $withPhone  Livewire pages must opt in — validating `phone`
+     *                           when the component has no `$phone` property throws
+     *                           and surfaces as a 500 (e.g. settings/profile).
      * @return array<string, array<int, ValidationRule|array<mixed>|string>>
      */
-    protected function profileRules(?int $userId = null): array
+    protected function profileRules(?int $userId = null, bool $withPhone = false): array
     {
-        return [
+        $rules = [
             'name' => $this->nameRules(),
             'email' => $this->emailRules($userId),
-            'phone' => $this->phoneRules(required: false),
             'locale' => ['nullable', 'string', Rule::in(array_merge([''], Locales::codes()))],
         ];
+
+        if ($withPhone) {
+            $rules['phone'] = $this->phoneRules(required: false);
+        }
+
+        return $rules;
     }
 
     /**

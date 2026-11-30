@@ -21,7 +21,7 @@ new #[Title('Form styles')] class extends Component
 
     public string $f_name = '';
 
-    public string $f_layout = InvoiceLayout::Classic->value;
+    public string $f_layout = InvoiceLayout::Mono->value;
 
     public bool $f_show_logo = true;
 
@@ -57,7 +57,7 @@ new #[Title('Form styles')] class extends Component
 
         $this->editingId = $s->id;
         $this->f_name = $s->name;
-        $this->f_layout = ($s->layout ?? InvoiceLayout::Classic)->value;
+        $this->f_layout = ($s->layout ?? InvoiceLayout::Mono)->value;
         $this->f_show_logo = $s->show_logo;
         $this->f_accent_color = $s->accent_color ?? '';
         $this->f_footer_message = $s->footer_message ?? '';
@@ -132,7 +132,7 @@ new #[Title('Form styles')] class extends Component
                     @forelse ($this->styles as $s)
                         <tr data-test="style-row" class="@if(! $s->is_active) opacity-50 @endif">
                             <td class="px-4 py-2">{{ $s->name }}</td>
-                            <td class="px-4 py-2" data-test="style-layout-cell">{{ ($s->layout ?? InvoiceLayout::Classic)->label() }}</td>
+                            <td class="px-4 py-2" data-test="style-layout-cell">{{ ($s->layout ?? InvoiceLayout::Mono)->label() }}</td>
                             <td class="px-4 py-2 text-center">
                                 @if ($s->is_default)
                                     <flux:badge color="emerald" size="sm" data-test="style-default-badge">{{ __('Default') }}</flux:badge>

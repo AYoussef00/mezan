@@ -752,7 +752,7 @@
         </div>
         <div class="border-t border-navy-foreground/10">
             <div class="mx-auto flex max-w-7xl flex-col gap-3 px-5 py-6 text-xs text-navy-foreground/55 sm:flex-row sm:items-center sm:justify-between lg:px-8">
-                <p>© {{ date('Y') }} {{ config('app.name', 'MIZAN') }}. {{ __('marketing.footer.rights') }}</p>
+                <p>© {{ date('Y') }} {{ config('app.name', 'mezan') }}. {{ __('marketing.footer.rights') }}</p>
                 <div class="flex gap-5">
                     <a href="#home" class="transition hover:text-navy-foreground">{{ __('marketing.footer.privacy') }}</a>
                     <a href="#home" class="transition hover:text-navy-foreground">{{ __('marketing.footer.terms') }}</a>

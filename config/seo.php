@@ -1,15 +1,15 @@
 <?php
 
 /**
- * Public marketing SEO defaults for MIZAN.
- * Measurement IDs stay empty unless set in the environment — never invent them.
+ * Public marketing SEO defaults for mezan.
+ * Measurement IDs stay empty unless set in the environment. Never invent them.
  */
 return [
 
-    'site_name' => 'ميزان',
-    'site_name_en' => 'MIZAN',
-    'default_title' => 'برنامج محاسبة سحابي للشركات في السعودية | ميزان',
-    'default_description' => 'ميزان نظام محاسبي سحابي يساعد المنشآت في السعودية على إدارة الحسابات والفواتير والمبيعات والمشتريات ومتابعة التقارير المالية من مكان واحد.',
+    'site_name' => 'mezan',
+    'site_name_en' => 'mezan',
+    'default_title' => 'برنامج محاسبة سحابي للشركات في السعودية | mezan',
+    'default_description' => 'mezan نظام محاسبي سحابي يساعد المنشآت في السعودية على إدارة الحسابات والفواتير والمبيعات والمشتريات ومتابعة التقارير المالية من مكان واحد.',
 
     /*
     | Absolute path under /public. Prefer a dedicated 1200×630 asset when available.

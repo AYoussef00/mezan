@@ -128,7 +128,7 @@ new #[Title('Site Admin — Users')] class extends Component {
         $user = User::findOrFail($this->editingId);
 
         $validated = $this->validate([
-            ...$this->profileRules($user->id),
+            ...$this->profileRules($user->id, withPhone: true),
             'subscription_plan_id' => [
                 'nullable',
                 'integer',

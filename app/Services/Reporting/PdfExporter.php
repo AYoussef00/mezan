@@ -5,7 +5,6 @@ namespace App\Services\Reporting;
 use App\Support\Reporting\ArabicPdfText;
 use App\Support\Reporting\DomPdfFonts;
 use Barryvdh\DomPDF\Facade\Pdf;
-use Barryvdh\DomPDF\PDF as DomPdf;
 use Illuminate\Http\Response;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
@@ -26,7 +25,7 @@ class PdfExporter
      */
     public function raw(string $view, array $data): string
     {
-        return $this->make($view, $data)->output();
+        return $this->render($view, $data);
     }
 
     public function download(string $view, array $data, string $filename): BinaryFileResponse
@@ -34,7 +33,9 @@ class PdfExporter
         $tmp = $this->tempFile();
 
         try {
-            $this->make($view, $data)->save($tmp);
+            if (file_put_contents($tmp, $this->render($view, $data)) === false) {
+                throw new \RuntimeException('Could not write the PDF to a temporary file.');
+            }
         } catch (\Throwable $e) {
             @unlink($tmp);
 
@@ -84,27 +85,34 @@ class PdfExporter
      */
     public function inline(string $view, array $data, string $filename): Response
     {
-        return new Response($this->make($view, $data)->output(), 200, [
+        return new Response($this->render($view, $data), 200, [
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => 'inline; filename="'.$filename.'"',
+            'Cache-Control' => 'no-store, no-cache, must-revalidate',
         ]);
     }
 
     /**
-     * Shape Arabic text for DomPDF, then load the HTML. DomPDF has no Arabic
-     * joining / BiDi, so customer names and translated labels would otherwise
-     * print reversed and disconnected.
+     * Shape Arabic text for DomPDF, load fonts safely, and return PDF bytes.
      *
      * @param  array<string, mixed>  $data
      */
-    private function make(string $view, array $data): DomPdf
+    private function render(string $view, array $data): string
     {
-        DomPdfFonts::ensureReady();
+        DomPdfFonts::prepare();
 
         $html = ArabicPdfText::shapeHtml(view($view, $data)->render());
 
-        // DejaVu Sans carries Arabic presentation forms; without it DomPDF falls
-        // back to Helvetica and Arabic invoices render as an empty PDF.
-        return Pdf::loadHTML($html)->setOption(['defaultFont' => 'DejaVu Sans']);
+        $bytes = Pdf::setOption(DomPdfFonts::runtimeOptions())
+            ->loadHTML($html)
+            ->output();
+
+        if (strlen($bytes) < 5_000) {
+            throw new \RuntimeException(
+                'PDF output was unexpectedly small ('.strlen($bytes).' bytes). DomPDF likely failed to load DejaVu fonts — delete storage/fonts/installed-fonts.json and restart the app.'
+            );
+        }
+
+        return $bytes;
     }
 }

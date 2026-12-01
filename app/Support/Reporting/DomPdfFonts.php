@@ -3,14 +3,13 @@
 namespace App\Support\Reporting;
 
 /**
- * DomPDF reads optional user font mappings from storage/fonts/installed-fonts.json.
- * Those entries OVERRIDE the bundled DejaVu fonts. On production (persistent
- * storage volume + FrankenPHP workers) a stale registry makes DomPDF fall back
- * to Helvetica, which cannot paint Arabic — invoices open as a blank white page.
+ * DomPDF optional user font mappings in storage/fonts/installed-fonts.json
+ * OVERRIDE bundled DejaVu. A stale registry (or pointing fontDir at the
+ * read-only vendor tree) makes DomPDF fall back to Helvetica → blank Arabic
+ * PDFs, or fatals when it cannot write metrics.
  *
- * Call {@see prepare()} before every PDF render: wipe the registry, ensure a
- * writable metrics cache, and rebuild the Dompdf container binding so workers
- * never reuse a FontMetrics table loaded from a bad registry.
+ * {@see prepare()} clears bad state and registers DejaVu with absolute paths
+ * to the vendor TTFs while keeping fontDir/fontCache on the writable volume.
  */
 final class DomPdfFonts
 {
@@ -34,42 +33,38 @@ final class DomPdfFonts
         'DejaVuSansMono-BoldOblique.ufm',
     ];
 
-    /**
-     * Absolute path to DomPDF's bundled font files (read-only in containers).
-     */
     public static function vendorFontDir(): string
     {
         return base_path('vendor/dompdf/dompdf/lib/fonts');
     }
 
-    /**
-     * Writable cache for .ufm.json metrics (persistent volume).
-     */
     public static function cacheDir(): string
     {
         return storage_path('fonts');
     }
 
-    /**
-     * Prepare font dirs and drop any cached Dompdf instance for this request.
-     */
     public static function prepare(): void
     {
         $cacheDir = self::cacheDir();
+        $vendorDir = self::vendorFontDir();
 
         if (! is_dir($cacheDir)) {
             @mkdir($cacheDir, 0775, true);
         }
 
-        // Always drop the user registry so bundled DejaVu wins. A "valid-looking"
-        // JSON that overrides DejaVu with missing/empty files causes blank PDFs.
+        // Never keep a user registry that can override DejaVu with missing files.
         @unlink($cacheDir.DIRECTORY_SEPARATOR.'installed-fonts.json');
+        // If a previous attempt pointed fontDir at vendor, drop a registry there too.
+        @unlink($vendorDir.DIRECTORY_SEPARATOR.'installed-fonts.json');
+
+        foreach (glob($cacheDir.DIRECTORY_SEPARATOR.'*.ufm.json') ?: [] as $stale) {
+            @unlink($stale);
+        }
 
         self::seedDejaVuFonts($cacheDir);
         self::assertDejaVuAvailable();
+        self::writeVendorPathRegistry($cacheDir, $vendorDir);
 
-        // FrankenPHP / long-lived workers keep the Dompdf singleton (and its
-        // FontMetrics table) across requests — force a clean instance.
         if (function_exists('app') && app()->bound('dompdf')) {
             app()->forgetInstance('dompdf');
             app()->forgetInstance('dompdf.wrapper');
@@ -78,7 +73,9 @@ final class DomPdfFonts
     }
 
     /**
-     * Options that must win over config/dompdf.php defaults for Arabic PDFs.
+     * Keep fontDir on the writable storage volume (DomPDF may write caches /
+     * registries there). Do NOT point fontDir at vendor — it is often read-only
+     * on production and causes a 500 when DomPDF tries to save font data.
      *
      * @return array<string, mixed>
      */
@@ -86,9 +83,7 @@ final class DomPdfFonts
     {
         return [
             'defaultFont' => 'DejaVu Sans',
-            // Read TTFs from the package (always present after composer install).
-            'fontDir' => self::vendorFontDir(),
-            // Write metric caches to the writable volume — never override fonts.
+            'fontDir' => self::cacheDir(),
             'fontCache' => self::cacheDir(),
         ];
     }
@@ -103,7 +98,7 @@ final class DomPdfFonts
 
     public static function reset(): void
     {
-        // No process-wide memo anymore; kept for existing tests.
+        // Kept for tests; prepare() is idempotent per request.
     }
 
     private static function seedDejaVuFonts(string $cacheDir): void
@@ -124,11 +119,45 @@ final class DomPdfFonts
             $target = $cacheDir.DIRECTORY_SEPARATOR.$file;
             $sourceSize = filesize($source) ?: 0;
 
-            // Re-copy when missing, empty, or truncated vs the vendor original.
             if (! is_readable($target) || (filesize($target) ?: 0) < $sourceSize) {
                 @copy($source, $target);
             }
         }
+    }
+
+    /**
+     * Register DejaVu with absolute vendor paths so userFonts override cannot
+     * point at empty/missing basenames under storage/fonts.
+     */
+    private static function writeVendorPathRegistry(string $cacheDir, string $vendorDir): void
+    {
+        $families = [
+            'dejavu sans' => [
+                'normal' => $vendorDir.'/DejaVuSans',
+                'bold' => $vendorDir.'/DejaVuSans-Bold',
+                'italic' => $vendorDir.'/DejaVuSans-Oblique',
+                'bold_italic' => $vendorDir.'/DejaVuSans-BoldOblique',
+            ],
+            'dejavu sans mono' => [
+                'normal' => $vendorDir.'/DejaVuSansMono',
+                'bold' => $vendorDir.'/DejaVuSansMono-Bold',
+                'italic' => $vendorDir.'/DejaVuSansMono-Oblique',
+                'bold_italic' => $vendorDir.'/DejaVuSansMono-BoldOblique',
+            ],
+        ];
+
+        foreach ($families as $variants) {
+            foreach ($variants as $path) {
+                if (! is_readable($path.'.ttf')) {
+                    return;
+                }
+            }
+        }
+
+        @file_put_contents(
+            $cacheDir.DIRECTORY_SEPARATOR.'installed-fonts.json',
+            json_encode($families, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)
+        );
     }
 
     private static function assertDejaVuAvailable(): void

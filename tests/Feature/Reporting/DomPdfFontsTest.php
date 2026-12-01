@@ -4,7 +4,7 @@ use App\Support\Reporting\ArabicPdfText;
 use App\Support\Reporting\DomPdfFonts;
 use Barryvdh\DomPDF\Facade\Pdf;
 
-it('purges a user font registry so bundled dejavu wins', function () {
+it('replaces a broken user font registry with vendor dejavu paths', function () {
     $dir = storage_path('fonts');
     if (! is_dir($dir)) {
         mkdir($dir, 0775, true);
@@ -19,7 +19,10 @@ it('purges a user font registry so bundled dejavu wins', function () {
 
     DomPdfFonts::prepare();
 
-    expect(file_exists($registry))->toBeFalse()
+    $data = json_decode((string) file_get_contents($registry), true);
+
+    expect($data['dejavu sans']['normal'])->toEndWith('/DejaVuSans')
+        ->and(is_readable($data['dejavu sans']['normal'].'.ttf'))->toBeTrue()
         ->and(is_readable(DomPdfFonts::vendorFontDir().'/DejaVuSans.ttf'))->toBeTrue();
 });
 
@@ -54,6 +57,8 @@ it('recovers when storage fonts override dejavu with empty files', function () {
     $html = '<html><head><meta charset="utf-8"><style>body{font-family:DejaVu Sans,sans-serif;font-size:16px}</style></head><body><p>'.$shaped.'</p></body></html>';
     $bytes = Pdf::setOption(DomPdfFonts::runtimeOptions())->loadHTML($html)->output();
 
-    expect(file_exists($dir.'/installed-fonts.json'))->toBeFalse()
+    $data = json_decode((string) file_get_contents($dir.'/installed-fonts.json'), true);
+
+    expect($data['dejavu sans']['normal'])->toEndWith('/DejaVuSans')
         ->and(strlen($bytes))->toBeGreaterThan(50_000);
 });

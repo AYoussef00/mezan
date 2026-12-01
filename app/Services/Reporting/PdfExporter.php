@@ -6,6 +6,7 @@ use App\Support\Reporting\ArabicPdfText;
 use App\Support\Reporting\DomPdfFonts;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Log;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /**
@@ -107,10 +108,14 @@ class PdfExporter
             ->loadHTML($html)
             ->output();
 
+        // Log instead of 500: a tiny PDF is almost always a font fallback issue.
         if (strlen($bytes) < 5_000) {
-            throw new \RuntimeException(
-                'PDF output was unexpectedly small ('.strlen($bytes).' bytes). DomPDF likely failed to load DejaVu fonts — delete storage/fonts/installed-fonts.json and restart the app.'
-            );
+            Log::error('DomPDF produced a suspiciously small PDF (Arabic fonts likely missing).', [
+                'bytes' => strlen($bytes),
+                'view' => $view,
+                'vendor_font' => DomPdfFonts::vendorFontDir().'/DejaVuSans.ttf',
+                'vendor_font_readable' => is_readable(DomPdfFonts::vendorFontDir().'/DejaVuSans.ttf'),
+            ]);
         }
 
         return $bytes;

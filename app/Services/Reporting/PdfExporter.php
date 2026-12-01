@@ -3,6 +3,7 @@
 namespace App\Services\Reporting;
 
 use App\Support\Reporting\ArabicPdfText;
+use App\Support\Reporting\DomPdfFonts;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Barryvdh\DomPDF\PDF as DomPdf;
 use Illuminate\Http\Response;
@@ -98,8 +99,12 @@ class PdfExporter
      */
     private function make(string $view, array $data): DomPdf
     {
+        DomPdfFonts::ensureReady();
+
         $html = ArabicPdfText::shapeHtml(view($view, $data)->render());
 
-        return Pdf::loadHTML($html);
+        // DejaVu Sans carries Arabic presentation forms; without it DomPDF falls
+        // back to Helvetica and Arabic invoices render as an empty PDF.
+        return Pdf::loadHTML($html)->setOption(['defaultFont' => 'DejaVu Sans']);
     }
 }

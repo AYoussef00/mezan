@@ -85,6 +85,11 @@ mkdir -p \
     storage/framework/views \
     storage/framework/testing
 
+# DomPDF user font registry overrides bundled DejaVu. A stale/broken registry
+# on the persistent storage volume makes Arabic PDFs render blank (Helvetica).
+# Drop it on boot; PdfExporter seeds DejaVu into storage/fonts as needed.
+rm -f storage/fonts/installed-fonts.json
+
 if [ "$ROLE" = "app" ]; then
     # app:upgrade = migrations + every post-upgrade step. MIGRATE_ON_BOOT=false
     # lets an operator take a backup first and run it by hand.

@@ -7,7 +7,8 @@
     {{--
         Mono: typewriter-style invoice. Bracket labels, hairline rules, monospace
         feel. Same data contract as Classic / Airy (InvoiceLayoutParityTest).
-        DejaVu Sans carries Arabic; Mono is preferred for Latin numerals.
+        DejaVu Sans first so Arabic (and Ar-PHP presentation forms) always paint.
+        Mono only on numeric cells — DomPDF does not fall back fonts per glyph well.
     --}}
     @php
         $style = $style ?? null;
@@ -16,7 +17,7 @@
     <style>
         @page { margin: 42px 48px 48px 48px; }
         body {
-            font-family: DejaVu Sans Mono, DejaVu Sans, monospace;
+            font-family: DejaVu Sans, DejaVu Sans Mono, sans-serif;
             font-size: 10.5px;
             color: #111111;
             line-height: 1.45;
@@ -30,7 +31,6 @@
             font-weight: bold;
             letter-spacing: 0.04em;
             margin: 0 0 18px 0;
-            text-transform: uppercase;
             color: #111111;
         }
         .company-block { margin-bottom: 28px; }
@@ -38,7 +38,6 @@
             font-family: DejaVu Sans, sans-serif;
             font-size: 13px;
             font-weight: bold;
-            text-transform: uppercase;
             letter-spacing: 0.06em;
             margin: 0 0 4px 0;
         }
@@ -47,18 +46,16 @@
             font-size: 9px;
             color: #8a8a8a;
             letter-spacing: 0.12em;
-            text-transform: uppercase;
             margin: 0 0 6px 0;
         }
         .meta-grid td { vertical-align: top; padding: 0 16px 0 0; }
         .meta-grid td:last-child { padding-right: 0; }
         .meta-value {
             font-size: 11px;
-            text-transform: uppercase;
             letter-spacing: 0.04em;
             margin: 0 0 3px 0;
         }
-        .party div { margin: 0 0 2px 0; text-transform: uppercase; letter-spacing: 0.03em; }
+        .party div { margin: 0 0 2px 0; letter-spacing: 0.03em; }
         .rule {
             border: none;
             border-top: 1px solid #111111;
@@ -70,7 +67,6 @@
             font-weight: normal;
             color: #8a8a8a;
             letter-spacing: 0.14em;
-            text-transform: uppercase;
             text-align: left;
             padding: 10px 6px 8px 0;
             border-bottom: 1px solid #111111;
@@ -80,21 +76,23 @@
         table.lines td {
             padding: 10px 6px 8px 0;
             vertical-align: top;
-            text-transform: uppercase;
             letter-spacing: 0.03em;
             font-size: 10.5px;
         }
         table.lines tbody tr:first-child td { padding-top: 12px; }
         .item { font-weight: bold; }
-        .muted { color: #666666; font-size: 9px; text-transform: none; letter-spacing: 0; }
+        .muted { color: #666666; font-size: 9px; letter-spacing: 0; }
         table.totals { width: 42%; margin-left: 58%; margin-top: 14px; }
         table.totals td {
             padding: 4px 0;
-            text-transform: uppercase;
             letter-spacing: 0.08em;
             font-size: 10.5px;
         }
-        table.totals td.num { text-align: right; letter-spacing: 0.02em; }
+        table.totals td.num {
+            font-family: DejaVu Sans Mono, DejaVu Sans, monospace;
+            text-align: right;
+            letter-spacing: 0.02em;
+        }
         table.totals tr.grand td {
             font-family: DejaVu Sans, sans-serif;
             font-weight: bold;
@@ -103,14 +101,13 @@
             border-top: 1px solid #111111;
         }
         .extras { margin-top: 16px; font-size: 9.5px; color: #444444; }
-        .extras .k { color: #8a8a8a; letter-spacing: 0.1em; text-transform: uppercase; padding-right: 10px; }
+        .extras .k { color: #8a8a8a; letter-spacing: 0.1em; padding-right: 10px; }
         .bank {
             margin-top: 36px;
             max-width: 70%;
         }
         .bank .body {
             white-space: pre-line;
-            text-transform: uppercase;
             letter-spacing: 0.04em;
             font-size: 10px;
             line-height: 1.55;
@@ -120,7 +117,6 @@
             white-space: pre-line;
             font-size: 10px;
             letter-spacing: 0.04em;
-            text-transform: uppercase;
             max-width: 78%;
             line-height: 1.55;
         }
@@ -130,7 +126,6 @@
             font-size: 12px;
             font-weight: bold;
             letter-spacing: 0.08em;
-            text-transform: uppercase;
         }
         .logo { max-height: 48px; max-width: 180px; margin-bottom: 10px; }
         .regs { margin-top: 14px; font-size: 9px; color: #555555; }

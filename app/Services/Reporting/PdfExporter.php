@@ -102,19 +102,24 @@ class PdfExporter
     {
         DomPdfFonts::prepare();
 
-        $html = ArabicPdfText::shapeHtml(view($view, $data)->render());
+        $rawHtml = view($view, $data)->render();
+        $html = ArabicPdfText::shapeHtml($rawHtml);
 
         $bytes = Pdf::setOption(DomPdfFonts::runtimeOptions())
             ->loadHTML($html)
             ->output();
 
-        // Log instead of 500: a tiny PDF is almost always a font fallback issue.
+        // Tiny PDFs are blank pages (fonts missing or HTML emptied during Arabic shaping).
         if (strlen($bytes) < 5_000) {
-            Log::error('DomPDF produced a suspiciously small PDF (Arabic fonts likely missing).', [
+            Log::error('DomPDF produced a suspiciously small PDF.', [
                 'bytes' => strlen($bytes),
                 'view' => $view,
+                'raw_html_bytes' => strlen($rawHtml),
+                'shaped_html_bytes' => strlen($html),
                 'vendor_font' => DomPdfFonts::vendorFontDir().'/DejaVuSans.ttf',
                 'vendor_font_readable' => is_readable(DomPdfFonts::vendorFontDir().'/DejaVuSans.ttf'),
+                'registry' => storage_path('fonts/installed-fonts.json'),
+                'registry_readable' => is_readable(storage_path('fonts/installed-fonts.json')),
             ]);
         }
 

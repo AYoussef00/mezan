@@ -131,20 +131,33 @@ final class DomPdfFonts
      */
     private static function writeVendorPathRegistry(string $cacheDir, string $vendorDir): void
     {
+        // Only require the faces every invoice uses. Oblique files are optional
+        // on slim vendor trees — requiring them previously skipped the registry
+        // entirely and DomPDF fell back to Helvetica (blank Arabic PDFs).
         $families = [
             'dejavu sans' => [
                 'normal' => $vendorDir.'/DejaVuSans',
                 'bold' => $vendorDir.'/DejaVuSans-Bold',
-                'italic' => $vendorDir.'/DejaVuSans-Oblique',
-                'bold_italic' => $vendorDir.'/DejaVuSans-BoldOblique',
             ],
             'dejavu sans mono' => [
                 'normal' => $vendorDir.'/DejaVuSansMono',
                 'bold' => $vendorDir.'/DejaVuSansMono-Bold',
-                'italic' => $vendorDir.'/DejaVuSansMono-Oblique',
-                'bold_italic' => $vendorDir.'/DejaVuSansMono-BoldOblique',
             ],
         ];
+
+        foreach (['DejaVuSans-Oblique', 'DejaVuSans-BoldOblique'] as $optional) {
+            if (is_readable($vendorDir.'/'.$optional.'.ttf')) {
+                $key = str_contains($optional, 'Bold') ? 'bold_italic' : 'italic';
+                $families['dejavu sans'][$key] = $vendorDir.'/'.$optional;
+            }
+        }
+
+        foreach (['DejaVuSansMono-Oblique', 'DejaVuSansMono-BoldOblique'] as $optional) {
+            if (is_readable($vendorDir.'/'.$optional.'.ttf')) {
+                $key = str_contains($optional, 'Bold') ? 'bold_italic' : 'italic';
+                $families['dejavu sans mono'][$key] = $vendorDir.'/'.$optional;
+            }
+        }
 
         foreach ($families as $variants) {
             foreach ($variants as $path) {

@@ -3,15 +3,15 @@
 namespace App\Support\Reporting;
 
 use ArPHP\I18N\Arabic;
-use DOMDocument;
-use DOMElement;
-use DOMText;
-use DOMXPath;
 
 /**
  * DomPDF draws text left-to-right and does not shape Arabic joining forms, so
  * Arabic comes out reversed and disconnected. Ar-PHP's utf8Glyphs() converts
  * each run into presentation-form glyphs in visual order that DomPDF can paint.
+ *
+ * HTML shaping intentionally avoids DOMDocument: on some production libxml/PHP
+ * builds, loadHTML/saveHTML corrupts or empties UTF-8 bodies and DomPDF then
+ * emits a ~1KB blank page even when DejaVu fonts are present.
  */
 final class ArabicPdfText
 {
@@ -29,45 +29,56 @@ final class ArabicPdfText
             return $html;
         }
 
-        $dom = new DOMDocument('1.0', 'UTF-8');
-        $previous = libxml_use_internal_errors(true);
+        $arabic = new Arabic;
 
-        $loaded = $dom->loadHTML(
-            '<?xml encoding="UTF-8">'.$html,
-            LIBXML_HTML_NODEFDTD
+        // Leave <style>/<script> blocks untouched; shape text between tags only.
+        $parts = preg_split(
+            '/(<(?:style|script)\b[^>]*>.*?<\/(?:style|script)>)/is',
+            $html,
+            -1,
+            PREG_SPLIT_DELIM_CAPTURE
         );
 
-        libxml_clear_errors();
-        libxml_use_internal_errors($previous);
-
-        if (! $loaded) {
+        if ($parts === false) {
             return $html;
         }
 
-        $arabic = new Arabic;
-        $xpath = new DOMXPath($dom);
+        $out = '';
 
-        foreach ($xpath->query('//text()') ?: [] as $node) {
-            if (! $node instanceof DOMText) {
+        foreach ($parts as $index => $part) {
+            if ($part === '') {
                 continue;
             }
 
-            $value = $node->nodeValue;
-            if ($value === null || $value === '' || ! preg_match(self::ARABIC, $value)) {
+            // Captured style/script blocks sit in odd indexes when the split
+            // pattern matches; also detect by tag prefix for safety.
+            if (preg_match('/^<(?:style|script)\b/i', $part) === 1) {
+                $out .= $part;
+
                 continue;
             }
 
-            $parent = $node->parentNode;
-            if ($parent instanceof DOMElement && in_array(strtolower($parent->nodeName), ['script', 'style'], true)) {
-                continue;
-            }
+            $out .= preg_replace_callback(
+                '/>([^<]+)</u',
+                function (array $m) use ($arabic): string {
+                    $text = $m[1];
 
-            $node->nodeValue = self::shape($value, $arabic);
+                    if ($text === '' || ! preg_match(self::ARABIC, $text)) {
+                        return $m[0];
+                    }
+
+                    return '>'.self::shape($text, $arabic).'<';
+                },
+                $part
+            ) ?? $part;
         }
 
-        $out = $dom->saveHTML();
+        // If shaping somehow destroyed the markup, fall back to the original.
+        if ($out === '' || ! str_contains($out, '<')) {
+            return $html;
+        }
 
-        return $out === false ? $html : $out;
+        return $out;
     }
 
     public static function shape(string $text, ?Arabic $arabic = null): string

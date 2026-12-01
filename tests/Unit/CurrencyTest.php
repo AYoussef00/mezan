@@ -1,6 +1,9 @@
 <?php
 
 use App\Support\Currency;
+use Tests\TestCase;
+
+uses(TestCase::class);
 
 it('converts foreign cents to home cents at a rate', function () {
     expect(Currency::toHomeCents(100_000, '1.35'))->toBe(135_000)
@@ -40,12 +43,29 @@ it('exposes Gulf currency metadata', function () {
         ->and(Currency::isKnown('AED'))->toBeTrue()
         ->and(Currency::name('SAR'))->toBe('Saudi Riyal')
         ->and(Currency::name('AED'))->toBe('UAE Dirham')
-        ->and(Currency::symbol('SAR'))->toBe('ر.س')
-        ->and(Currency::symbol('AED'))->toBe('د.إ')
         ->and(Currency::decimals('SAR'))->toBe(2)
         ->and(Currency::decimals('AED'))->toBe(2)
         ->and(Currency::isSelectable('SAR'))->toBeTrue()
         ->and(Currency::isSelectable('aed'))->toBeTrue();
+});
+
+it('shows ISO codes for Gulf currencies outside Arabic locales', function () {
+    app()->setLocale('en');
+
+    expect(Currency::symbol('SAR'))->toBe('SAR')
+        ->and(Currency::symbol('AED'))->toBe('AED');
+
+    app()->setLocale('fr');
+
+    expect(Currency::symbol('SAR'))->toBe('SAR')
+        ->and(Currency::symbol('AED'))->toBe('AED');
+});
+
+it('shows Arabic-script symbols for Gulf currencies in Arabic locales', function () {
+    app()->setLocale('ar');
+
+    expect(Currency::symbol('SAR'))->toBe('ر.س')
+        ->and(Currency::symbol('AED'))->toBe('د.إ');
 });
 
 it('selects only known two-decimal currencies', function () {

@@ -136,6 +136,10 @@ class InvoicePdfRenderer
     {
         $invoice->loadMissing('contact');
 
-        return Locales::forDocument($invoice->contact, $company);
+        $locale = Locales::forDocument($invoice->contact, $company);
+
+        // Arabic invoice chrome is not shipped yet — print English until a
+        // dedicated Arabic invoice option is added. French / English keep working.
+        return $locale === 'ar' ? 'en' : $locale;
     }
 }

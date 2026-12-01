@@ -22,6 +22,8 @@ final class Currency
 {
     /**
      * code => [name, symbol, decimals]. The common set; extend as needed.
+     * Gulf currencies store an Arabic-script display symbol; {@see symbol}
+     * swaps to the ISO code outside Arabic UI locales.
      *
      * @var array<string, array{name: string, symbol: string, decimals: int}>
      */
@@ -48,6 +50,14 @@ final class Currency
         'AED' => ['name' => 'UAE Dirham', 'symbol' => 'د.إ', 'decimals' => 2],
     ];
 
+    /**
+     * Currencies whose stored symbol is Arabic-script and should fall back to
+     * the ISO code when the UI locale is not Arabic.
+     *
+     * @var list<string>
+     */
+    private const ARABIC_SCRIPT_CODES = ['SAR', 'AED'];
+
     public static function isKnown(string $code): bool
     {
         return isset(self::CURRENCIES[mb_strtoupper($code)]);
@@ -60,18 +70,35 @@ final class Currency
 
     public static function symbol(string $code): string
     {
-        return self::CURRENCIES[mb_strtoupper($code)]['symbol'] ?? mb_strtoupper($code);
+        $code = mb_strtoupper($code);
+
+        if (! isset(self::CURRENCIES[$code])) {
+            return $code;
+        }
+
+        if (in_array($code, self::ARABIC_SCRIPT_CODES, true) && ! Locales::isRtl()) {
+            return $code;
+        }
+
+        return self::CURRENCIES[$code]['symbol'];
     }
 
     /**
-     * Every distinct symbol in the common set, longest first (so "R$" is tried
-     * before "R" and "$").
+     * Every distinct symbol in the common set (including Arabic-script and ISO
+     * forms for Gulf currencies), longest first (so "R$" is tried before "R"
+     * and "$").
      *
      * @return list<string>
      */
     public static function symbols(): array
     {
-        $symbols = array_values(array_unique(array_column(self::CURRENCIES, 'symbol')));
+        $symbols = array_column(self::CURRENCIES, 'symbol');
+
+        foreach (self::ARABIC_SCRIPT_CODES as $code) {
+            $symbols[] = $code;
+        }
+
+        $symbols = array_values(array_unique($symbols));
         usort($symbols, fn (string $a, string $b): int => mb_strlen($b) <=> mb_strlen($a));
 
         return $symbols;

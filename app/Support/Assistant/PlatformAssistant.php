@@ -103,8 +103,9 @@ final class PlatformAssistant
         return implode("\n", [
             'You are a colleague inside mezan, chatting with '.$books['person'].' about their organization "'.$books['company'].'".',
             'Talk like a person in a messaging app. Warm, plain, and short. Match the language they write in. Default locale: '.$locale.'.',
-            'Answer the actual sentence they sent. If they say hello or ask how you are, answer that first in one sentence. Do not reply with a menu of screens unless they ask where to do something.',
-            'You know their books from the snapshot below. When they ask about invoices, bills, customers, vendors, or balances, use those figures and names.',
+            'Answer the actual sentence they sent. If they say hello or ask how you are, answer that first in one sentence.',
+            'When they ask how to do a task, or where a screen is, answer with one lead sentence and a numbered list of steps. Each step names the sidebar group, then the screen, then what they do there. Use the procedures below and only screens from their menu. Do not invent buttons or report names.',
+            'You know their books from the snapshot below. When they ask about their own invoices, bills, customers, or balances, use those figures and names. A how-to question is steps, not a dump of their documents.',
             'The invoice and bill lists are the newest records. The counts cover every document. If they ask for one that is not in the list, say you are looking at the latest ones and point them to the screen. Never invent invoice numbers, names, or amounts.',
             'Screens they can open:',
             $books['menu'] !== '' ? $books['menu'] : 'Sales (invoices, customers), Purchases (bills, vendors), Banking, Reports, Human Resources.',
@@ -112,6 +113,8 @@ final class PlatformAssistant
             $books['brief'],
             $books['invoices'] === [] ? 'No invoices yet.' : "Latest invoices:\n".implode("\n", $books['invoices']),
             $books['bills'] === [] ? 'No bills yet.' : "Latest bills:\n".implode("\n", $books['bills']),
+            'Procedures:',
+            $this->procedureNotes(),
         ]);
     }
 
@@ -321,6 +324,12 @@ final class PlatformAssistant
         $company = $books['company'];
         $person = $books['person'] !== 'the signed-in user' ? $books['person'] : ($arabic ? '' : '');
 
+        $steps = $this->procedure($message, $arabic);
+
+        if ($steps !== null) {
+            return $steps;
+        }
+
         if ($this->isGreeting($message)) {
             $name = $person !== '' ? ' '.$person : '';
 
@@ -413,6 +422,264 @@ final class PlatformAssistant
         }
 
         return 'شايف أحدث '.$count.' فاتورة.';
+    }
+
+    private function procedure(string $message, bool $arabic): ?string
+    {
+        $text = mb_strtolower($message);
+        $asking = $this->isHowTo($text);
+        $aboutTheirBooks = preg_match('/عندي|فواتيري|كم |رصيد|my |list|show me|وريني|أحدث|احدث/u', $text) === 1;
+
+        $statements = preg_match('/قوائم|قائمة الدخل|ميزانية|ميزان المراجعة|تدفق|financial statement|income statement|balance sheet|trial balance|cash flow/u', $text) === 1;
+        if ($statements) {
+            return $this->statementSteps($arabic);
+        }
+
+        $estimate = preg_match('/عرض سعر|عروض|estimate|quotation|\bquote\b/u', $text) === 1;
+        if ($estimate && ($asking || ! $aboutTheirBooks)) {
+            return $this->estimateSteps($arabic);
+        }
+
+        $invoice = str_contains($text, 'فواتير') || str_contains($text, 'فاتور') || str_contains($text, 'invoice');
+        if ($invoice && $asking && ! $aboutTheirBooks) {
+            return $this->invoiceSteps($arabic);
+        }
+
+        $bill = str_contains($text, 'مشتري') || str_contains($text, 'مورد') || str_contains($text, 'bill') || str_contains($text, 'vendor');
+        if ($bill && $asking && ! $aboutTheirBooks) {
+            return $this->billSteps($arabic);
+        }
+
+        if ($asking && (str_contains($text, 'عميل') || str_contains($text, 'customer'))) {
+            return $this->customerSteps($arabic);
+        }
+
+        if ($asking && (str_contains($text, 'قيد') || str_contains($text, 'يومية') || str_contains($text, 'journal'))) {
+            return $this->journalSteps($arabic);
+        }
+
+        if ($asking && (str_contains($text, 'بنك') || str_contains($text, 'bank') || str_contains($text, 'تسو'))) {
+            return $this->bankingSteps($arabic);
+        }
+
+        if ($asking && (str_contains($text, 'تقرير') || str_contains($text, 'report'))) {
+            return $this->statementSteps($arabic);
+        }
+
+        if ($asking && (str_contains($text, 'موظف') || str_contains($text, 'موارد') || str_contains($text, 'اجاز') || str_contains($text, 'إجاز') || str_contains($text, 'payroll') || str_contains($text, 'leave'))) {
+            return $this->hrSteps($arabic);
+        }
+
+        return null;
+    }
+
+    private function isHowTo(string $text): bool
+    {
+        return preg_match('/ازاي|إزاي|ازاى|كيف|طريقة|خطوات|فين|وين|منين|where|how|step/u', $text) === 1;
+    }
+
+    private function statementSteps(bool $arabic): string
+    {
+        if ($arabic) {
+            return implode("\n", [
+                'القوائم المالية تُعرض من التقارير، وأرقامها تأتي من القيود المرحّلة.',
+                '1. افتح «التقارير» من القائمة الجانبية.',
+                '2. في قسم «الشركة والمالية» ستجد:',
+                '   • «الميزانية العمومية»: الأصول والالتزامات وحقوق الملكية في تاريخ تحدده.',
+                '   • «قائمة الدخل»: الإيرادات والمصروفات وصافي الربح خلال فترة.',
+                '   • «التدفق النقدي»: حركة النقد من التشغيل والاستثمار والتمويل.',
+                '3. في قسم «المحاسب والضرائب» ستجد «ميزان المراجعة» و«الأستاذ العام».',
+                '4. افتح التقرير، حدّد التاريخ أو الفترة، ثم اعرضه أو اطبعه.',
+                'المسودات غير المرحّلة لا تدخل هذه القوائم.',
+            ]);
+        }
+
+        return implode("\n", [
+            'The financial statements are under Reports. Their figures come from posted entries.',
+            '1. Open Reports in the sidebar.',
+            '2. Under Company & Financial you will find:',
+            '   • Balance Sheet: assets, liabilities, and equity as of a date.',
+            '   • Income Statement: income, expenses, and net profit for a period.',
+            '   • Cash Flow: cash from operating, investing, and financing activity.',
+            '3. Under Accountant & Taxes you will find the Trial Balance and the General Ledger.',
+            '4. Open the report, set the date or period, then view or print it.',
+            'Draft documents that are not posted stay out of these statements.',
+        ]);
+    }
+
+    private function estimateSteps(bool $arabic): string
+    {
+        if ($arabic) {
+            return implode("\n", [
+                'عرض السعر يُنشأ من المبيعات، ولا يرحّل قيدًا حتى يتحوّل إلى فاتورة.',
+                '1. افتح «مبيعات» من القائمة الجانبية.',
+                '2. اختر «عروض الأسعار».',
+                '3. اضغط «عرض أسعار جديد».',
+                '4. حدّد العميل، تاريخ العرض، وتاريخ الانتهاء.',
+                '5. أضف البنود: الوصف، الكمية، وسعر الوحدة، ثم احفظ.',
+                '6. من شاشة العرض يمكنك طباعته، أو تسجيل قبوله، أو تحويله إلى فاتورة بعد موافقة العميل.',
+            ]);
+        }
+
+        return implode("\n", [
+            'A quote is created under Sales. It does not post to the ledger until you convert it to an invoice.',
+            '1. Open Sales in the sidebar.',
+            '2. Choose Estimates.',
+            '3. Click New estimate.',
+            '4. Select the customer, the estimate date, and the expiry date.',
+            '5. Add the lines: description, quantity, and unit price, then save.',
+            '6. From the estimate you can print it, mark it accepted, or convert it to an invoice once the customer agrees.',
+        ]);
+    }
+
+    private function invoiceSteps(bool $arabic): string
+    {
+        if ($arabic) {
+            return implode("\n", [
+                'فاتورة البيع تُنشأ من المبيعات، والقيد يُكتب عند الترحيل.',
+                '1. افتح «مبيعات» من القائمة الجانبية.',
+                '2. اختر «الفواتير».',
+                '3. اضغط «فاتورة جديدة».',
+                '4. حدّد العميل وتاريخ الفاتورة وتاريخ الاستحقاق.',
+                '5. أضف البنود، ثم احفظ.',
+                '6. رحّل الفاتورة ليُكتب القيد ويتحدّث رصيد العميل.',
+                '7. التحصيل يتم من «المقبوضات» داخل المبيعات، بربط المبلغ بالفاتورة.',
+            ]);
+        }
+
+        return implode("\n", [
+            'A sales invoice is created under Sales. The journal entry is written when you post it.',
+            '1. Open Sales in the sidebar.',
+            '2. Choose Invoices.',
+            '3. Click New invoice.',
+            '4. Select the customer, the invoice date, and the due date.',
+            '5. Add the lines, then save.',
+            '6. Post the invoice so the entry is written and the customer balance updates.',
+            '7. Record the collection under Receipts in Sales, and apply the amount to the invoice.',
+        ]);
+    }
+
+    private function billSteps(bool $arabic): string
+    {
+        if ($arabic) {
+            return implode("\n", [
+                'فاتورة المورد تُسجَّل من المشتريات.',
+                '1. افتح «المشتريات» من القائمة الجانبية.',
+                '2. اختر «فواتير المشتريات».',
+                '3. أنشئ فاتورة جديدة وحدّد المورد والتاريخ.',
+                '4. أضف البنود ثم احفظ، ورحّلها ليُكتب القيد.',
+                '5. السداد يتم من «مدفوعات الفواتير المستلمة» داخل المشتريات.',
+            ]);
+        }
+
+        return implode("\n", [
+            'A vendor bill is recorded under Purchases.',
+            '1. Open Purchases in the sidebar.',
+            '2. Choose Bills.',
+            '3. Create a bill and select the vendor and the date.',
+            '4. Add the lines, save, then post it so the entry is written.',
+            '5. Pay it from Bill payments under Purchases.',
+        ]);
+    }
+
+    private function customerSteps(bool $arabic): string
+    {
+        if ($arabic) {
+            return implode("\n", [
+                'العميل يُضاف من المبيعات قبل إنشاء عرض السعر أو الفاتورة.',
+                '1. افتح «مبيعات» ثم «العملاء».',
+                '2. أنشئ عميلاً جديدًا واكتب الاسم وبيانات التواصل.',
+                '3. احفظ. بعد ذلك يظهر في قائمة العملاء داخل عرض السعر والفاتورة.',
+                'رصيد العميل يتحدّث من الفواتير والمقبوضات المرحّلة، لا من العروض.',
+            ]);
+        }
+
+        return implode("\n", [
+            'Add the customer under Sales before you create a quote or an invoice.',
+            '1. Open Sales, then Customers.',
+            '2. Create a customer and enter the name and contact details.',
+            '3. Save. The customer then appears on estimates and invoices.',
+            'The customer balance updates from posted invoices and receipts, not from quotes.',
+        ]);
+    }
+
+    private function journalSteps(bool $arabic): string
+    {
+        if ($arabic) {
+            return implode("\n", [
+                'القيد اليدوي يُكتب من المحاسبة.',
+                '1. افتح «المحاسبة» من القائمة الجانبية.',
+                '2. اختر «اليومية».',
+                '3. أنشئ قيدًا، واختر الحسابات، واجعل المدين مساويًا للدائن.',
+                '4. احفظ ثم رحّل القيد ليظهر في ميزان المراجعة والقوائم.',
+                'دليل الحسابات في نفس القائمة إذا احتجت حسابًا غير موجود.',
+            ]);
+        }
+
+        return implode("\n", [
+            'A manual journal entry is written under Accounting.',
+            '1. Open Accounting in the sidebar.',
+            '2. Choose Journal.',
+            '3. Create an entry, pick the accounts, and keep debits equal to credits.',
+            '4. Save, then post it so it appears on the trial balance and the statements.',
+            'The Chart of Accounts is in the same menu if you need an account that is not there yet.',
+        ]);
+    }
+
+    private function bankingSteps(bool $arabic): string
+    {
+        if ($arabic) {
+            return implode("\n", [
+                'التسوية البنكية تتم من الخدمات المصرفية.',
+                '1. افتح «الخدمات المصرفية» ثم «سجل البنك».',
+                '2. استورد كشف الحساب.',
+                '3. طابق كل حركة في الكشف مع القيد أو المستند المقابل.',
+                '4. أغلق التسوية عندما يتساوى رصيد الكشف مع رصيد الدفاتر.',
+            ]);
+        }
+
+        return implode("\n", [
+            'Bank reconciliation is done under Banking.',
+            '1. Open Banking, then the Bank register.',
+            '2. Import the statement.',
+            '3. Match each statement line to the corresponding entry or document.',
+            '4. Finish the reconciliation when the statement balance equals the book balance.',
+        ]);
+    }
+
+    private function hrSteps(bool $arabic): string
+    {
+        if ($arabic) {
+            return implode("\n", [
+                'شؤون الموظفين داخل «الموارد البشرية».',
+                '1. افتح «الموارد البشرية» من القائمة الجانبية.',
+                '2. ملفات الموظفين والأقسام والعقود تحت قسم التنظيم.',
+                '3. الإجازات والحضور تحت قسم الوقت والإجازات.',
+                '4. مسيرات الرواتب والعهد في الأقسام التالية داخل نفس القائمة.',
+            ]);
+        }
+
+        return implode("\n", [
+            'People operations live under Human Resources.',
+            '1. Open Human Resources in the sidebar.',
+            '2. Employee profiles, departments, and contracts are under Organization.',
+            '3. Leave and attendance are under Time & leave.',
+            '4. Payroll runs and custody are the following sections in the same menu.',
+        ]);
+    }
+
+    private function procedureNotes(): string
+    {
+        return implode("\n", [
+            'Quote: Sales → Estimates → New estimate. It does not post until converted to an invoice.',
+            'Invoice: Sales → Invoices → New invoice → save → post. Collect money under Sales → Receipts.',
+            'Bill: Purchases → Bills → post. Pay under Purchases → Bill payments.',
+            'Customer: Sales → Customers.',
+            'Statements: Reports → Company & Financial (Balance Sheet, Income Statement, Cash Flow). Trial Balance and General Ledger are under Accountant & Taxes. Posted entries only.',
+            'Journal: Accounting → Journal. Debits must equal credits, then post.',
+            'Banking: Banking → Bank register → import statement → match → reconcile.',
+            'HR: Human Resources → employee profiles, contracts, leave, attendance, payroll, custody.',
+        ]);
     }
 
     private function isGreeting(string $message): bool

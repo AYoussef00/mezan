@@ -58,6 +58,26 @@ it('answers from the local guide when no AI key is configured', function () {
         ->assertSee('المبيعات');
 });
 
+it('explains a quote and the financial statements as numbered steps', function () {
+    config(['services.openai.key' => null, 'assistant.min_reply_ms' => 0]);
+
+    $user = User::factory()->create(['locale' => 'ar']);
+    $this->actingAs($user);
+
+    Livewire::test('platform-assistant')
+        ->set('draft', 'ازاي اعمل عرض سعر؟')
+        ->call('send')
+        ->assertSee('1. افتح «مبيعات»')
+        ->assertSee('عروض الأسعار');
+
+    Livewire::test('platform-assistant')
+        ->set('draft', 'فين القوائم المالية؟')
+        ->call('send')
+        ->assertSee('التقارير')
+        ->assertSee('قائمة الدخل')
+        ->assertSee('الميزانية العمومية');
+});
+
 it('answers a greeting like a person when no AI key is configured', function () {
     config(['services.openai.key' => null, 'assistant.min_reply_ms' => 0]);
 

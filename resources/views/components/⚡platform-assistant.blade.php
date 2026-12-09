@@ -119,7 +119,7 @@ new class extends Component
 <div
     @class(['platform-assistant', 'platform-assistant--rtl' => \App\Support\Locales::isRtl()])
     data-test="platform-assistant"
-    data-side="{{ \App\Support\Locales::isRtl() ? 'right' : 'left' }}"
+    data-side="{{ \App\Support\Locales::isRtl() ? 'left' : 'right' }}"
 >
     @if ($open)
         <section
@@ -189,20 +189,22 @@ new class extends Component
         .platform-assistant {
             position: fixed;
             z-index: 60;
-            left: 1.25rem;
-            right: auto;
+            right: 1.25rem;
+            left: auto;
             bottom: 1.25rem;
             display: flex;
             flex-direction: column;
-            align-items: flex-start;
+            align-items: flex-end;
             gap: 0.75rem;
+            width: max-content;
+            max-width: calc(100vw - 2.5rem);
             font-family: inherit;
         }
 
         .platform-assistant--rtl {
-            left: auto;
-            right: 1.25rem;
-            align-items: flex-end;
+            right: auto;
+            left: 1.25rem;
+            align-items: flex-start;
         }
 
         .platform-assistant__launcher {
@@ -391,14 +393,14 @@ new class extends Component
 
         @media (max-width: 640px) {
             .platform-assistant {
-                left: 0.75rem;
-                right: auto;
+                right: 0.75rem;
+                left: auto;
                 bottom: 0.75rem;
             }
 
             .platform-assistant--rtl {
-                left: auto;
-                right: 0.75rem;
+                right: auto;
+                left: 0.75rem;
             }
         }
     </style>

@@ -31,19 +31,19 @@ it('shows the assistant only after sign-in', function () {
         ->assertSee('data-test="platform-assistant"', false);
 });
 
-it('sits on the left in English and the right in Arabic, with the mezan mark', function () {
+it('sits on the right in English and the left in Arabic, with the mezan mark', function () {
     $user = User::factory()->create(['locale' => 'en']);
     $this->actingAs($user);
     app()->setLocale('en');
 
     Livewire::test('platform-assistant')
-        ->assertSee('data-side="left"', false)
+        ->assertSee('data-side="right"', false)
         ->assertSee(config('brand.logo_mark'), false);
 
     app()->setLocale('ar');
 
     Livewire::test('platform-assistant')
-        ->assertSee('data-side="right"', false);
+        ->assertSee('data-side="left"', false);
 });
 
 it('answers from the local guide when no AI key is configured', function () {

@@ -2,22 +2,21 @@
 
 namespace Database\Seeders;
 
-use App\Enums\CompanyRole;
-use App\Models\Company;
+use App\Actions\Companies\CreateCompany;
+use App\Enums\Country;
 use App\Models\User;
 use App\Support\Legal\LegalDocuments;
 use Illuminate\Database\Seeder;
 
 /**
- * Local/QA platform admin.
+ * Platform admin.
  *
  *   Email:    admin@gmail.com
  *   Password: password123098
  *
  *   php artisan db:seed --class=AdminUserSeeder
  *
- * Re-running resets that password and keeps site_admin on. Refuses production:
- * there the first registered user becomes the site admin instead.
+ * Re-running resets that password and keeps site_admin on.
  */
 class AdminUserSeeder extends Seeder
 {
@@ -27,12 +26,6 @@ class AdminUserSeeder extends Seeder
 
     public function run(): void
     {
-        if (app()->environment('production')) {
-            throw new \RuntimeException(
-                'AdminUserSeeder must not run in production — it seeds a known-credential site admin.'
-            );
-        }
-
         $user = User::query()->firstOrNew(['email' => self::EMAIL]);
         $user->fill([
             'name' => 'Admin',
@@ -44,15 +37,12 @@ class AdminUserSeeder extends Seeder
         app(LegalDocuments::class)->record($user, ['terms', 'privacy']);
 
         if ($user->companies()->doesntExist()) {
-            $company = Company::factory()->personal()->create([
-                'name' => $user->name."'s Company",
-            ]);
-
-            $company->members()->attach($user, [
-                'role' => CompanyRole::Owner->value,
-            ]);
-
-            $user->switchCompany($company);
+            app(CreateCompany::class)->handle(
+                user: $user,
+                name: $user->name."'s Company",
+                isPersonal: true,
+                country: Country::SaudiArabia,
+            );
         }
 
         $this->command?->info('Site admin ready: '.self::EMAIL.' / '.self::PASSWORD);

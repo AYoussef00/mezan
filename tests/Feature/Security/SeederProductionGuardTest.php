@@ -7,28 +7,27 @@ use Database\Seeders\DemoCompanySeeder;
 use Illuminate\Support\Facades\App;
 
 /**
- * AdminUserSeeder creates an `admin@gmail.com` platform site admin, and
- * DemoCompanySeeder still creates `test@example.com` / `password`. Both
- * must refuse to run against a production database (a launch backdoor
- * if `migrate --seed` were ever run there). In production the site admin is
- * instead bootstrapped by the first registered user.
+ * AdminUserSeeder creates an `admin@gmail.com` platform site admin and is
+ * allowed in production so a fresh server can be bootstrapped with
+ * `php artisan db:seed`. DemoCompanySeeder still refuses production.
  */
-it('refuses to run DatabaseSeeder in production', function () {
+it('seeds the site admin when DatabaseSeeder runs in production', function () {
     App::detectEnvironment(fn () => 'production');
 
-    expect(fn () => (new DatabaseSeeder)->run())
-        ->toThrow(RuntimeException::class, 'must not run in production');
+    (new DatabaseSeeder)->run();
 
-    expect(User::query()->where('email', 'test@example.com')->exists())->toBeFalse();
+    $admin = User::query()->where('email', AdminUserSeeder::EMAIL)->first();
+
+    expect($admin)->not->toBeNull()
+        ->and($admin->site_admin)->toBeTrue();
 });
 
-it('refuses to run AdminUserSeeder in production', function () {
+it('seeds the site admin when AdminUserSeeder runs in production', function () {
     App::detectEnvironment(fn () => 'production');
 
-    expect(fn () => (new AdminUserSeeder)->run())
-        ->toThrow(RuntimeException::class, 'must not run in production');
+    (new AdminUserSeeder)->run();
 
-    expect(User::query()->where('email', AdminUserSeeder::EMAIL)->exists())->toBeFalse();
+    expect(User::query()->where('email', AdminUserSeeder::EMAIL)->value('site_admin'))->toBeTrue();
 });
 
 it('refuses to run DemoCompanySeeder in production', function () {

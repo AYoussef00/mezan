@@ -253,7 +253,7 @@ new class extends Component
                             'platform-assistant__row--in' => $row['role'] !== 'user',
                         ])>
                             <div class="platform-assistant__bubble" dir="{{ $row['dir'] }}">
-                                <p class="platform-assistant__text" dir="{{ $row['dir'] }}">{{ $row['content'] }}</p>
+                                <span class="platform-assistant__text" dir="{{ $row['dir'] }}">{{ $row['content'] }}</span>
                                 <time class="platform-assistant__time" datetime="{{ $row['iso'] }}">{{ $row['time'] }}</time>
                             </div>
                         </div>
@@ -414,12 +414,15 @@ new class extends Component
         }
 
         .platform-assistant__thread {
-            flex: 1;
+            flex: 1 1 auto;
+            min-height: 0;
             overflow: auto;
             display: flex;
             flex-direction: column;
-            gap: 0.35rem;
-            padding: 0.85rem 0.85rem 0.4rem;
+            justify-content: flex-start;
+            align-items: stretch;
+            gap: 0.2rem;
+            padding: 0.7rem 0.75rem 0.45rem;
             background-color: #efeae2;
             background-image: radial-gradient(rgba(17, 27, 33, 0.035) 0.6px, transparent 0.6px);
             background-size: 12px 12px;
@@ -442,31 +445,37 @@ new class extends Component
         }
 
         .platform-assistant__row {
-            display: flex;
-            max-width: 100%;
+            display: block;
+            flex: none;
+            width: 100%;
+            height: auto;
+            margin: 0.12rem 0;
         }
 
         .platform-assistant__row--in {
-            justify-content: flex-start;
+            text-align: start;
         }
 
         .platform-assistant__row--out {
-            justify-content: flex-end;
+            text-align: end;
         }
 
         .platform-assistant__bubble {
             position: relative;
-            width: fit-content;
-            max-width: 82%;
-            margin: 0.1rem 0.35rem;
-            padding: 0.35rem 0.5rem 0.28rem 0.55rem;
-            border-radius: 0.5rem;
+            display: inline-block;
+            vertical-align: top;
+            width: auto;
+            max-width: 75%;
+            height: auto;
+            margin: 0;
+            padding: 0.32rem 0.45rem 0.22rem 0.55rem;
+            border-radius: 0.45rem;
             color: #111b21;
-            font-size: 0.92rem;
-            line-height: 1.35;
-            text-align: left !important;
-            white-space: pre-wrap;
-            overflow-wrap: anywhere;
+            font-size: 0.9rem;
+            line-height: 1.25;
+            text-align: left;
+            white-space: normal;
+            overflow-wrap: break-word;
             box-shadow: 0 1px 0.5px rgba(11, 20, 26, 0.13);
         }
 
@@ -523,25 +532,26 @@ new class extends Component
         }
 
         .platform-assistant__text {
-            display: block;
+            display: inline;
             margin: 0;
             padding: 0;
+            white-space: pre-wrap;
+            overflow-wrap: break-word;
         }
 
         .platform-assistant__time {
-            display: block;
-            clear: both;
-            float: none;
-            margin: 0.15rem 0 0;
+            display: inline;
+            float: right;
+            margin: 0.15rem 0 0 0.45rem;
             color: #667781;
             font-size: 0.68rem;
-            line-height: 1;
-            text-align: right !important;
+            line-height: 1.25;
             white-space: nowrap;
         }
 
         .platform-assistant__bubble[dir="rtl"] .platform-assistant__time {
-            text-align: left !important;
+            float: left;
+            margin: 0.15rem 0.45rem 0 0;
         }
 
         .platform-assistant__composer {

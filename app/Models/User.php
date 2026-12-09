@@ -44,6 +44,7 @@ class User extends Authenticatable implements HasLocalePreference, MustVerifyEma
         'calculator_mode' => CalculatorMode::Standard->value,
         'show_daily_insights' => true,
         'escape_goes_back' => true,
+        'assistant_enabled' => true,
     ];
 
     /**
@@ -60,6 +61,7 @@ class User extends Authenticatable implements HasLocalePreference, MustVerifyEma
             'calculator_mode' => CalculatorMode::class,
             'show_daily_insights' => 'boolean',
             'escape_goes_back' => 'boolean',
+            'assistant_enabled' => 'boolean',
             'site_admin' => 'boolean',
             'disabled_at' => 'datetime',
             'subscription_starts_at' => 'date',

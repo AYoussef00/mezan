@@ -144,6 +144,23 @@ new #[Title('Users')] class extends Component {
         return $this->redirect(route('dashboard', ['company' => $this->company->slug]), navigate: false);
     }
 
+    public function toggleAssistant(int $userId): void
+    {
+        abort_unless(Auth::user()?->can('access-site-admin'), 404);
+
+        $user = $this->companyMember($userId);
+        $enabled = ! $user->assistant_enabled;
+        $user->forceFill(['assistant_enabled' => $enabled])->save();
+        unset($this->users);
+
+        Flux::toast(
+            variant: 'success',
+            text: $enabled
+                ? __('Chat is on for :name.', ['name' => $user->name])
+                : __('Chat is off for :name.', ['name' => $user->name]),
+        );
+    }
+
     public function openSidebarAccess(int $userId): void
     {
         abort_unless(Auth::user()?->can('access-site-admin'), 404);
@@ -454,6 +471,7 @@ new #[Title('Users')] class extends Component {
                     <th class="px-4 py-2 text-left">{{ __('Customer type') }}</th>
                     <th class="px-4 py-2 text-left">{{ __('Plan') }}</th>
                     <th class="px-4 py-2 text-left">{{ __('Joined') }}</th>
+                    <th class="px-4 py-2 text-left">{{ __('Chat') }}</th>
                     <th class="px-4 py-2 text-right">{{ __('Actions') }}</th>
                 </tr>
             </thead>
@@ -520,6 +538,21 @@ new #[Title('Users')] class extends Component {
                         <td class="px-4 py-3 align-top text-muted-foreground">
                             {{ $user->created_at?->timezone(config('app.timezone'))->format('Y-m-d') }}
                         </td>
+                        <td class="px-4 py-3 align-top" data-test="user-chat-toggle">
+                            <div class="inline-flex items-center gap-2" wire:key="assistant-toggle-{{ $user->id }}-{{ $user->assistant_enabled ? 'on' : 'off' }}">
+                                <flux:switch
+                                    :checked="$user->assistant_enabled"
+                                    wire:click="toggleAssistant({{ $user->id }})"
+                                    data-test="assistant-enabled-toggle"
+                                    aria-label="{{ $user->assistant_enabled ? __('Chat is on') : __('Chat is off') }}"
+                                />
+                                <span @class([
+                                    'text-xs font-medium',
+                                    'text-emerald-700 dark:text-emerald-400' => $user->assistant_enabled,
+                                    'text-zinc-500' => ! $user->assistant_enabled,
+                                ])>{{ $user->assistant_enabled ? __('On') : __('Off') }}</span>
+                            </div>
+                        </td>
                         <td class="px-4 py-3 align-top text-right" data-test="user-actions-cell">
                             <flux:dropdown align="end">
                                 <flux:button variant="ghost" size="sm" icon="ellipsis-horizontal" data-test="user-actions" />
@@ -546,7 +579,7 @@ new #[Title('Users')] class extends Component {
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="7" class="px-4 py-6 text-center text-muted-foreground">{{ __('No users yet.') }}</td>
+                        <td colspan="8" class="px-4 py-6 text-center text-muted-foreground">{{ __('No users yet.') }}</td>
                     </tr>
                 @endforelse
             </tbody>

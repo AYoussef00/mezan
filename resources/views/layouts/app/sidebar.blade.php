@@ -214,7 +214,9 @@
         {{ $slot }}
 
         @auth
-            <livewire:platform-assistant />
+            @if (auth()->user()->assistant_enabled)
+                <livewire:platform-assistant />
+            @endif
         @endauth
 
         @persist('toast')

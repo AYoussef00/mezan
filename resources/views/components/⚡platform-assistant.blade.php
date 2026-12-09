@@ -54,7 +54,7 @@ new class extends Component
     {
         $user = Auth::user();
 
-        if ($user === null) {
+        if ($user === null || ! $user->assistant_enabled) {
             return;
         }
 

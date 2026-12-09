@@ -88,6 +88,32 @@ it('sends a provisioned user to company setup on login', function () {
     ])->assertRedirect(route('welcome.create-company', absolute: false));
 });
 
+it('lets a site admin turn the chat assistant off for a user', function () {
+    $member = User::factory()->create(['name' => 'Chat Member']);
+    $this->company->members()->attach($member, ['role' => CompanyRole::Owner->value]);
+
+    expect($member->assistant_enabled)->toBeTrue();
+
+    Livewire::test('pages::users.index', ['company' => $this->company])
+        ->call('toggleAssistant', $member->id)
+        ->assertHasNoErrors();
+
+    $member = $member->fresh();
+    expect($member->assistant_enabled)->toBeFalse();
+
+    $this->actingAs($member)
+        ->get(route('dashboard', ['company' => $this->company->slug]))
+        ->assertOk()
+        ->assertDontSee('data-test="platform-assistant"', false);
+
+    $member->forceFill(['assistant_enabled' => true])->save();
+
+    $this->actingAs($member)
+        ->get(route('dashboard', ['company' => $this->company->slug]))
+        ->assertOk()
+        ->assertSee('data-test="platform-assistant"', false);
+});
+
 it('blocks non-site-admins from the users page', function () {
     $member = User::factory()->create();
     $this->company->members()->attach($member, ['role' => CompanyRole::Owner->value]);

@@ -9536,5 +9536,10 @@
     "Answers stay inside your signed-in workspace.": "الإجابات تبقى داخل مساحة عملك بعد تسجيل الدخول.",
     "Ask about a screen or a task": "اسأل عن شاشة أو مهمة",
     "Sending": "جارٍ الإرسال",
-    "Assistant": "المساعد"
+    "Assistant": "المساعد",
+    "Chat": "الشات",
+    "Chat is on": "الشات شغّال",
+    "Chat is off": "الشات متوقف",
+    "Chat is on for :name.": "الشات شغّال لـ :name.",
+    "Chat is off for :name.": "الشات متوقف لـ :name."
 }

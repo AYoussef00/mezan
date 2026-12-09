@@ -2,12 +2,9 @@
 
 namespace App\Enums;
 
-use App\Services\Payroll\RemittancePeriodResolver;
-
 /**
- * The CRA-assigned remitter type (by average monthly withholding amount), which
- * sets each source-deduction remittance period's bounds and due date. Also drives
- * the Revenu Québec periods. See {@see RemittancePeriodResolver}.
+ * Legacy CRA remitter type (by average monthly withholding amount). Kept for
+ * historical Canadian payroll rows; the Canadian payroll product surface is gone.
  */
 enum RemittanceFrequency: string
 {

@@ -129,6 +129,22 @@ class User extends Authenticatable implements HasLocalePreference, MustVerifyEma
     }
 
     /**
+     * Assigned the free trial plan (slug `trial`), regardless of expiry.
+     */
+    public function isOnTrial(): bool
+    {
+        return $this->subscriptionPlan?->isTrial() === true;
+    }
+
+    /**
+     * Assigned a non-trial subscription plan (paid package).
+     */
+    public function isPayingSubscriber(): bool
+    {
+        return $this->subscription_plan_id !== null && ! $this->isOnTrial();
+    }
+
+    /**
      * The user's legal-document acceptances (one row per accepted version).
      *
      * @return HasMany<LegalAcceptance, $this>

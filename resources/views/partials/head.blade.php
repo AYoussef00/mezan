@@ -3,7 +3,7 @@
 
 @php
     $companyName = app()->bound('current_company') ? app('current_company')->brandDisplayName() : null;
-    $appName = (string) config('app.name', 'MIZAN');
+    $appName = (string) config('app.name', 'MEZAN');
     $sectionTitle = filled($title ?? null) ? \App\Support\Locales::name($title) : null;
     $documentTitle = match (true) {
         $companyName !== null && $sectionTitle !== null => $companyName.' - '.$sectionTitle,

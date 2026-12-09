@@ -4,7 +4,7 @@
 
 @php
     $company = auth()->user()?->currentCompany;
-    $appName = (string) config('app.name', 'MIZAN');
+    $appName = (string) config('app.name', 'MEZAN');
     $brandName = $company?->brandDisplayName() ?? $appName;
     $logoUrl = $company?->logoUrl();
     $initials = $company?->brandInitials() ?? 'M';

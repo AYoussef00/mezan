@@ -34,6 +34,22 @@ use App\Support\Currency;
  */
 final class ReportChartBuilder
 {
+    /**
+     * MEZAN brand tokens used for explicit dataset / per-point colours.
+     * Keep in sync with resources/js/charts.js (BRAND / PALETTE).
+     */
+    private const COLOR_EMERALD = '#12b886';
+
+    private const COLOR_MIDNIGHT = '#151b3d';
+
+    private const COLOR_MINT = '#3ddc97';
+
+    private const COLOR_AMBER = '#e8a317';
+
+    private const COLOR_DESTRUCTIVE = '#dc2626';
+
+    private const COLOR_MUTED = '#6e758c';
+
     // ---------------------------------------------------------------- Balance Sheet
 
     /**
@@ -236,8 +252,8 @@ final class ReportChartBuilder
             'title' => __('Cash flow'),
             'labels' => array_map(fn ($r) => $r['label'], $rows),
             'datasets' => [
-                ['label' => __('Inflow'), 'data' => array_map(fn ($r) => self::cents($r['inflow']), $rows), 'color' => '#1D9E75'],
-                ['label' => __('Outflow'), 'data' => array_map(fn ($r) => self::cents($r['outflow']), $rows), 'color' => '#A1A1AA'],
+                ['label' => __('Inflow'), 'data' => array_map(fn ($r) => self::cents($r['inflow']), $rows), 'color' => self::COLOR_EMERALD],
+                ['label' => __('Outflow'), 'data' => array_map(fn ($r) => self::cents($r['outflow']), $rows), 'color' => self::COLOR_MUTED],
             ],
         ], $ctx)];
     }
@@ -260,7 +276,11 @@ final class ReportChartBuilder
             'datasets' => [[
                 'label' => __('Year to date'),
                 'data' => [self::cents($income), self::cents($expense), self::cents($net)],
-                'perPointColors' => ['#1D9E75', '#EF4444', $net < 0 ? '#EF4444' : '#2563EB'],
+                'perPointColors' => [
+                    self::COLOR_EMERALD,
+                    self::COLOR_DESTRUCTIVE,
+                    $net < 0 ? self::COLOR_DESTRUCTIVE : self::COLOR_MIDNIGHT,
+                ],
             ]],
         ], $ctx)];
     }
@@ -283,7 +303,7 @@ final class ReportChartBuilder
             'datasets' => [[
                 'label' => __('As of today'),
                 'data' => [self::cents($cash), self::cents($receivable), self::cents($payable)],
-                'perPointColors' => ['#1D9E75', '#2563EB', '#F59E0B'],
+                'perPointColors' => [self::COLOR_EMERALD, self::COLOR_MINT, self::COLOR_AMBER],
             ]],
         ], $ctx)];
     }
@@ -316,7 +336,7 @@ final class ReportChartBuilder
                 'label' => __('Committed closing'),
                 'data' => array_map(fn (array $period): float => self::cents((int) $period['committed_closing_cents']), $periods),
                 'perPointColors' => array_map(
-                    fn (array $period): string => $period['below_floor'] ? '#EF4444' : '#2563EB',
+                    fn (array $period): string => $period['below_floor'] ? self::COLOR_DESTRUCTIVE : self::COLOR_MIDNIGHT,
                     $periods,
                 ),
             ]],
@@ -336,8 +356,8 @@ final class ReportChartBuilder
                 'title' => __('Money in vs out'),
                 'labels' => $labels,
                 'datasets' => [
-                    ['label' => __('Expected in'), 'data' => array_map(fn (array $period): float => self::cents((int) $period['scheduled_in_cents']), $periods), 'color' => '#1D9E75'],
-                    ['label' => __('Expected out'), 'data' => array_map(fn (array $period): float => self::cents((int) $period['scheduled_out_cents']), $periods), 'color' => '#A1A1AA'],
+                    ['label' => __('Expected in'), 'data' => array_map(fn (array $period): float => self::cents((int) $period['scheduled_in_cents']), $periods), 'color' => self::COLOR_EMERALD],
+                    ['label' => __('Expected out'), 'data' => array_map(fn (array $period): float => self::cents((int) $period['scheduled_out_cents']), $periods), 'color' => self::COLOR_MUTED],
                 ],
             ], $ctx);
         }

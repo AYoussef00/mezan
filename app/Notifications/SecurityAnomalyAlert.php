@@ -32,7 +32,7 @@ class SecurityAnomalyAlert extends Notification
     {
         $mail = (new MailMessage)
             ->error()
-            ->subject('MIZAN: security anomalies detected')
+            ->subject('MEZAN: security anomalies detected')
             ->greeting('Unusual security activity')
             ->line(sprintf(
                 'The security monitor flagged %d anomaly%s in the last %d minutes.',

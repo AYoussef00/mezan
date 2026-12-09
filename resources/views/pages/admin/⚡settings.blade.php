@@ -62,7 +62,7 @@ new #[Title('Site Admin — Feature toggles')] class extends Component {
     {
         return array_values(array_filter(
             Section::cases(),
-            fn (Section $section): bool => $section !== Section::Settings,
+            fn (Section $section): bool => ! in_array($section, [Section::Settings, Section::Payroll], true),
         ));
     }
 

@@ -148,7 +148,7 @@ new #[Title('Balance Sheet')] class extends Component {
         $priorTotals = ['assets' => 0, 'liabilities' => 0, 'equity' => 0];
 
         // Prior fiscal years' net income rolls into Retained Earnings (QuickBooks
-        // behaviour). MIZAN posts no closing entries, so add it here.
+        // behaviour). MEZAN posts no closing entries, so add it here.
         $priorEarnings = $calc->priorRetainedEarnings($this->company, $asOf);
         $priorEarningsCompare = $this->showComparison ? $calc->priorRetainedEarnings($this->company, $priorAsOf) : 0;
         $reAccountId = $accounts->first(fn ($a) => $a->subtype === AccountSubtype::RetainedEarnings)?->id;

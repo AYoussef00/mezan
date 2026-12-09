@@ -33,17 +33,17 @@ new class extends Component {
 
 @php
     $current = $this->currentCompany();
-    $appName = (string) config('app.name', 'MIZAN');
+    $appName = (string) config('app.name', 'MEZAN');
 @endphp
-<div class="mizan-company-switcher w-full min-w-0" data-test="company-switcher">
+<div class="mezan-company-switcher w-full min-w-0" data-test="company-switcher">
     {{-- Platform wordmark above the company name --}}
     <a
         href="{{ route('dashboard') }}"
         wire:navigate
-        class="mizan-company-switcher__brand mb-1 w-full in-data-flux-sidebar-collapsed-desktop:hidden"
+        class="mezan-company-switcher__brand mb-1 w-full in-data-flux-sidebar-collapsed-desktop:hidden"
         aria-label="{{ $appName }}"
     >
-        <x-brand-wordmark light class="mizan-company-switcher__logo" />
+        <x-brand-wordmark light class="mezan-company-switcher__logo" />
     </a>
 
     {{-- Collapsed desktop: compact mark --}}
@@ -53,17 +53,17 @@ new class extends Component {
         class="mb-2 hidden size-10 items-center justify-center in-data-flux-sidebar-collapsed-desktop:flex"
         aria-label="{{ $appName }}"
     >
-        <x-brand-wordmark mark light class="mizan-company-switcher__logo--collapsed" />
+        <x-brand-wordmark mark light class="mezan-company-switcher__logo--collapsed" />
     </a>
 
-    <flux:dropdown position="bottom" align="start" class="mizan-company-switcher__dropdown w-full">
+    <flux:dropdown position="bottom" align="start" class="mezan-company-switcher__dropdown w-full">
         <flux:button
             variant="ghost"
-            class="mizan-company-switcher__trigger group h-auto! w-full justify-start gap-2.5! px-2.5! py-2! in-data-flux-sidebar-collapsed-desktop:justify-center in-data-flux-sidebar-collapsed-desktop:px-2!"
+            class="mezan-company-switcher__trigger group h-auto! w-full justify-start gap-2.5! px-2.5! py-2! in-data-flux-sidebar-collapsed-desktop:justify-center in-data-flux-sidebar-collapsed-desktop:px-2!"
             data-test="company-switcher-trigger"
         >
             <span
-                class="mizan-company-switcher__avatar flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg text-[10px] font-semibold in-data-flux-sidebar-collapsed-desktop:hidden"
+                class="mezan-company-switcher__avatar flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg text-[10px] font-semibold in-data-flux-sidebar-collapsed-desktop:hidden"
                 style="background-color: {{ $current['bg_color'] ?? '#0b1f2a' }}; color: {{ $current['text_color'] ?? '#ffffff' }};"
             >
                 @if (! empty($current['logo_url']))
@@ -73,10 +73,10 @@ new class extends Component {
                 @endif
             </span>
             <span class="min-w-0 flex-1 text-start in-data-flux-sidebar-collapsed-desktop:hidden">
-                <span class="mizan-company-switcher__eyebrow block truncate text-[11px] font-medium leading-tight">
+                <span class="mezan-company-switcher__eyebrow block truncate text-[11px] font-medium leading-tight">
                     {{ __('Workspace') }}
                 </span>
-                <span class="mizan-company-switcher__name block truncate text-sm font-semibold leading-tight">
+                <span class="mezan-company-switcher__name block truncate text-sm font-semibold leading-tight">
                     {{ $current['display_name'] ?? __('Select company') }}
                 </span>
             </span>

@@ -49,16 +49,6 @@ it('does not authenticate another organization’s customer on the customer port
     expect(Auth::guard('customer')->user())->toBeNull();
 });
 
-it('does not authenticate another organization’s employee on the employee portal', function () {
-    $outsider = portalContactIn($this->other, ['is_employee' => true]);
-
-    $this->withSession(portalSession($outsider))
-        ->get(route('employee-portal.dashboard', ['company' => $this->home->slug]))
-        ->assertRedirect(route('employee-portal.login', ['company' => $this->home->slug]));
-
-    expect(Auth::guard('customer')->user())->toBeNull();
-});
-
 it('still signs a customer in to their own organization’s portal', function () {
     $customer = portalContactIn($this->home, ['is_customer' => true]);
 
@@ -70,7 +60,7 @@ it('still signs a customer in to their own organization’s portal', function ()
 });
 
 it('binds the portal company before the customer guard and route-model binding, on page loads and Livewire updates', function () {
-    foreach (['portal.dashboard', 'portal.invoices.show', 'employee-portal.dashboard'] as $name) {
+    foreach (['portal.dashboard', 'portal.invoices.show'] as $name) {
         $route = app('router')->getRoutes()->getByName($name);
         $order = array_map(
             fn ($m) => is_string($m) ? explode(':', $m)[0] : $m::class,

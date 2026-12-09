@@ -38,12 +38,8 @@
 
             <flux:navlist.group :heading="__('Employees')" class="mt-4">
                 <flux:navlist.item :href="route('docs.employees')" :current="request()->routeIs('docs.employees')" wire:navigate>{{ __('Employees') }}</flux:navlist.item>
-                <flux:navlist.item :href="route('docs.employee-portal')" :current="request()->routeIs('docs.employee-portal')" wire:navigate>{{ __('Employee portal') }}</flux:navlist.item>
             </flux:navlist.group>
 
-            <flux:navlist.group :heading="__('Payroll')" class="mt-4">
-                <flux:navlist.item :href="route('docs.payroll')" :current="request()->routeIs('docs.payroll')" wire:navigate>{{ __('Payroll') }}</flux:navlist.item>
-            </flux:navlist.group>
 
             <flux:navlist.group :heading="__('Accounting')" class="mt-4">
                 <flux:navlist.item :href="route('docs.accounting')" :current="request()->routeIs('docs.accounting')" wire:navigate>{{ __('Accounting') }}</flux:navlist.item>

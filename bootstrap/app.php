@@ -148,15 +148,15 @@ return Application::configure(basePath: dirname(__DIR__))
             'csp-report',
         ]);
 
-        // Unauthenticated visitors to either external portal go to that portal's
-        // own magic-link login, not the staff login screen.
+        // Unauthenticated visitors to the customer portal go to its magic-link
+        // login, not the staff login screen. (The former Canadian employee
+        // portal under /my-pay was removed with Canadian payroll.)
         $middleware->redirectGuestsTo(function (Request $request): string {
-            if ($request->is('pay/*') || $request->is('my-pay/*')) {
+            if ($request->is('pay/*')) {
                 $company = $request->route('company');
                 $slug = $company instanceof Company ? $company->slug : $company;
-                $loginRoute = $request->is('my-pay/*') ? 'employee-portal.login' : 'portal.login';
 
-                return route($loginRoute, ['company' => $slug]);
+                return route('portal.login', ['company' => $slug]);
             }
 
             return route('login');

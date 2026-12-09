@@ -38,11 +38,35 @@ Chart.register(
     Legend,
 );
 
-// Brand-led categorical palette (doughnut slices, grouped datasets).
-const PALETTE = ['#1D9E75', '#2563EB', '#F59E0B', '#8B5CF6', '#EC4899', '#14B8A6', '#EF4444', '#64748B', '#0EA5E9', '#D97706'];
-const POSITIVE = '#1D9E75'; // increase
-const NEGATIVE = '#EF4444'; // decrease
-const TOTAL = '#2563EB';    // running-total bar (neutral)
+// MEZAN logo brand palette (Ink, Paper, Mint, Gold, Midnight, Emerald, Amber).
+// Categorical order prioritises contrast on paper/midnight surfaces.
+const BRAND = {
+    ink: '#0a0e24',
+    paper: '#f4f1ea',
+    mint: '#3ddc97',
+    gold: '#f7c948',
+    midnight: '#151b3d',
+    emerald: '#12b886',
+    amber: '#e8a317',
+    destructive: '#dc2626',
+    muted: '#6e758c', // ink-tinted slate for secondary series (e.g. outflow)
+};
+
+const PALETTE = [
+    BRAND.emerald,
+    BRAND.midnight,
+    BRAND.amber,
+    BRAND.mint,
+    BRAND.gold,
+    BRAND.ink,
+    BRAND.destructive,
+    BRAND.muted,
+    '#2a3358', // lifted midnight
+    '#0d9f72', // deeper emerald
+];
+const POSITIVE = BRAND.emerald;     // increase / inflow / income
+const NEGATIVE = BRAND.destructive; // decrease / expense / loss
+const TOTAL = BRAND.midnight;        // running-total / net / neutral accent
 
 function isDark() {
     return document.documentElement.classList.contains('dark');
@@ -54,12 +78,12 @@ function isDark() {
  */
 function themeColors(forExport) {
     if (forExport) {
-        return { text: '#1f2937', grid: '#e5e7eb', surface: '#ffffff' };
+        return { text: BRAND.ink, grid: 'rgba(10,14,36,0.10)', surface: '#ffffff' };
     }
 
     return isDark()
-        ? { text: '#e5e7eb', grid: 'rgba(255,255,255,0.10)', surface: '#18181b' }
-        : { text: '#374151', grid: 'rgba(17,24,39,0.08)', surface: '#ffffff' };
+        ? { text: BRAND.paper, grid: 'rgba(244,241,234,0.10)', surface: BRAND.midnight }
+        : { text: BRAND.ink, grid: 'rgba(10,14,36,0.08)', surface: '#ffffff' };
 }
 
 /** Money formatters: full precision for tooltips, abbreviated for axis ticks. */
@@ -496,8 +520,8 @@ document.addEventListener('alpine:init', () => {
             const esc = (s) => String(s || '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
             win.document.write(
                 '<!DOCTYPE html><html><head><meta charset="utf-8"><title>' + esc(this.title || 'Chart') + '</title>'
-                + '<style>body{font-family:ui-sans-serif,system-ui,sans-serif;margin:24px;color:#1f2937}'
-                + 'h1{font-size:18px;margin:0 0 2px}.period{color:#6b7280;font-size:12px;margin:0 0 16px}'
+                + '<style>body{font-family:ui-sans-serif,system-ui,sans-serif;margin:24px;color:#0a0e24}'
+                + 'h1{font-size:18px;margin:0 0 2px}.period{color:#6e758c;font-size:12px;margin:0 0 16px}'
                 + 'img{width:100%;max-width:960px;height:auto}@media print{body{margin:0}}</style></head><body>'
                 + (this.title ? '<h1>' + esc(this.title) + '</h1>' : '')
                 + (this.period ? '<div class="period">' + esc(this.period) + '</div>' : '')

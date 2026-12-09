@@ -11,7 +11,7 @@ new #[Title('Documentation — Opening balances')] class extends Component {}; ?
         :subheading="__('Bring a whole set of books across as of one date — a draft trial balance, what customers owed you, what you owed vendors, and the cheques and deposits that had not cleared.')"
     >
         <flux:text>
-            {{ __('“Opening balance” means three different things in MIZAN, and it pays to land on the right one. The first is the Opening balance (optional) field on the New account dialog — a one-off starting figure for a single bank, loan, or equipment account, described under') }}
+            {{ __('“Opening balance” means three different things in MEZAN, and it pays to land on the right one. The first is the Opening balance (optional) field on the New account dialog — a one-off starting figure for a single bank, loan, or equipment account, described under') }}
             <a class="underline" href="{{ route('docs.accounting') }}" wire:navigate>{{ __('Accounting') }}</a>{{ __('. The second is the QuickBooks migration wizard’s Opening balances mode, which loads your old trial balance for you as part of a guided import — see') }}
             <a class="underline" href="{{ route('docs.migration') }}" wire:navigate>{{ __('Migrating from QuickBooks') }}</a>{{ __('. The third is this page: the Opening balances workspace, for an organization that was created without an import and now needs to bring its history in after setup. It holds your old system’s closing figures as targets, lets you fill in the customer, vendor, and bank detail behind them, and keeps one opening journal entry in step with every save. The examples below use our sample business, Demo Company Inc.') }}
         </flux:text>
@@ -29,7 +29,7 @@ new #[Title('Documentation — Opening balances')] class extends Component {}; ?
         />
 
         <x-docs.callout type="note" heading="{{ __('When to use the workspace') }}">
-            {{ __('Use it when you are switching to MIZAN part-way through your history and want the books to open exactly where the old ones closed: an existing business moving from another program, a spreadsheet, or an accountant’s year-end package. If you are starting a brand-new business with nothing to carry over, you do not need it. If your old system is QuickBooks, the migration wizard’s Opening balances mode is the other route, and it does not feed this workspace: it posts its own opening journal entry on the conversion date, so the Trial balance tab here starts empty. Finishing that migration also locks the books through the conversion date, and until the lock is lifted the workspace cannot post anything dated on or before it — not the opening entry, and not an outstanding cheque written before that date. See') }}
+            {{ __('Use it when you are switching to MEZAN part-way through your history and want the books to open exactly where the old ones closed: an existing business moving from another program, a spreadsheet, or an accountant’s year-end package. If you are starting a brand-new business with nothing to carry over, you do not need it. If your old system is QuickBooks, the migration wizard’s Opening balances mode is the other route, and it does not feed this workspace: it posts its own opening journal entry on the conversion date, so the Trial balance tab here starts empty. Finishing that migration also locks the books through the conversion date, and until the lock is lifted the workspace cannot post anything dated on or before it — not the opening entry, and not an outstanding cheque written before that date. See') }}
             <a class="underline" href="{{ route('docs.accounting') }}" wire:navigate>{{ __('Accounting → Period locking') }}</a>
             {{ __('for how to lift a lock.') }}
         </x-docs.callout>
@@ -117,7 +117,7 @@ new #[Title('Documentation — Opening balances')] class extends Component {}; ?
         <ol class="list-decimal ps-6 space-y-1">
             <li>{{ __('Add your customers and vendors first — the grid lists contacts that already exist and tells you so if there are none. See') }} <a class="underline" href="{{ route('docs.customers') }}" wire:navigate>{{ __('Customers') }}</a> {{ __('and') }} <a class="underline" href="{{ route('docs.vendors') }}" wire:navigate>{{ __('Vendors') }}</a>{{ __('.') }}</li>
             <li>{{ __('Open the Customers (AR) or Vendors (AP) tab. Use Search customers… or Search vendors… to find a row on a long list.') }}</li>
-            <li>{{ __('Optionally type the number the document had in your old system in Opening document no. — for example INV-10020 or BILL-88213 — so the reference on the customer’s statement matches their records. Leave it on Auto and MIZAN generates one with an OB prefix. The number must be unique within the organization and at most 40 characters; the app tells you if it is already taken.') }}</li>
+            <li>{{ __('Optionally type the number the document had in your old system in Opening document no. — for example INV-10020 or BILL-88213 — so the reference on the customer’s statement matches their records. Leave it on Auto and MEZAN generates one with an OB prefix. The number must be unique within the organization and at most 40 characters; the app tells you if it is already taken.') }}</li>
             <li>{{ __('Type the Opening balance in the contact’s currency (a badge marks a foreign-currency contact) and move to the next cell. The document posts as soon as you leave the cell.') }}</li>
         </ol>
 
@@ -189,14 +189,13 @@ new #[Title('Documentation — Opening balances')] class extends Component {}; ?
         </x-docs.callout>
 
         {{-- ───────────────────────── Inventory, assets, payroll ───────────────────────── --}}
-        <flux:heading size="lg" class="mt-8">{{ __('Load inventory, fixed assets, and payroll year-to-date') }}</flux:heading>
+        <flux:heading size="lg" class="mt-8">{{ __('Load inventory and fixed assets') }}</flux:heading>
         <flux:text>
-            {{ __('The Other opening data card at the bottom of the Overview tab covers the three sub-ledgers that are not bank, customer, or vendor detail. Inventory and fixed assets are CSV imports — the same importers the QuickBooks wizard uses — dated the as-of date. An Inventory target on the draft is a sub-ledger target, so it is met by the stock you load and never posted from the grid.') }}
+            {{ __('The Other opening data card at the bottom of the Overview tab covers the sub-ledgers that are not bank, customer, or vendor detail. Inventory and fixed assets are CSV imports — the same importers the QuickBooks wizard uses — dated the as-of date. An Inventory target on the draft is a sub-ledger target, so it is met by the stock you load and never posted from the grid.') }}
         </flux:text>
         <ul class="list-disc ps-6 space-y-1">
             <li>{{ __('Inventory on hand — Import CSV loads sku, qty_on_hand, and unit_cost per item and posts one stock adjustment with the reason Opening balance (debit the inventory asset account, credit Opening Balance Equity). Stock on hand jumps to the inventory list to check the result. Set your costing method under Settings → Inventory first; it locks on the first movement. See') }} <a class="underline" href="{{ route('docs.inventory') }}" wire:navigate>{{ __('Inventory') }}</a>{{ __('.') }}</li>
             <li>{{ __('Fixed assets — Import CSV loads the register, one asset per row with its cost and accumulated_depreciation_to_date, and posts a journal entry that debits each asset account for cost, credits accumulated depreciation, and books the net to Opening Balance Equity. Fixed assets opens the register. See') }} <a class="underline" href="{{ route('docs.fixed-assets') }}" wire:navigate>{{ __('Fixed assets') }}</a>{{ __('.') }}</li>
-            <li>{{ __('Payroll year-to-date — not an import. The card counts how many employees have year-to-date opening figures and Employee setup takes you to the employee list, where each mid-year hire’s profile has a Year-to-date opening balances card for pensionable and insurable earnings and the deductions already taken. Nothing posts to the ledger; the figures only keep CPP and EI ceilings right. See') }} <a class="underline" href="{{ route('docs.payroll') }}" wire:navigate>{{ __('Payroll') }}</a>{{ __('.') }}</li>
         </ul>
 
         <x-docs.callout type="warning" heading="{{ __('Import fixed assets before the trial balance') }}">

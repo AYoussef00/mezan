@@ -229,7 +229,7 @@ new #[Layout('layouts.onboarding'), Title('Restore from backup')] class extends 
     <div class="mb-6">
         <flux:heading size="xl" level="1">{{ __('Restore from backup') }}</flux:heading>
         <flux:text>
-            {{ __('Upload a backup ZIP exported from another MIZAN instance to create a new company on this one.') }}
+            {{ __('Upload a backup ZIP exported from another MEZAN instance to create a new company on this one.') }}
         </flux:text>
     </div>
 
@@ -268,7 +268,7 @@ new #[Layout('layouts.onboarding'), Title('Restore from backup')] class extends 
                 <flux:icon.arrow-up-tray class="mx-auto mb-2 size-6 text-muted-foreground" />
                 <p class="text-sm">{{ __('Drag & drop your backup ZIP here, or click to choose.') }}</p>
                 <p class="mt-1 text-xs text-muted-foreground">
-                    {{ __('Up to 100 MB. Only .zip files exported by MIZAN are accepted.') }}
+                    {{ __('Up to 100 MB. Only .zip files exported by MEZAN are accepted.') }}
                 </p>
             </div>
 

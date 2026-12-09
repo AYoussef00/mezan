@@ -27,27 +27,6 @@ new #[Title('Site Admin — Company')] class extends Component {
     }
 
     /**
-     * Grant or revoke the per-company payroll override. When set, this company
-     * sees the Payroll section even if the platform-wide kill switch is off, and
-     * the per-company features_payroll opt-in is treated as satisfied.
-     */
-    public function togglePayrollOverride(): void
-    {
-        abort_unless(auth()->user()?->site_admin, 404);
-
-        $enable = $this->company->payroll_admin_enabled_at === null;
-
-        $this->company->forceFill([
-            'payroll_admin_enabled_at' => $enable ? now() : null,
-            'payroll_admin_enabled_by' => $enable ? auth()->user()?->email : null,
-        ])->save();
-
-        Flux::toast(variant: 'success', text: $enable
-            ? __('Payroll enabled for :name.', ['name' => $this->company->name])
-            : __('Payroll override removed for :name.', ['name' => $this->company->name]));
-    }
-
-    /**
      * Mark the company deleted. Reversible — memberships survive, so restore
      * hands back the company with its owner and roles intact.
      */
@@ -184,38 +163,6 @@ new #[Title('Site Admin — Company')] class extends Component {
                 <dd>{{ $company->address_country ?? '—' }}</dd>
             </div>
         </dl>
-    </div>
-
-    {{-- Payroll override --}}
-    <div class="mt-6 space-y-3 rounded-lg border border-border p-4">
-        <div class="flex flex-wrap items-start justify-between gap-3">
-            <div class="min-w-0">
-                <flux:heading size="sm">{{ __('Payroll access') }}</flux:heading>
-                <flux:text class="mt-1 text-sm text-muted-foreground">
-                    {{ __('Grant payroll to this company even when the platform-wide Payroll section is turned off. Implicitly enables the per-company payroll feature.') }}
-                </flux:text>
-                @if ($company->payroll_admin_enabled_at)
-                    <flux:text class="mt-2 text-xs text-muted-foreground">
-                        {{ __('Granted :when by :by', [
-                            'when' => $company->payroll_admin_enabled_at->isoFormat('LL'),
-                            'by' => $company->payroll_admin_enabled_by ?? '—',
-                        ]) }}
-                    </flux:text>
-                @endif
-            </div>
-            <div class="flex items-center gap-2">
-                @if ($company->payroll_admin_enabled_at)
-                    <flux:badge color="green" size="sm">{{ __('Enabled') }}</flux:badge>
-                @else
-                    <flux:badge color="zinc" size="sm">{{ __('Off') }}</flux:badge>
-                @endif
-                <flux:switch
-                    :checked="$company->payroll_admin_enabled_at !== null"
-                    wire:click="togglePayrollOverride"
-                    data-test="toggle-payroll-override"
-                />
-            </div>
-        </div>
     </div>
 
     {{-- Danger zone: delete / restore / purge --}}

@@ -31,7 +31,7 @@ class FailedJobsAlert extends Notification
     {
         $mail = (new MailMessage)
             ->error()
-            ->subject('MIZAN: queued jobs failed')
+            ->subject('MEZAN: queued jobs failed')
             ->greeting('Queued jobs failed')
             ->line(sprintf(
                 '%d job%s failed recently (%d total in the failed_jobs table).',

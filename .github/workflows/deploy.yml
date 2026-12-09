@@ -1,4 +1,4 @@
-name: Deploy MIZAN
+name: Deploy MEZAN
 
 on:
   push:

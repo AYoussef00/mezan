@@ -2,7 +2,6 @@
 
 namespace App\Actions\Inventory;
 
-use App\Actions\Payroll\EnsurePayrollAccounts;
 use App\Enums\AccountSubtype;
 use App\Models\Account;
 use App\Models\Company;
@@ -12,10 +11,9 @@ use App\Models\Company;
  * that inventory postings resolve through company.default_inventory_asset_account_id
  * and default_cogs_account_id. The setup wizard seeds these only when the
  * inventory feature is selected; this backfills them — and wires up the company
- * default columns — when inventory is enabled later on a company that lacks them
- * (mirrors {@see EnsurePayrollAccounts}). Idempotent: matches
- * by code before creating, and never overwrites an existing default. Returns the
- * number of accounts created.
+ * default columns — when inventory is enabled later on a company that lacks them.
+ * Idempotent: matches by code before creating, and never overwrites an existing
+ * default. Returns the number of accounts created.
  */
 final class EnsureInventoryAccounts
 {

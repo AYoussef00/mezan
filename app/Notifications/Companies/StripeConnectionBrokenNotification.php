@@ -34,7 +34,7 @@ class StripeConnectionBrokenNotification extends Notification implements ShouldQ
         return (new MailMessage)
             ->subject(__('Action needed: reconnect Stripe to keep accepting card payments'))
             ->greeting(__('Card payments are paused'))
-            ->line(__(':company can no longer accept card payments in the customer portal — its Stripe connection stopped working. This usually means the account was disconnected or its access to MIZAN was revoked in Stripe.', [
+            ->line(__(':company can no longer accept card payments in the customer portal — its Stripe connection stopped working. This usually means the account was disconnected or its access to MEZAN was revoked in Stripe.', [
                 'company' => $this->company->name,
             ]))
             ->line(__('Reconnect your Stripe account to start accepting payments again. Existing receipts and payouts are unaffected.'))

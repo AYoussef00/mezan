@@ -630,7 +630,7 @@ describe('step 4 module groups', function () {
         SiteSettings::set('disabled_sections', []);
 
         Livewire::test('pages::welcome.setup-wizard')
-            ->set('country', 'CA') // so Payroll (Canada-only) renders too
+            ->set('country', 'CA')
             ->set('step', 4)
             // assertSee escapes the needle, so the "&" matches the rendered "&amp;".
             ->assertSee('Sales & Income')
@@ -644,7 +644,6 @@ describe('step 4 module groups', function () {
                 'wizard-features-recurring-invoices',
                 'wizard-features-inventory',
                 'wizard-features-employees',
-                'wizard-features-payroll',
                 'wizard-features-fixed-assets',
                 'wizard-features-recurring-bills',
                 'wizard-features-membership',
@@ -672,17 +671,6 @@ describe('step 4 module groups', function () {
             ->assertSee('Non-Profit & Associations')
             ->assertSeeHtml('wizard-features-employees')
             ->assertSeeHtml('wizard-features-membership');
-    });
-
-    test('hides payroll when its section is disabled globally, even for a Canadian company', function () {
-        SiteSettings::set('disabled_sections', [Section::Payroll->value]);
-
-        Livewire::test('pages::welcome.setup-wizard')
-            ->set('country', 'CA')
-            ->set('step', 4)
-            ->assertDontSeeHtml('wizard-features-payroll')
-            // The rest of Costs & Expenses is untouched.
-            ->assertSeeHtml('wizard-features-fixed-assets');
     });
 });
 

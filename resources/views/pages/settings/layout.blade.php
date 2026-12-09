@@ -31,12 +31,6 @@
                     @if ($listsCompany?->supports(\App\Enums\JurisdictionCapability::ZatcaEInvoicing))
                         <flux:navlist.item :href="route('settings.zatca', ['company' => $listsCompany])" :current="request()->routeIs('settings.zatca')" wire:navigate>{{ __('ZATCA e-invoicing') }}</flux:navlist.item>
                     @endif
-                    @if ($listsCompany?->usesPayroll())
-                        <flux:navlist.item :href="route('settings.payroll', ['company' => $listsCompany])" :current="request()->routeIs('settings.payroll')" wire:navigate>{{ __('Payroll') }}</flux:navlist.item>
-                        <flux:navlist.item :href="route('payroll-schedules.index', ['company' => $listsCompany])" :current="request()->routeIs('payroll-schedules.*')" wire:navigate class="pl-6">{{ __('Pay schedules') }}</flux:navlist.item>
-                        <flux:navlist.item :href="route('time-off-policies.index', ['company' => $listsCompany])" :current="request()->routeIs('time-off-policies.*')" wire:navigate class="pl-6">{{ __('Time-off policies') }}</flux:navlist.item>
-                        <flux:navlist.item :href="route('payroll.reports.verification', ['company' => $listsCompany])" :current="request()->routeIs('payroll.reports.verification')" wire:navigate class="pl-6">{{ __('Calculation tips') }}</flux:navlist.item>
-                    @endif
                     <flux:navlist.item :href="route('settings.currencies', ['company' => $listsCompany])" :current="request()->routeIs('settings.currencies')" wire:navigate>{{ __('Currencies') }}</flux:navlist.item>
                     @if ($listsInventory)
                         <flux:navlist.item :href="route('settings.inventory', ['company' => $listsCompany])" :current="request()->routeIs('settings.inventory')" wire:navigate>{{ __('Inventory') }}</flux:navlist.item>

@@ -11,9 +11,9 @@ declare(strict_types=1);
 
 require __DIR__.'/../vendor/tecnickcom/tcpdf/tcpdf.php';
 
-$out = __DIR__.'/../docs/guides/دليل-فهم-MIZAN-من-الصفر.pdf';
+$out = __DIR__.'/../docs/guides/دليل-فهم-MEZAN-من-الصفر.pdf';
 
-class MizanArabicGuidePdf extends TCPDF
+class MezanArabicGuidePdf extends TCPDF
 {
     public function Header(): void
     {
@@ -24,7 +24,7 @@ class MizanArabicGuidePdf extends TCPDF
         $this->SetY(10);
         $this->SetFont('dejavusans', '', 9);
         $this->SetTextColor(90, 90, 90);
-        $this->writeHTML('<div dir="rtl" style="text-align:right;font-size:9pt;color:#5a5a5a;">دليل أقسام وشاشات <span dir="ltr">MIZAN</span></div>', true, false, true, false, '');
+        $this->writeHTML('<div dir="rtl" style="text-align:right;font-size:9pt;color:#5a5a5a;">دليل أقسام وشاشات <span dir="ltr">MEZAN</span></div>', true, false, true, false, '');
         $this->SetDrawColor(33, 198, 222);
         $this->SetLineWidth(0.4);
         $this->Line(14, 16, 196, 16);
@@ -40,10 +40,10 @@ class MizanArabicGuidePdf extends TCPDF
     }
 }
 
-$pdf = new MizanArabicGuidePdf('P', 'mm', 'A4', true, 'UTF-8', false);
-$pdf->SetCreator('MIZAN');
-$pdf->SetAuthor('MIZAN');
-$pdf->SetTitle('دليل أقسام وشاشات MIZAN');
+$pdf = new MezanArabicGuidePdf('P', 'mm', 'A4', true, 'UTF-8', false);
+$pdf->SetCreator('MEZAN');
+$pdf->SetAuthor('MEZAN');
+$pdf->SetTitle('دليل أقسام وشاشات MEZAN');
 $pdf->setPrintHeader(true);
 $pdf->setPrintFooter(true);
 $pdf->SetMargins(14, 22, 14);
@@ -71,7 +71,7 @@ function rtlHtml(string $text): string
     return $escaped;
 }
 
-function h1(MizanArabicGuidePdf $pdf, string $text): void
+function h1(MezanArabicGuidePdf $pdf, string $text): void
 {
     $pdf->Ln(2);
     $pdf->SetFillColor(15, 27, 42);
@@ -83,7 +83,7 @@ function h1(MizanArabicGuidePdf $pdf, string $text): void
     $pdf->SetTextColor(30, 30, 30);
 }
 
-function h2(MizanArabicGuidePdf $pdf, string $text): void
+function h2(MezanArabicGuidePdf $pdf, string $text): void
 {
     $pdf->Ln(2);
     $pdf->SetTextColor(0, 110, 130);
@@ -93,7 +93,7 @@ function h2(MizanArabicGuidePdf $pdf, string $text): void
     $pdf->SetTextColor(30, 30, 30);
 }
 
-function p(MizanArabicGuidePdf $pdf, string $text): void
+function p(MezanArabicGuidePdf $pdf, string $text): void
 {
     $pdf->SetFont('dejavusans', '', 11);
     $pdf->SetTextColor(35, 35, 35);
@@ -102,7 +102,7 @@ function p(MizanArabicGuidePdf $pdf, string $text): void
     $pdf->Ln(1);
 }
 
-function bullets(MizanArabicGuidePdf $pdf, array $items): void
+function bullets(MezanArabicGuidePdf $pdf, array $items): void
 {
     $pdf->SetFont('dejavusans', '', 11);
     $pdf->SetTextColor(35, 35, 35);
@@ -113,7 +113,7 @@ function bullets(MizanArabicGuidePdf $pdf, array $items): void
     $pdf->Ln(1);
 }
 
-function note(MizanArabicGuidePdf $pdf, string $text): void
+function note(MezanArabicGuidePdf $pdf, string $text): void
 {
     $pdf->SetFillColor(232, 248, 251);
     $pdf->SetFont('dejavusans', '', 10);
@@ -124,7 +124,7 @@ function note(MizanArabicGuidePdf $pdf, string $text): void
     $pdf->SetTextColor(30, 30, 30);
 }
 
-function screen(MizanArabicGuidePdf $pdf, string $name, string $where): void
+function screen(MezanArabicGuidePdf $pdf, string $name, string $where): void
 {
     $pdf->SetFont('dejavusans', '', 11);
     $pdf->SetTextColor(35, 35, 35);
@@ -145,19 +145,19 @@ $pdf->SetFont('dejavusans', 'B', 16);
 $pdf->writeHTML('<div dir="rtl" style="text-align:center;font-size:16pt;font-weight:bold;color:#21c6de;">دليل مرجعي للأقسام والشاشات</div>', true, false, true, false, '');
 $pdf->Ln(4);
 $pdf->SetFont('dejavusans', 'B', 24);
-$pdf->writeHTML('<div dir="rtl" style="text-align:center;font-size:24pt;font-weight:bold;color:#ffffff;">شرح كل خانة في نظام <span dir="ltr">MIZAN</span></div>', true, false, true, false, '');
+$pdf->writeHTML('<div dir="rtl" style="text-align:center;font-size:24pt;font-weight:bold;color:#ffffff;">شرح كل خانة في نظام <span dir="ltr">MEZAN</span></div>', true, false, true, false, '');
 $pdf->Ln(3);
 $pdf->SetFont('dejavusans', '', 12);
 $pdf->writeHTML('<div dir="rtl" style="text-align:center;font-size:12pt;color:#c8dce6;">ماذا يفعل كل قسم؟ وأين يُستخدم في العمل اليومي؟</div>', true, false, true, false, '');
 $pdf->Ln(12);
 $pdf->writeHTML('<div dir="rtl" style="text-align:center;font-size:12pt;color:#b4bec8;">موجّه للشركات في السعودية ودول الخليج</div>', true, false, true, false, '');
 $pdf->Ln(2);
-$pdf->writeHTML('<div dir="rtl" style="text-align:center;font-size:12pt;color:#b4bec8;">محاسبة القيد المزدوج — <span dir="ltr">MIZAN</span></div>', true, false, true, false, '');
+$pdf->writeHTML('<div dir="rtl" style="text-align:center;font-size:12pt;color:#b4bec8;">محاسبة القيد المزدوج — <span dir="ltr">MEZAN</span></div>', true, false, true, false, '');
 
 // Intro
 $pdf->AddPage();
 h1($pdf, '١ ـ ما هو النظام باختصار؟');
-p($pdf, 'MIZAN نظام محاسبة على الويب بالقيد المزدوج. كل مستند مرحّل (فاتورة، مقبوضات، فاتورة مشتريات، شيك، قيد…) يكتب قيوداً متوازنة في دفتر أستاذ واحد، ومنه تطلع التقارير وضريبة القيمة المضافة.');
+p($pdf, 'MEZAN نظام محاسبة على الويب بالقيد المزدوج. كل مستند مرحّل (فاتورة، مقبوضات، فاتورة مشتريات، شيك، قيد…) يكتب قيوداً متوازنة في دفتر أستاذ واحد، ومنه تطلع التقارير وضريبة القيمة المضافة.');
 p($pdf, 'هذا الدليل يشرح أقسام القائمة الجانبية شاشة بشاشة: ماذا تعني، ومتى تستخدمها.');
 note($pdf, 'بعض البنود تظهر فقط إذا فعّلت الميزة من إعدادات المؤسسة (مثل المخزون أو الرواتب أو عروض الأسعار).');
 

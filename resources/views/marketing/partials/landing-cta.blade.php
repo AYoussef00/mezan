@@ -4,7 +4,7 @@
         <div class="relative">
             <h2 class="text-2xl font-bold sm:text-3xl">{{ $ctaTitle ?? __('marketing.cta.title') }}</h2>
             <p class="mx-auto mt-4 max-w-xl text-lg leading-8 text-navy-foreground/80">{{ $ctaBody ?? __('marketing.cta.footnote') }}</p>
-            <a href="{{ $registerUrl ?? route('home').'#register' }}" data-mizan-cta="landing_cta" class="mt-8 inline-flex h-12 items-center justify-center rounded-lg bg-gold px-8 text-sm font-semibold text-navy transition hover:bg-gold/90">
+            <a href="{{ $registerUrl ?? route('home').'#register' }}" data-mezan-cta="landing_cta" class="mt-8 inline-flex h-12 items-center justify-center rounded-lg bg-gold px-8 text-sm font-semibold text-navy transition hover:bg-gold/90">
                 {{ __('marketing.cta.button') }}
             </a>
         </div>

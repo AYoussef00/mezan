@@ -11,7 +11,7 @@ new #[Title('Documentation — Members')] class extends Component {}; ?>
         :subheading="__('Track your membership roster, dues, renewals, and dues revenue.')"
     >
         <x-docs.callout type="note">
-            {{ __('Roster Members are the people who belong to your organization and pay dues — the contacts you track here. They are different from your organization’s Team members, which are the users who can sign in to MIZAN.') }}
+            {{ __('Roster Members are the people who belong to your organization and pay dues — the contacts you track here. They are different from your organization’s Team members, which are the users who can sign in to MEZAN.') }}
             <a class="underline" href="{{ route('docs.settings') }}" wire:navigate>{{ __('Settings → Team and permissions') }}</a>
             {{ __('covers those sign-in accounts.') }}
         </x-docs.callout>

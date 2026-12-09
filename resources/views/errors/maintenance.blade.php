@@ -2,7 +2,7 @@
     <div class="flex flex-col gap-6 text-center">
         <x-auth-header
             :title="__('We\'ll be right back')"
-            :description="__('MIZAN is temporarily down for maintenance. Please check back shortly.')"
+            :description="__('MEZAN is temporarily down for maintenance. Please check back shortly.')"
         />
 
         <div class="text-sm text-muted-foreground">

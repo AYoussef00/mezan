@@ -2,8 +2,10 @@
 
 use App\Enums\CompanyRole;
 use App\Enums\InvoiceStatus;
+use App\Enums\Section;
 use App\Enums\SubscriptionBillingCycle;
 use App\Models\Invoice;
+use App\Models\Membership;
 use App\Models\SubscriptionPlan;
 use App\Models\User;
 use Livewire\Livewire;
@@ -93,6 +95,115 @@ it('blocks non-site-admins from the users page', function () {
     $this->actingAs($member)
         ->get(route('users.index', ['company' => $this->company->slug]))
         ->assertNotFound();
+});
+
+it('lists every user with organization and role details', function () {
+    $member = User::factory()->create(['name' => 'Demo Member', 'email' => 'demo-member@example.com']);
+    $this->company->members()->attach($member, ['role' => CompanyRole::Accountant->value]);
+
+    Livewire::test('pages::users.index', ['company' => $this->company])
+        ->assertSee('Demo Member')
+        ->assertSee('demo-member@example.com')
+        ->assertSee($this->company->name)
+        ->assertSee(__('Accountant'))
+        ->assertSee(__('Organizations & roles'));
+});
+
+it('shows paying, trial, and neither customer types in the users table', function () {
+    $trialPlan = SubscriptionPlan::factory()->create([
+        'name' => 'Trial',
+        'slug' => 'trial',
+        'is_active' => true,
+    ]);
+
+    $paying = User::factory()->create(['name' => 'Paying Client']);
+    $paying->forceFill([
+        'subscription_plan_id' => $this->plan->id,
+        'subscription_starts_at' => now()->toDateString(),
+        'subscription_ends_at' => now()->addYear()->toDateString(),
+    ])->save();
+    $this->company->members()->attach($paying, ['role' => CompanyRole::Accountant->value]);
+
+    $trial = User::factory()->create(['name' => 'Trial Client']);
+    $trial->forceFill([
+        'subscription_plan_id' => $trialPlan->id,
+        'subscription_starts_at' => now()->toDateString(),
+        'subscription_ends_at' => now()->addDays(14)->toDateString(),
+    ])->save();
+    $this->company->members()->attach($trial, ['role' => CompanyRole::Accountant->value]);
+
+    $neither = User::factory()->create(['name' => 'Neither Client']);
+    $this->company->members()->attach($neither, ['role' => CompanyRole::Accountant->value]);
+
+    Livewire::test('pages::users.index', ['company' => $this->company])
+        ->assertSee(__('Customer type'))
+        ->assertSee(__('Paying subscriber'))
+        ->assertSee(__('Trial customer'))
+        ->assertSee(__('Neither'))
+        ->assertSee('data-test="customer-type-paying"', false)
+        ->assertSee('data-test="customer-type-trial"', false)
+        ->assertSee('data-test="customer-type-neither"', false);
+});
+
+it('lists only members of the current organization', function () {
+    $insider = User::factory()->create(['name' => 'Inside Member']);
+    $this->company->members()->attach($insider, ['role' => CompanyRole::Accountant->value]);
+
+    $outsider = User::factory()->create(['name' => 'Outside Member']);
+
+    Livewire::test('pages::users.index', ['company' => $this->company])
+        ->assertSee('Inside Member')
+        ->assertDontSee('Outside Member');
+});
+
+it('lets a site admin sign in as a company member and return', function () {
+    $member = User::factory()->create(['name' => 'Impersonated Member', 'email' => 'impersonated@example.com']);
+    $this->company->members()->attach($member, ['role' => CompanyRole::Accountant->value]);
+
+    Livewire::test('pages::users.index', ['company' => $this->company])
+        ->assertSee(__('Actions'))
+        ->assertSee('data-test="login-as-user"', false)
+        ->call('loginAs', $member->id)
+        ->assertRedirect(route('dashboard', ['company' => $this->company->slug]));
+
+    expect(auth()->id())->toBe($member->id)
+        ->and(\App\Support\Auth\Impersonation::isActive())->toBeTrue()
+        ->and(\App\Support\Auth\Impersonation::actorId())->toBe($this->admin->id);
+
+    $this->post(route('impersonation.stop'))
+        ->assertRedirect(route('users.index', ['company' => $this->company->slug]));
+
+    expect(auth()->id())->toBe($this->admin->id)
+        ->and(\App\Support\Auth\Impersonation::isActive())->toBeFalse();
+});
+
+it('refuses login-as for users outside the organization', function () {
+    $outsider = User::factory()->create();
+
+    Livewire::test('pages::users.index', ['company' => $this->company])
+        ->call('loginAs', $outsider->id)
+        ->assertNotFound();
+});
+
+it('lets a site admin limit sidebar sections from the company users page', function () {
+    $member = User::factory()->create();
+    $this->company->members()->attach($member, ['role' => CompanyRole::Owner->value]);
+
+    Livewire::test('pages::users.index', ['company' => $this->company])
+        ->call('openSidebarAccess', $member->id)
+        ->set('sidebarCompanyId', (string) $this->company->id)
+        ->set('sidebarRestrict', true)
+        ->set('sidebarSections', [Section::Customers->value, Section::Hr->value])
+        ->call('saveSidebarAccess')
+        ->assertHasNoErrors();
+
+    $membership = Membership::query()
+        ->where('company_id', $this->company->id)
+        ->where('user_id', $member->id)
+        ->firstOrFail();
+
+    expect($membership->allowed_sections)->toBe([Section::Customers->value, Section::Hr->value])
+        ->and($member->canAccessSection($this->company, Section::Banking))->toBeFalse();
 });
 
 it('refuses provisioning and subscription billing for non-site-admins', function () {

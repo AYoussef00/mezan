@@ -47,11 +47,11 @@ new class extends Component {
 <div>
     @if ($this->company !== null)
         @if ($showTrigger)
-            <div class="mizan-sidebar__search flex items-center gap-2 px-1 py-1 in-data-flux-sidebar-collapsed-desktop:hidden">
+            <div class="mezan-sidebar__search flex items-center gap-2 px-1 py-1 in-data-flux-sidebar-collapsed-desktop:hidden">
                 <flux:modal.trigger name="global-search">
                     <button
                         type="button"
-                        class="mizan-sidebar__search-trigger flex flex-1 items-center justify-between gap-2 rounded-xl border border-transparent bg-zinc-100/90 px-3 py-2.5 text-sm text-zinc-500 transition hover:bg-zinc-100 dark:bg-zinc-800/80 dark:text-zinc-400 dark:hover:bg-zinc-800"
+                        class="mezan-sidebar__search-trigger flex flex-1 items-center justify-between gap-2 rounded-xl border border-transparent bg-zinc-100/90 px-3 py-2.5 text-sm text-zinc-500 transition hover:bg-zinc-100 dark:bg-zinc-800/80 dark:text-zinc-400 dark:hover:bg-zinc-800"
                         data-test="global-search-trigger"
                     >
                         <span class="flex items-center gap-2">

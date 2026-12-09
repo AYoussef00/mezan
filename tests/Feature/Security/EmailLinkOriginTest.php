@@ -1,13 +1,9 @@
 <?php
 
-use App\Actions\Portal\RequestEmployeePortalLoginLink;
 use App\Actions\Portal\RequestPortalLoginLink;
-use App\Enums\PayBasis;
 use App\Models\Company;
 use App\Models\CompanyInvitation;
 use App\Models\Contact;
-use App\Models\EmployeePayrollProfile;
-use App\Models\PayrollSchedule;
 use App\Models\User;
 use App\Notifications\Companies\CompanyInvitation as CompanyInvitationNotification;
 use Illuminate\Http\Request;
@@ -131,28 +127,6 @@ it('builds the customer portal sign-in link on APP_URL', function (Request $forg
         ->not->toContain('attacker.example');
 })->with($forgedCurrentRequests);
 
-it('builds the employee portal sign-in link on APP_URL', function (Request $forged) {
-    $company = Company::factory()->create(['address_country' => 'CA', 'features_payroll' => true]);
-    app()->instance('current_company', $company);
-    $employee = Contact::create(['display_name' => 'Alice Employee', 'email' => 'alice@emp.test', 'is_employee' => true, 'is_active' => true]);
-    EmployeePayrollProfile::factory()->create([
-        'contact_id' => $employee->id,
-        'province_of_employment' => 'AB',
-        'pay_basis' => PayBasis::Salary->value,
-        'annual_salary_cents' => 6000000,
-        'payroll_schedule_id' => PayrollSchedule::factory()->create()->id,
-        'is_active' => true,
-    ]);
-
-    $this->app->instance('request', $forged);
-    expect(url('/'))->toContain('attacker.example');
-
-    app(RequestEmployeePortalLoginLink::class)->handle($company, 'alice@emp.test');
-
-    expect(sentMailText())
-        ->toContain("http://localhost/my-pay/{$company->slug}/login/")
-        ->not->toContain('attacker.example');
-})->with($forgedCurrentRequests);
 
 it('builds every notification link with CanonicalUrl', function () {
     // route(), url() and asset() take their host from the current request, which

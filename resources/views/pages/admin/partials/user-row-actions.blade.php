@@ -7,6 +7,21 @@
             {{ __('Edit') }}
         </flux:menu.item>
 
+        @if (! $user->site_admin && ! $user->isDisabled() && auth()->id() !== $user->id && $user->companies_count > 0)
+            <flux:menu.item
+                icon="arrow-right-start-on-rectangle"
+                wire:click="loginAs({{ $user->id }})"
+                wire:confirm="{{ __('Sign in as :name? You will see the app exactly as they do.', ['name' => $user->name]) }}"
+                data-test="login-as-user"
+            >{{ __('Login as user') }}</flux:menu.item>
+        @endif
+
+        <flux:menu.item
+            icon="bars-3"
+            wire:click="openSidebarAccess({{ $user->id }})"
+            data-test="edit-user-sidebar"
+        >{{ __('Sidebar access') }}</flux:menu.item>
+
         {{-- @chisel-email-verification --}}
         @unless ($user->hasVerifiedEmail())
             <flux:menu.item

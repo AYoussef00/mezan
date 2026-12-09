@@ -56,7 +56,7 @@ return [
 
     'footer' => [
 
-        'owner' => env('BRAND_FOOTER_OWNER', 'MIZAN'),
+        'owner' => env('BRAND_FOOTER_OWNER', 'MEZAN'),
 
         'project_links' => (bool) env('BRAND_SHOW_PROJECT_LINKS', true),
 

@@ -80,9 +80,9 @@ it('refuses the company page to a user whose site-admin role was revoked', funct
 
     $this->admin->forceFill(['site_admin' => false])->save();
 
-    livewireReplay($snapshot, [['togglePayrollOverride']])->assertNotFound();
+    livewireReplay($snapshot, [['deleteCompany']])->assertNotFound();
 
-    expect($company->fresh()->payroll_admin_enabled_at)->toBeNull();
+    expect($company->fresh()->trashed())->toBeFalse();
 });
 
 it('keeps the mail settings working for a current site admin', function () {
@@ -104,7 +104,7 @@ it('lets a site admin drive the page of a company they are not a member of', fun
 
     $snapshot = livewireReplayCapture($this->admin, route('admin.companies.show', $company), 'pages::admin.company-show', $this->passwordConfirmed);
 
-    livewireReplay($snapshot, [['togglePayrollOverride']])->assertOk();
+    livewireReplay($snapshot, [['deleteCompany']])->assertOk();
 
-    expect($company->fresh()->payroll_admin_enabled_at)->not->toBeNull();
+    expect($company->fresh()->trashed())->toBeTrue();
 });

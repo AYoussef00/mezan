@@ -1,0 +1,17 @@
+{
+  "name": "accountant-guide",
+  "version": "1.0.0",
+  "description": "Build tooling for the Arabic accountant PDF guide",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "marked": "^15.0.12"
+  },
+  "private": true
+}

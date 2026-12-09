@@ -1,7 +1,6 @@
 <?php
 
 use App\Enums\CompanyRole;
-use App\Enums\Country;
 use App\Enums\Section;
 use App\Models\Company;
 use App\Models\User;
@@ -52,23 +51,12 @@ it('404s a section route when its section is disabled platform-wide', function (
         ->assertNotFound();
 });
 
-it('404s payroll time-tracking routes when Payroll is disabled platform-wide', function () {
-    // Regression: time-entries / time-off-policies map to Payroll, so the
-    // platform kill switch must block them too — not just payroll.index.
-    $company = Company::factory()->create([
-        'address_country' => Country::Canada->value,
-        'features_payroll' => true,
-    ]);
-    $company->members()->attach($this->owner, ['role' => CompanyRole::Owner->value]);
+it('404s a banking route when Banking is disabled platform-wide', function () {
+    SiteSettings::set('disabled_sections', [Section::Banking->value]);
 
-    foreach (['time-entries.index', 'time-off-policies.index', 'transfers.index'] as $route) {
-        $section = $route === 'transfers.index' ? Section::Banking : Section::Payroll;
-        SiteSettings::set('disabled_sections', [$section->value]);
-
-        $this->actingAs($this->owner)
-            ->get(route($route, ['company' => $company->slug]))
-            ->assertNotFound();
-    }
+    $this->actingAs($this->owner)
+        ->get(route('transfers.index', ['company' => $this->company->slug]))
+        ->assertNotFound();
 });
 
 it('blocks a normal user with the maintenance page while maintenance is on', function () {

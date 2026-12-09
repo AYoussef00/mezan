@@ -8,7 +8,7 @@
         <p class="mt-6 text-lg leading-9 text-muted-foreground">
             حركة البيع والشراء هي نبض كثير من المنشآت. ميزان يساعدك تنظّم عمليات البيع ومتابعة إيرادات العملاء، وتسجّل المشتريات والتزامات الموردين قبل مواعيد استحقاقها.
         </p>
-        <a href="{{ $registerUrl }}" data-mizan-cta="sales_purchases_hero" class="mt-8 inline-flex h-12 items-center justify-center rounded-lg bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-glow">اطلب تفعيل حسابك</a>
+        <a href="{{ $registerUrl }}" data-mezan-cta="sales_purchases_hero" class="mt-8 inline-flex h-12 items-center justify-center rounded-lg bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-glow">اطلب تفعيل حسابك</a>
     </div>
 </section>
 

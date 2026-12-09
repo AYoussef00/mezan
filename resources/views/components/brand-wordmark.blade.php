@@ -7,10 +7,10 @@
     $classes = (string) $attributes->get('class', '');
 
     $height = match (true) {
-        str_contains($classes, 'mizan-auth-cloud__logo') => '1.3rem',
-        str_contains($classes, 'mizan-company-switcher__logo--collapsed') => '1.55rem',
-        str_contains($classes, 'mizan-company-switcher__logo') => '2.1rem',
-        str_contains($classes, 'mizan-wordmark--header') => 'clamp(1.72rem, 1.48rem + 0.9vw, 2.35rem)',
+        str_contains($classes, 'mezan-auth-cloud__logo') => '1.3rem',
+        str_contains($classes, 'mezan-company-switcher__logo--collapsed') => '1.55rem',
+        str_contains($classes, 'mezan-company-switcher__logo') => '2.1rem',
+        str_contains($classes, 'mezan-wordmark--header') => 'clamp(1.72rem, 1.48rem + 0.9vw, 2.35rem)',
         $mark => '1.25rem',
         default => '1.2rem',
     };
@@ -33,9 +33,9 @@
 
 <span
     {{ $attributes->class([
-        'mizan-wordmark',
-        'mizan-wordmark--mark' => $mark,
-        'mizan-wordmark--light' => $light,
+        'mezan-wordmark',
+        'mezan-wordmark--mark' => $mark,
+        'mezan-wordmark--light' => $light,
     ])->merge([
         'style' => $wrapperStyle,
     ]) }}
@@ -45,7 +45,7 @@
         alt="mezan"
         width="{{ $imgW }}"
         height="{{ $imgH }}"
-        class="mizan-wordmark__image"
+        class="mezan-wordmark__image"
         style="{{ $imageStyle }}"
     >
 </span>

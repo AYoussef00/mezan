@@ -36,7 +36,7 @@ class LedgerIntegrityAlert extends Notification
 
         $mail = (new MailMessage)
             ->error()
-            ->subject('MIZAN: ledger integrity check failed')
+            ->subject('MEZAN: ledger integrity check failed')
             ->greeting('A ledger integrity check did not reconcile')
             ->line(sprintf(
                 '%d %s reported integrity issues during the nightly check.',

@@ -11,7 +11,7 @@ new #[Title('Documentation — Languages')] class extends Component {}; ?>
         :subheading="__('Work in English or French, and send each customer documents in their own language.')"
     >
         <flux:text>
-            {{ __('MIZAN speaks English and French. The language is chosen in three separate places, and they do not affect one another: each person picks the language of the app they work in, each organization picks the language its documents go out in, and each customer can override that with a language of their own. A bookkeeper can work in English all day and still send a Montréal client invoices in French.') }}
+            {{ __('MEZAN speaks English and French. The language is chosen in three separate places, and they do not affect one another: each person picks the language of the app they work in, each organization picks the language its documents go out in, and each customer can override that with a language of their own. A bookkeeper can work in English all day and still send a Montréal client invoices in French.') }}
         </flux:text>
 
         {{-- ───────────────────────── Your interface language ───────────────────────── --}}
@@ -23,7 +23,7 @@ new #[Title('Documentation — Languages')] class extends Component {}; ?>
         <p><strong>{{ __('To change your interface language:') }}</strong></p>
         <ol class="list-decimal ps-6 space-y-1">
             <li>{{ __('Open Settings → Profile.') }}</li>
-            <li>{{ __('Choose English, Français, or العربية under System language. Default follows the server’s default language, which is English unless the person running your MIZAN site has changed it. Arabic also switches the layout to right-to-left.') }}</li>
+            <li>{{ __('Choose English, Français, or العربية under System language. Default follows the server’s default language, which is English unless the person running your MEZAN site has changed it. Arabic also switches the layout to right-to-left.') }}</li>
             <li>{{ __('Select Save. The new language applies from the next page you open.') }}</li>
         </ol>
 

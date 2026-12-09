@@ -27,6 +27,7 @@ class CompanyProfilePresenter
      */
     private const FEATURE_LABELS = [
         'features_employees' => 'Employees',
+        'features_hr' => 'Human Resources',
         'features_payroll' => 'Payroll',
         'features_inventory' => 'Inventory',
         'features_fixed_assets' => 'Fixed assets',

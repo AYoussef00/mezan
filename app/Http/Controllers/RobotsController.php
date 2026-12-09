@@ -27,7 +27,6 @@ Disallow: /admin
 Disallow: /companies
 Disallow: /settings
 Disallow: /pay/
-Disallow: /my-pay/
 Disallow: /portal/
 Disallow: /docs
 Disallow: /livewire

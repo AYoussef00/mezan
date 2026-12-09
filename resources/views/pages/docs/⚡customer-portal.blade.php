@@ -14,15 +14,10 @@ new #[Title('Documentation — Customer portal')] class extends Component {}; ?>
             {{ __('The customer portal is a public, customer-facing page for your organization, separate from the staff app. Your customers use it to see their account statement, open the invoices you email them, view PDFs, and — once you turn on online payments — pay you by card. It lives at a /pay address for your organization and needs no staff account. The portal is deliberately plain: your logo (or your brand name if you have not uploaded one), the signed-in customer’s name, a Sign out button, and nothing else to get lost in. The examples below use our sample business, Demo Company Inc.') }}
         </flux:text>
 
-        <flux:text>
-            {{ __('Employees have a portal of their own, at a separate /my-pay address, for pay stubs and tax slips. It is covered on the') }}
-            <a class="underline" href="{{ route('docs.employee-portal') }}" wire:navigate>{{ __('Employee portal') }}</a>{{ __(' page; everything below is about customers.') }}
-        </flux:text>
-
         {{-- ───────────────────────── Signing in ───────────────────────── --}}
         <flux:heading size="lg" class="mt-8">{{ __('How a customer signs in') }}</flux:heading>
         <flux:text>
-            {{ __('Sign-in is passwordless. There are no passwords for your customers to manage or for you to reset — they get a one-time link by email each time. Most customers never sign in on purpose: every invoice, payment reminder, and statement you email carries its own one-time link that signs them in and drops them straight onto that document. The portal’s own address is your MIZAN address followed by /pay/ and your organization’s slug — for Demo Company Inc. that is /pay/demo. The app does not print that address on invoices, so add it to your invoice footer or email signature if you want customers to bookmark it.') }}
+            {{ __('Sign-in is passwordless. There are no passwords for your customers to manage or for you to reset — they get a one-time link by email each time. Most customers never sign in on purpose: every invoice, payment reminder, and statement you email carries its own one-time link that signs them in and drops them straight onto that document. The portal’s own address is your MEZAN address followed by /pay/ and your organization’s slug — for Demo Company Inc. that is /pay/demo. The app does not print that address on invoices, so add it to your invoice footer or email signature if you want customers to bookmark it.') }}
         </flux:text>
 
         <p><strong>{{ __('To sign in to the portal directly:') }}</strong></p>
@@ -157,7 +152,7 @@ new #[Title('Documentation — Customer portal')] class extends Component {}; ?>
         />
 
         <x-docs.callout type="warning" heading="{{ __('When the Stripe link stops working') }}">
-            {{ __('Two different things can happen, and only one of them tells you. If you select Disconnect, or you remove MIZAN from your Stripe account on Stripe’s side, the link is simply cleared: the Online payments section goes back to “Not connected.”, the invoice page hides its Pay now button, and a customer who selects Pay now on the dashboard sees “Online payments unavailable — This business isn’t accepting online card payments right now.” No email is sent, so reconnecting is up to you. If instead the link breaks while the app still believes it is connected, the app finds out the moment a customer tries to pay: the section switches to “Stripe connection needs attention — Card payments are paused until you reconnect your Stripe account.” with a Reconnect Stripe button, and the owner receives one email, “Action needed: reconnect Stripe to keep accepting card payments”. Either way, invoices and statements stay fully readable — only card payment pauses until you reconnect.') }}
+            {{ __('Two different things can happen, and only one of them tells you. If you select Disconnect, or you remove MEZAN from your Stripe account on Stripe’s side, the link is simply cleared: the Online payments section goes back to “Not connected.”, the invoice page hides its Pay now button, and a customer who selects Pay now on the dashboard sees “Online payments unavailable — This business isn’t accepting online card payments right now.” No email is sent, so reconnecting is up to you. If instead the link breaks while the app still believes it is connected, the app finds out the moment a customer tries to pay: the section switches to “Stripe connection needs attention — Card payments are paused until you reconnect your Stripe account.” with a Reconnect Stripe button, and the owner receives one email, “Action needed: reconnect Stripe to keep accepting card payments”. Either way, invoices and statements stay fully readable — only card payment pauses until you reconnect.') }}
         </x-docs.callout>
 
         {{-- ──────────────────────── Related reports ──────────────────────── --}}

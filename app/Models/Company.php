@@ -97,6 +97,7 @@ use Illuminate\Support\Facades\Storage;
     'brand_text_color',
     'brand_background_color',
     'features_employees',
+    'features_hr',
     'features_payroll',
     'qhsf_rate_bp',
     'cnesst_rate_bp',
@@ -507,13 +508,12 @@ class Company extends Model
     }
 
     /**
-     * Whether the Canadian payroll module is available. Payroll is Canada-only
-     * (CPP/EI/T4127) and opt-in per company via the features_payroll flag, or
-     * granted by the site admin via the payroll_admin_enabled_at override.
+     * Canadian payroll has been removed from the product. Saudi (and later
+     * Egyptian) payroll lives under {@see usesHr()} / App\Hr.
      */
     public function usesPayroll(): bool
     {
-        return $this->supports(JurisdictionCapability::Payroll);
+        return false;
     }
 
     /**
@@ -530,21 +530,12 @@ class Company extends Model
 
     /**
      * Whether a sidebar/route section is reachable for this specific company.
-     * Layers the platform-wide kill switch ({@see SiteSettings::sectionEnabled})
-     * with per-company admin overrides — currently only Payroll has one. When
-     * the global Payroll section is off but `payroll_admin_enabled_at` is set,
-     * this single tenant still sees Payroll while everyone else does not.
+     * Layers the platform-wide kill switch ({@see SiteSettings::sectionEnabled}).
+     * Legacy `payroll_admin_enabled_at` is ignored: Canadian payroll was removed.
      */
     public function sectionEnabled(Section $section): bool
     {
-        if (SiteSettings::sectionEnabled($section)) {
-            return true;
-        }
-
-        return match ($section) {
-            Section::Payroll => $this->payroll_admin_enabled_at !== null,
-            default => false,
-        };
+        return SiteSettings::sectionEnabled($section);
     }
 
     /**
@@ -760,6 +751,17 @@ class Company extends Model
     }
 
     /**
+     * Whether the bounded HR module is active for this company. Opt-in via
+     * features_hr so an HR outage or incomplete setup never affects tenants
+     * that have not enabled it.
+     */
+    public function usesHr(): bool
+    {
+        return (bool) ($this->features_hr ?? false)
+            && (bool) config('hr.enabled', true);
+    }
+
+    /**
      * Whether a document line can carry a second sales tax. Always true: any
      * company may apply two taxes to a line (e.g. federal GST plus a provincial
      * PST/RST/QST), each computed on the line subtotal independently and remitted
@@ -927,6 +929,7 @@ class Company extends Model
             'costing_method' => CostingMethod::class,
             'settings' => 'array',
             'features_employees' => 'boolean',
+            'features_hr' => 'boolean',
             'features_payroll' => 'boolean',
             'qhsf_rate_bp' => 'integer',
             'cnesst_rate_bp' => 'integer',

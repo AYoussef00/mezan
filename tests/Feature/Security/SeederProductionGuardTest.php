@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use Database\Seeders\AdminUserSeeder;
 use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\DemoCompanySeeder;
 use Illuminate\Support\Facades\App;
@@ -18,6 +19,15 @@ it('refuses to run DatabaseSeeder in production', function () {
         ->toThrow(RuntimeException::class, 'must not run in production');
 
     expect(User::query()->where('email', 'test@example.com')->exists())->toBeFalse();
+});
+
+it('refuses to run AdminUserSeeder in production', function () {
+    App::detectEnvironment(fn () => 'production');
+
+    expect(fn () => (new AdminUserSeeder)->run())
+        ->toThrow(RuntimeException::class, 'must not run in production');
+
+    expect(User::query()->where('email', AdminUserSeeder::EMAIL)->exists())->toBeFalse();
 });
 
 it('refuses to run DemoCompanySeeder in production', function () {

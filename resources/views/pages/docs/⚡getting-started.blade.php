@@ -71,7 +71,6 @@ new #[Title('Documentation — Getting started')] class extends Component {}; ?>
             <li>{{ __('Purchases — Vendors, Purchase orders, Bills, Vendor credits, Bill payments, Expenses, and Recurring.') }}</li>
             <li>{{ __('Inventory — Stock on hand and Adjustments.') }}</li>
             <li>{{ __('Employees — Employees and Reimbursements.') }}</li>
-            <li>{{ __('Payroll — Overview, Employee setup, Staff calendar, and Pay runs, then a Reports list: Remittance history, PD7A, Workers\' comp, T4 slips, Record of Employment, and Calculation check. The group appears once payroll is turned on.') }}</li>
             <li>{{ __('Accounting — Chart of Accounts, Journal, Journal templates, Recurring entries, Fixed assets, and — for Owners only — Opening balances.') }}</li>
             <li>{{ __('Reports — All Reports and Budgets, followed by any reports you have starred, each as a link of its own.') }}</li>
             <li>{{ __('Documents — Repository and Attachment index.') }}</li>
@@ -83,12 +82,12 @@ new #[Title('Documentation — Getting started')] class extends Component {}; ?>
 
         <x-docs.figure
             src="{{ asset('docs/screenshots/getting-started/sidebar.png') }}"
-            alt="{{ __('The MIZAN sidebar for Demo Company Inc. showing the organization switcher, the Search box with its ⌘K hint and the Calculator button, the Dashboard and Insights links, the Banking, Sales, Purchases, Inventory, Employees, Payroll, Accounting, Reports, Documents, and Inbox groups, and the account menu at the bottom') }}"
+            alt="{{ __('The MEZAN sidebar for Demo Company Inc. showing the organization switcher, the Search box with its ⌘K hint and the Calculator button, the Dashboard and Insights links, the Banking, Sales, Purchases, Inventory, Employees, Accounting, Reports, Documents, and Inbox groups, and the account menu at the bottom') }}"
             caption="{{ __('The sidebar groups every area by what you are working on. The organization switcher and search sit at the top; your account menu — with Documentation, Support, and Settings — sits at the bottom.') }}"
         />
 
         <x-docs.callout type="tip" heading="{{ __('Snap a receipt, skip the typing') }}">
-            {{ __('The Inbox is the fastest way to capture a bill or expense: drag a PDF or photo onto the Review queue, or forward it to your organization\'s email-in address once you have switched on Accept documents by email on the Inbox email settings page. That page is not listed in the Settings menu: go to /settings/inbox-email directly (the Inbox page linked below describes the other way in). With Read receipts automatically turned on, MIZAN reads the document and fills in what it found — vendor, date, amount, tax — before the item lands in Needs review; otherwise the item waits there blank for you to fill in. Nothing is created until you open the item, check the details, choose what to Create as — Vendor bill, Expense (paid now), or Employee reimbursement — and select Create draft. That opens the new draft, and you post it from the bill or expense page itself, not from the queue. The fourth choice, Match a bank transaction, is the exception: Record transaction posts the receipt straight against an imported bank line. The') }}
+            {{ __('The Inbox is the fastest way to capture a bill or expense: drag a PDF or photo onto the Review queue, or forward it to your organization\'s email-in address once you have switched on Accept documents by email on the Inbox email settings page. That page is not listed in the Settings menu: go to /settings/inbox-email directly (the Inbox page linked below describes the other way in). With Read receipts automatically turned on, MEZAN reads the document and fills in what it found — vendor, date, amount, tax — before the item lands in Needs review; otherwise the item waits there blank for you to fill in. Nothing is created until you open the item, check the details, choose what to Create as — Vendor bill, Expense (paid now), or Employee reimbursement — and select Create draft. That opens the new draft, and you post it from the bill or expense page itself, not from the queue. The fourth choice, Match a bank transaction, is the exception: Record transaction posts the receipt straight against an imported bank line. The') }}
             <a class="underline" href="{{ route('docs.inbox') }}" wire:navigate>{{ __('Inbox') }}</a>
             {{ __('page has the details.') }}
         </x-docs.callout>
@@ -136,8 +135,6 @@ new #[Title('Documentation — Getting started')] class extends Component {}; ?>
             <li><a class="underline" href="{{ route('docs.purchase-orders') }}" wire:navigate>{{ __('Purchase orders') }}</a> — {{ __('what you ordered before the bill arrives.') }}</li>
             <li><a class="underline" href="{{ route('docs.inventory') }}" wire:navigate>{{ __('Inventory') }}</a> — {{ __('stock on hand, adjustments, history.') }}</li>
             <li><a class="underline" href="{{ route('docs.employees') }}" wire:navigate>{{ __('Employees') }}</a> — {{ __('reimbursements and expenses.') }}</li>
-            <li><a class="underline" href="{{ route('docs.employee-portal') }}" wire:navigate>{{ __('Employee portal') }}</a> — {{ __('where your staff see their pay stubs and slips and keep their details current.') }}</li>
-            <li><a class="underline" href="{{ route('docs.payroll') }}" wire:navigate>{{ __('Payroll') }}</a> — {{ __('pay runs, CPP/EI, and T4 filings (Canada).') }}</li>
             <li><a class="underline" href="{{ route('docs.accounting') }}" wire:navigate>{{ __('Accounting') }}</a> — {{ __('chart of accounts and journal entries.') }}</li>
             <li><a class="underline" href="{{ route('docs.opening-balances') }}" wire:navigate>{{ __('Opening balances') }}</a> — {{ __('carry balances over from your old books after setup.') }}</li>
             <li><a class="underline" href="{{ route('docs.fixed-assets') }}" wire:navigate>{{ __('Fixed assets') }}</a> — {{ __('the equipment and property you own.') }}</li>
@@ -151,7 +148,7 @@ new #[Title('Documentation — Getting started')] class extends Component {}; ?>
             <li><a class="underline" href="{{ route('docs.settings') }}" wire:navigate>{{ __('Settings') }}</a> — {{ __('profile, security, appearance, team members, and organization configuration.') }}</li>
             <li><a class="underline" href="{{ route('docs.migration') }}" wire:navigate>{{ __('Import from QuickBooks') }}</a> — {{ __('bring an existing set of books in.') }}</li>
             <li><a class="underline" href="{{ route('docs.api') }}" wire:navigate>{{ __('API') }}</a> — {{ __('programmatic access via REST.') }}</li>
-            <li><a class="underline" href="{{ route('docs.self-hosting') }}" wire:navigate>{{ __('Self-hosting & upgrades') }}</a> — {{ __('running MIZAN on your own server and keeping it current.') }}</li>
+            <li><a class="underline" href="{{ route('docs.self-hosting') }}" wire:navigate>{{ __('Self-hosting & upgrades') }}</a> — {{ __('running MEZAN on your own server and keeping it current.') }}</li>
             <li><a class="underline" href="{{ route('docs.site-administration') }}" wire:navigate>{{ __('Site administration') }}</a> — {{ __('the operator\'s portal: users, organizations, support tickets, site settings.') }}</li>
         </ul>
 
@@ -228,7 +225,7 @@ new #[Title('Documentation — Getting started')] class extends Component {}; ?>
         />
 
         <flux:text>
-            {{ __('Running MIZAN on your own server? The') }}
+            {{ __('Running MEZAN on your own server? The') }}
             <a class="underline" href="{{ route('docs.self-hosting') }}" wire:navigate>{{ __('Self-hosting & upgrades') }}</a>
             {{ __('page covers installation and updates, and') }}
             <a class="underline" href="{{ route('docs.site-administration') }}" wire:navigate>{{ __('Site administration') }}</a>

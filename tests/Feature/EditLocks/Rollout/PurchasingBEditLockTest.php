@@ -1,13 +1,10 @@
 <?php
 
-use App\Actions\Payroll\SavePayRun;
 use App\Actions\Purchasing\SaveBill;
 use App\Actions\Purchasing\SaveVendorCredit;
 use App\Enums\AccountSubtype;
 use App\Enums\BillType;
 use App\Enums\CompanyRole;
-use App\Enums\PayBasis;
-use App\Enums\PayRunStatus;
 use App\Enums\VendorCreditStatus;
 use App\Livewire\Attributes\GuardsEditLock;
 use App\Models\Account;
@@ -15,16 +12,13 @@ use App\Models\Bill;
 use App\Models\Company;
 use App\Models\Contact;
 use App\Models\EditLock;
-use App\Models\EmployeePayrollProfile;
-use App\Models\PayrollSchedule;
-use App\Models\PayRun;
 use App\Models\VendorCredit;
 use App\Services\EditLocks\EditLockManager;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 
 beforeEach(function () {
-    $this->company = Company::factory()->create(['address_country' => 'CA', 'features_payroll' => true]);
+    $this->company = Company::factory()->create(['address_country' => 'CA']);
     app()->instance('current_company', $this->company);
 
     $this->jane = editLockMember($this->company, CompanyRole::Accountant);
@@ -51,35 +45,6 @@ beforeEach(function () {
         'memo' => 'Original',
         'lines' => [['account_id' => $this->expense->id, 'quantity' => '1', 'unit_price_cents' => 5000]],
     ]);
-
-    $this->makeEnrolledEmployee = function (?PayrollSchedule $schedule = null): Contact {
-        $employee = Contact::query()->create(['display_name' => 'Riley Runner', 'is_employee' => true]);
-
-        EmployeePayrollProfile::factory()->create([
-            'company_id' => $this->company->id,
-            'contact_id' => $employee->id,
-            'province_of_employment' => 'AB',
-            'pay_basis' => PayBasis::Salary,
-            'annual_salary_cents' => 6000000,
-            'payroll_schedule_id' => $schedule?->id,
-        ]);
-
-        return $employee;
-    };
-
-    $this->makePayRun = function (): PayRun {
-        $schedule = PayrollSchedule::factory()->create(['company_id' => $this->company->id]);
-        $employee = ($this->makeEnrolledEmployee)($schedule);
-
-        return app(SavePayRun::class)->handle([
-            'payroll_schedule_id' => $schedule->id,
-            'period_start_date' => '2025-06-01',
-            'period_end_date' => '2025-06-14',
-            'pay_date' => '2025-06-20',
-            'bank_account_id' => null,
-            'lines' => [['contact_id' => $employee->id, 'hours_worked' => null, 'manual_earnings' => []]],
-        ]);
-    };
 });
 
 afterEach(function () {
@@ -113,30 +78,6 @@ $forms = [
             'noun' => 'reimbursement',
             'save' => fn (Testable $form) => $form->set('memo', 'Changed here')->call('saveDraft'),
             'changed' => fn (): bool => $record->fresh()->memo === 'Changed here',
-        ];
-    },
-    'employee payroll setup' => function () {
-        $record = ($this->makeEnrolledEmployee)();
-
-        return [
-            'component' => 'pages::payroll.employees.form',
-            'params' => ['company' => $this->company, 'contact' => $record],
-            'record' => $record,
-            'noun' => 'employee',
-            'save' => fn (Testable $form) => $form->set('annual_salary', '99000.00')->call('save'),
-            'changed' => fn (): bool => $record->fresh()->payrollProfile->annual_salary_cents === 9900000,
-        ];
-    },
-    'pay run' => function () {
-        $record = ($this->makePayRun)();
-
-        return [
-            'component' => 'pages::payroll.pay-runs.form',
-            'params' => ['company' => $this->company, 'payRun' => $record],
-            'record' => $record,
-            'noun' => 'pay run',
-            'save' => fn (Testable $form) => $form->set('pay_date', '2025-06-27')->call('saveDraft'),
-            'changed' => fn (): bool => $record->fresh()->pay_date->toDateString() === '2025-06-27',
         ];
     },
 ];
@@ -191,7 +132,6 @@ it('guards exactly the show page methods that change the record', function (stri
 })->with([
     'vendor credit' => ['pages::vendor-credits.show', ['post', 'void']],
     'reimbursement' => ['pages::reimbursements.show', ['deleteDraft', 'void']],
-    'pay run' => ['pages::payroll.pay-runs.show', ['post', 'recalculate', 'resetAdjust', 'saveAdjust', 'voidCheque', 'voidRun', 'writeCheques']],
 ]);
 
 it('refuses a show page action while another member is editing', function (array $page) {
@@ -227,18 +167,6 @@ it('refuses a show page action while another member is editing', function (array
             'noun' => 'reimbursement',
             'action' => 'deleteDraft',
             'untouched' => fn (): bool => Bill::query()->whereKey($record->id)->exists(),
-        ];
-    },
-    'pay run: recalculate' => function () {
-        $record = ($this->makePayRun)();
-
-        return [
-            'component' => 'pages::payroll.pay-runs.show',
-            'params' => ['company' => $this->company, 'payRun' => $record],
-            'record' => $record,
-            'noun' => 'pay run',
-            'action' => 'recalculate',
-            'untouched' => fn (): bool => $record->fresh()->status === PayRunStatus::Draft,
         ];
     },
 ]);

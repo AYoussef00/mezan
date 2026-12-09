@@ -25,15 +25,15 @@ beforeEach(function () {
         'address_country' => 'SA',
         'currency_code' => 'SAR',
         'tax_number' => '300000000000003',
-        'name' => 'MIZAN Saudi',
-        'legal_name' => 'MIZAN Saudi LLC',
+        'name' => 'MEZAN Saudi',
+        'legal_name' => 'MEZAN Saudi LLC',
         'timezone' => 'Asia/Riyadh',
     ]);
     app()->instance('current_company', $this->company);
 
     ZatcaCompanySettings::for($this->company)->merge([
         'enabled' => true,
-        'seller_name' => 'MIZAN Saudi LLC',
+        'seller_name' => 'MEZAN Saudi LLC',
         'environment' => 'simulation',
     ]);
 
@@ -61,8 +61,8 @@ function zatcaTestKeyMaterial(): array
     expect($privateKey)->not->toBeFalse();
 
     $csr = openssl_csr_new([
-        'commonName' => 'MIZAN-TEST-EGS',
-        'organizationName' => 'MIZAN Saudi LLC',
+        'commonName' => 'MEZAN-TEST-EGS',
+        'organizationName' => 'MEZAN Saudi LLC',
         'countryName' => 'SA',
     ], $privateKey, $config);
 
@@ -117,7 +117,7 @@ it('builds local TLV QR and XML when a Saudi invoice is processed without CSID',
         ->and($result->zatca_icv)->toBe(1);
 
     $tags = app(TlvQrEncoder::class)->decode((string) $result->zatca_qr);
-    expect($tags[1])->toBe('MIZAN Saudi LLC')
+    expect($tags[1])->toBe('MEZAN Saudi LLC')
         ->and($tags[2])->toBe('300000000000003')
         ->and($tags[4])->toBe('115.00')
         ->and($tags[5])->toBe('15.00');

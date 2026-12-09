@@ -39,7 +39,7 @@
 @endphp
 
 <div
-    {{ $attributes->class('mizan-panel') }}
+    {{ $attributes->class('mezan-panel') }}
     wire:key="chart-panel-{{ $keySlug }}"
     {{-- ignore.self: keep x-data stable so Livewire morphs don't tear down Alpine
          (and the Chart) while still allowing the feeder child to update. --}}
@@ -52,7 +52,7 @@
 >
     {{-- Everything interactive is wire:ignore so Livewire never morphs it. --}}
     <div wire:ignore>
-        <div class="mizan-panel__header">
+        <div class="mezan-panel__header">
             <div class="flex items-center gap-2">
                 <flux:icon name="chart-bar" class="size-4 shrink-0 text-primary" />
                 <div>

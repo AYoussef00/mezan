@@ -148,19 +148,23 @@ it('blocks every SA-only capability for CA, US, and UK companies', function (Jur
     expect($company->supports($capability))->toBeFalse();
 })->with(SA_ONLY)->with(['CA', 'US', 'GB']);
 
-it('404s the payroll index for a UK company even with payroll enabled', function () {
-    $gb = Company::factory()->create([
-        'address_country' => 'GB',
-        'currency_code' => 'GBP',
+it('never grants removed Canadian payroll capabilities', function (JurisdictionCapability $capability, string $country) {
+    $company = Company::factory()->make([
+        'address_country' => $country,
+        'organization_type' => OrganizationType::Corporation->value,
         'features_payroll' => true,
+        'payroll_admin_enabled_at' => now(),
     ]);
-    $user = User::factory()->create();
-    $gb->members()->attach($user, ['role' => CompanyRole::Owner->value]);
 
-    $this->actingAs($user)
-        ->get(route('payroll.index', ['company' => $gb->slug]))
-        ->assertNotFound();
-});
+    expect($company->supports($capability))->toBeFalse();
+})->with([
+    JurisdictionCapability::Payroll,
+    JurisdictionCapability::T4Slips,
+    JurisdictionCapability::T4ASlips,
+    JurisdictionCapability::Pd7aRemittance,
+    JurisdictionCapability::RecordOfEmployment,
+    JurisdictionCapability::WorkersComp,
+])->with(['CA', 'US', 'GB', 'SA']);
 
 it('forbids the VAT return report for Canadian and US companies', function (string $country) {
     $company = Company::factory()->create(['address_country' => $country]);
@@ -256,20 +260,6 @@ it('forbids the 1099 report for a Canadian company', function () {
     $this->actingAs($user)
         ->get(route('reports.form-1099', ['company' => $ca->slug]))
         ->assertForbidden();
-});
-
-it('404s the payroll index for a US company even with payroll enabled', function () {
-    // features_payroll is true to prove COUNTRY blocks payroll, not the flag.
-    $us = Company::factory()->create([
-        'address_country' => 'US',
-        'features_payroll' => true,
-    ]);
-    $user = User::factory()->create();
-    $us->members()->attach($user, ['role' => CompanyRole::Owner->value]);
-
-    $this->actingAs($user)
-        ->get(route('payroll.index', ['company' => $us->slug]))
-        ->assertNotFound();
 });
 
 it('404s the Tax & filing settings page for a US company', function () {

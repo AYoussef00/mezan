@@ -11,7 +11,7 @@ PDF user manuals built from live LineLedger sessions: real organization, real po
 
 ## accountant-guide/
 
-**"دليل المحاسب — نظام ميزان"** — Arabic end-to-end handbook for new accountants: sidebar map, setup checklist, full sales and purchases journeys, banking/reconciliation, journals, reports, settings/lists, ZATCA, and a monthly close routine.
+**"دليل المحاسب — نظام ميزان"** — Arabic end-to-end handbook for new accountants (accounting only; no HR/payroll): concepts and document relationships, setup checklist, full sales/purchases/banking journeys, journals, inventory, fixed assets, multi-currency, tax/ZATCA, reports/budgets, inbox/documents, optional membership/fundraising, settings/lists, and a monthly close routine.
 
 - Source: `accountant-guide/دليل-المحاسب-ميزان.md`
 - Printable HTML: `accountant-guide/دليل-المحاسب-ميزان.html`

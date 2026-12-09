@@ -8,7 +8,7 @@
         <p class="mt-6 text-lg leading-9 text-muted-foreground">
             الأرقام لوحدها ما تكفي. تحتاج تقارير تبين الأداء والاتجاهات: الإيرادات مقابل المصروفات، صافي الربح، والتدفقات النقدية، وأعمار الديون.
         </p>
-        <a href="{{ $registerUrl }}" data-mizan-cta="reports_hero" class="mt-8 inline-flex h-12 items-center justify-center rounded-lg bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-glow">اطلب تفعيل حسابك</a>
+        <a href="{{ $registerUrl }}" data-mezan-cta="reports_hero" class="mt-8 inline-flex h-12 items-center justify-center rounded-lg bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-glow">اطلب تفعيل حسابك</a>
     </div>
 </section>
 

@@ -23,7 +23,7 @@ new #[Title('Documentation — Fundraising')] class extends Component {}; ?>
         <p><strong>{{ __('To turn on fundraising:') }}</strong></p>
         <ol class="list-decimal ps-6 space-y-1">
             <li>{{ __('Open Settings → Organizations and open your organization. You need to be an Owner or Admin.') }}</li>
-            <li>{{ __('Under Features, switch on Donations & grants. If the switch is missing, the person running your MIZAN site has turned the section off site-wide — see') }} <a class="underline" href="{{ route('docs.site-administration') }}" wire:navigate>{{ __('Site administration') }}</a>{{ __('.') }}</li>
+            <li>{{ __('Under Features, switch on Donations & grants. If the switch is missing, the person running your MEZAN site has turned the section off site-wide — see') }} <a class="underline" href="{{ route('docs.site-administration') }}" wire:navigate>{{ __('Site administration') }}</a>{{ __('.') }}</li>
             <li>{{ __('On the Non-profit & charity card, set your Legal structure. Choosing Registered charity reveals the CRA charity registration number field — your Business Number with its RR program account, such as 123456789RR0001.') }}</li>
             <li>{{ __('Choose a Contribution accounting method: Deferral method or Restricted fund method. Picking Restricted fund method reveals the Fund accounting switch; turning it on seeds a default General Fund.') }}</li>
             <li>{{ __('Select Save. A Fundraising group appears in the sidebar with Donations and Grants. Donation receipts joins the group once the organization is a registered charity — the Charity organization type, a Canadian jurisdiction, and a CRA registration number on file. Demo Community Society is set up this way.') }}</li>
@@ -214,7 +214,7 @@ new #[Title('Documentation — Fundraising')] class extends Component {}; ?>
 
         <flux:heading size="md" class="mt-6">{{ __('Cancel or correct an issued receipt') }}</flux:heading>
         <flux:text>
-            {{ __('There is no delete anywhere in Fundraising, and an issued receipt cannot be edited. The CRA requires that cancelled receipts be kept so the numbered sequence has no gaps, so MIZAN gives you two ways to change one: void it, or reissue it.') }}
+            {{ __('There is no delete anywhere in Fundraising, and an issued receipt cannot be edited. The CRA requires that cancelled receipts be kept so the numbered sequence has no gaps, so MEZAN gives you two ways to change one: void it, or reissue it.') }}
         </flux:text>
 
         <p><strong>{{ __('To cancel an issued receipt:') }}</strong></p>

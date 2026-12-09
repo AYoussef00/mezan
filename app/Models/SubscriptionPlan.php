@@ -72,6 +72,14 @@ class SubscriptionPlan extends Model
         ));
     }
 
+    /**
+     * Self-serve / free evaluation plan (slug `trial`).
+     */
+    public function isTrial(): bool
+    {
+        return $this->slug === 'trial';
+    }
+
     public function formatMonthlyPrice(): string
     {
         return $this->formatMoney((float) $this->monthly_price);

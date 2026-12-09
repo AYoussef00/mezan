@@ -11,7 +11,7 @@ new #[Title('Documentation — Site administration')] class extends Component {}
         :subheading="__('Run the platform: manage every user and organization, answer support tickets, watch the security log, and flip the site-wide switches.')"
     >
         <flux:text>
-            {{ __('The Site Admin portal is the operator’s side of MIZAN. Where everything else in the app is scoped to one organization, the pages under /admin see the whole platform at once — every user, every organization (including deleted ones), every support ticket, and every security event. If you host MIZAN for other people, or you are the person who installed it for your own team, this page is for you. Everyone else can skip it: the portal is invisible unless you are a site admin.') }}
+            {{ __('The Site Admin portal is the operator’s side of MEZAN. Where everything else in the app is scoped to one organization, the pages under /admin see the whole platform at once — every user, every organization (including deleted ones), every support ticket, and every security event. If you host MEZAN for other people, or you are the person who installed it for your own team, this page is for you. Everyone else can skip it: the portal is invisible unless you are a site admin.') }}
         </flux:text>
 
         <flux:text>
@@ -74,14 +74,14 @@ new #[Title('Documentation — Site administration')] class extends Component {}
 
         <flux:heading size="md" class="mt-6">{{ __('Maintenance mode') }}</flux:heading>
         <flux:text>
-            {{ __('Off by default. When it is on, everyone except site admins who opens MIZAN in a browser sees a “We’ll be right back” page instead of the app, with a 503 status so monitors and search engines know the outage is deliberate. Site admins pass straight through, and the login, logout, password-reset, and two-factor pages stay reachable, so you can always sign in and switch it back off. This is MIZAN’s own switch rather than Laravel’s artisan down, which would lock you out of the portal too.') }}
+            {{ __('Off by default. When it is on, everyone except site admins who opens MEZAN in a browser sees a “We’ll be right back” page instead of the app, with a 503 status so monitors and search engines know the outage is deliberate. Site admins pass straight through, and the login, logout, password-reset, and two-factor pages stay reachable, so you can always sign in and switch it back off. This is MEZAN’s own switch rather than Laravel’s artisan down, which would lock you out of the portal too.') }}
         </flux:text>
 
         <p><strong>{{ __('To put the web app into maintenance mode:') }}</strong></p>
         <ol class="list-decimal ps-6 space-y-1">
             <li>{{ __('Open Site Admin → Feature toggles.') }}</li>
             <li>{{ __('Turn on Maintenance mode. The change is live as soon as the Saved toast appears; the Overview badge switches to Maintenance mode ON.') }}</li>
-            <li>{{ __('Do the work. Other people using MIZAN in a browser are bounced to the maintenance page on their next click, but nothing they had already saved is lost.') }}</li>
+            <li>{{ __('Do the work. Other people using MEZAN in a browser are bounced to the maintenance page on their next click, but nothing they had already saved is lost.') }}</li>
             <li>{{ __('Turn Maintenance mode off again. Users can carry on where they were.') }}</li>
         </ol>
 
@@ -207,7 +207,7 @@ new #[Title('Documentation — Site administration')] class extends Component {}
         <p><strong>{{ __('To mark an organization as deleted:') }}</strong></p>
         <ol class="list-decimal ps-6 space-y-1">
             <li>{{ __('Open Site Admin → Companies, find the organization, and select Manage.') }}</li>
-            <li>{{ __('In the Danger zone, select Mark as deleted and confirm. Members lose access immediately: the organization vanishes from their switcher, and any page they still have open in it is refused. Anyone who was working in it is switched to their personal organization if they have one; otherwise MIZAN simply forgets where they were, and the next time they sign in they land on Select an organization — or, if this was their only organization, on the setup wizard to create a new one.') }}</li>
+            <li>{{ __('In the Danger zone, select Mark as deleted and confirm. Members lose access immediately: the organization vanishes from their switcher, and any page they still have open in it is refused. Anyone who was working in it is switched to their personal organization if they have one; otherwise MEZAN simply forgets where they were, and the next time they sign in they land on Select an organization — or, if this was their only organization, on the setup wizard to create a new one.') }}</li>
         </ol>
 
         <flux:text>
@@ -221,7 +221,7 @@ new #[Title('Documentation — Site administration')] class extends Component {}
         </ol>
 
         <x-docs.callout type="note">
-            {{ __('If the page shows a No owner on record warning, the organization was deleted by an older version of MIZAN that removed memberships as part of the delete. Restoring it brings the data back but gives nobody access; an owner has to be re-attached by hand on the server.') }}
+            {{ __('If the page shows a No owner on record warning, the organization was deleted by an older version of MEZAN that removed memberships as part of the delete. Restoring it brings the data back but gives nobody access; an owner has to be re-attached by hand on the server.') }}
         </x-docs.callout>
 
         <p><strong>{{ __('To permanently delete an organization:') }}</strong></p>
@@ -243,7 +243,7 @@ new #[Title('Documentation — Site administration')] class extends Component {}
         </flux:text>
 
         <flux:text>
-            {{ __('The page opens with four tiles — Failed logins (24h), Lockouts (7d), API key events (7d), and Role changes (7d) — and a red Anomalies (last 24h) box when the scanner has found something: a failed-login spike from one IP address, an account lockout, a burst of API-key revocations, or a role change that raised someone’s privileges. Below that, Failed logins (14 days) draws a bar per day; hover a bar for the date and count. The same checks run on the server every hour (the scheduled security:monitor task) and email any finding to the address in the SECURITY_ALERT_EMAIL environment variable — not OPS_ALERT_EMAIL, which covers failed background jobs. If SECURITY_ALERT_EMAIL is not set, alerts go to EXCHANGE_RATE_HEALTH_ALERT_EMAIL, and if that is not set either, to the MIZAN project’s own inbox, so set it to your address. The box on this page runs those checks over the last 24 hours.') }}
+            {{ __('The page opens with four tiles — Failed logins (24h), Lockouts (7d), API key events (7d), and Role changes (7d) — and a red Anomalies (last 24h) box when the scanner has found something: a failed-login spike from one IP address, an account lockout, a burst of API-key revocations, or a role change that raised someone’s privileges. Below that, Failed logins (14 days) draws a bar per day; hover a bar for the date and count. The same checks run on the server every hour (the scheduled security:monitor task) and email any finding to the address in the SECURITY_ALERT_EMAIL environment variable — not OPS_ALERT_EMAIL, which covers failed background jobs. If SECURITY_ALERT_EMAIL is not set, alerts go to EXCHANGE_RATE_HEALTH_ALERT_EMAIL, and if that is not set either, to the MEZAN project’s own inbox, so set it to your address. The box on this page runs those checks over the last 24 hours.') }}
         </flux:text>
 
         <x-docs.figure

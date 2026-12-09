@@ -13,7 +13,6 @@ use App\Services\Insights\Detectors\CashTrendDetector;
 use App\Services\Insights\Detectors\DonationsYtdDetector;
 use App\Services\Insights\Detectors\ExpenseCategoryShiftDetector;
 use App\Services\Insights\Detectors\OverdueReceivablesDetector;
-use App\Services\Insights\Detectors\PayrollRemittanceDueDetector;
 use App\Services\Insights\Detectors\ReceivablesConcentrationDetector;
 use App\Services\Insights\Detectors\RecordRevenueMonthDetector;
 use App\Services\Insights\Detectors\RecurringTemplatePausedDetector;
@@ -39,7 +38,6 @@ final class InsightDetectorRegistry
             OverdueReceivablesDetector::class,
             BillsDueSoonDetector::class,
             UnmatchedBankLinesDetector::class,
-            PayrollRemittanceDueDetector::class,
             SalesTaxSetAsideDetector::class,
             RecurringTemplatePausedDetector::class,
             StaleDraftInvoicesDetector::class,

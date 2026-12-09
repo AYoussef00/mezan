@@ -1,5 +1,5 @@
 <x-layouts::auth.cloud :title="__('Log in')">
-    <div class="mizan-auth-cloud__form flex flex-col gap-5">
+    <div class="mezan-auth-cloud__form flex flex-col gap-5">
         <x-auth-session-status class="text-center text-primary" :status="session('status')" />
 
         <x-passkey-verify />
@@ -17,7 +17,7 @@
                 autocomplete="email"
                 icon="user"
                 :placeholder="__('Login ID')"
-                class="mizan-auth-cloud__field"
+                class="mezan-auth-cloud__field"
             />
 
             <div class="relative">
@@ -30,12 +30,12 @@
                     icon="lock-closed"
                     :placeholder="__('Password')"
                     viewable
-                    class="mizan-auth-cloud__field"
+                    class="mezan-auth-cloud__field"
                 />
 
                 @if (Route::has('password.request'))
                     <div class="mt-2 text-end">
-                        <a href="{{ route('password.request') }}" class="mizan-auth-cloud__link" wire:navigate>
+                        <a href="{{ route('password.request') }}" class="mezan-auth-cloud__link" wire:navigate>
                             {{ __('Can\'t access your account?') }}
                         </a>
                     </div>
@@ -46,12 +46,12 @@
                 name="remember"
                 :label="__('Remember me')"
                 :checked="old('remember')"
-                class="mizan-auth-cloud__remember"
+                class="mezan-auth-cloud__remember"
             />
 
             <x-turnstile action="login" />
 
-            <button type="submit" class="mizan-auth-cloud__submit" data-test="login-button">
+            <button type="submit" class="mezan-auth-cloud__submit" data-test="login-button">
                 {{ __('Log in') }}
             </button>
         </form>

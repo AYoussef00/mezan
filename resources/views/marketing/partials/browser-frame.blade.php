@@ -1,5 +1,5 @@
 @php
-    $url = $url ?? 'app.mizan.sa';
+    $url = $url ?? 'app.mezan.sa';
     $liveUrl = $liveUrl ?? false;
 @endphp
 

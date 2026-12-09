@@ -90,7 +90,7 @@ class SetLocale
     protected function portalCompany(Request $request): ?Company
     {
         if (! Livewire::isLivewireRequest()) {
-            if (! $request->routeIs('portal.*', 'employee-portal.*')) {
+            if (! $request->routeIs('portal.*')) {
                 return null;
             }
 
@@ -105,7 +105,7 @@ class SetLocale
         // in the component snapshot. Only the language depends on it.
         $segments = explode('/', trim((string) Livewire::originalPath(), '/'));
 
-        if (! in_array($segments[0], ['pay', 'my-pay'], true) || ($segments[1] ?? '') === '') {
+        if (($segments[0] ?? '') !== 'pay' || ($segments[1] ?? '') === '') {
             return null;
         }
 

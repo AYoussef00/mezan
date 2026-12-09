@@ -474,7 +474,7 @@ new #[Title('Bill')] class extends Component
 
     /**
      * Whether another live bill for this supplier already carries the same
-     * supplier reference number (MIZAN's equivalent of QuickBooks' "Bill
+     * supplier reference number (MEZAN's equivalent of QuickBooks' "Bill
      * no."). A blank reference, a new vendor, or no contact never collides.
      */
     protected function duplicateBillNoExists(): bool

@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\Pivot;
 use Illuminate\Support\Collection;
 
-#[Fillable(['company_id', 'user_id', 'role', 'sections'])]
+#[Fillable(['company_id', 'user_id', 'role', 'sections', 'allowed_sections'])]
 class Membership extends Pivot
 {
     /**
@@ -61,14 +61,25 @@ class Membership extends Pivot
 
     /**
      * Determine whether this member can access the given section.
+     *
+     * Role presets (and Custom `sections`) define the baseline. An optional
+     * site-admin {@see $allowed_sections} allowlist further restricts what
+     * appears in the sidebar and what routes the member may open.
      */
     public function canAccessSection(Section $section): bool
     {
-        if ($this->role === CompanyRole::Owner) {
+        $inRole = $this->role === CompanyRole::Owner
+            || $this->effectiveSections()->contains($section);
+
+        if (! $inRole) {
+            return false;
+        }
+
+        if ($this->allowed_sections === null) {
             return true;
         }
 
-        return $this->effectiveSections()->contains($section);
+        return in_array($section->value, $this->allowed_sections, true);
     }
 
     /**
@@ -79,6 +90,7 @@ class Membership extends Pivot
         return [
             'role' => CompanyRole::class,
             'sections' => 'array',
+            'allowed_sections' => 'array',
         ];
     }
 }

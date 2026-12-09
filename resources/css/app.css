@@ -11,7 +11,7 @@
     display: none !important;
 }
 
-/* MIZAN staff palette — logo brand colors (L→R: Ink, Paper, Mint, Gold,
+/* MEZAN staff palette — logo brand colors (L→R: Ink, Paper, Mint, Gold,
  * Midnight, Emerald, Amber + Mint→Gold signature gradient). */
 @theme inline {
     --color-background: var(--background);
@@ -41,85 +41,85 @@
 
 :root {
     /* Logo brand tokens (left → right). */
-    --mizan-ink: #0a0e24;
-    --mizan-paper: #f4f1ea;
-    --mizan-mint: #3ddc97;
-    --mizan-gold: #f7c948;
-    --mizan-midnight: #151b3d;
-    --mizan-emerald: #12b886;
-    --mizan-amber: #e8a317;
-    --mizan-gradient: linear-gradient(90deg, var(--mizan-mint), var(--mizan-gold));
-    --mizan-gradient-light: linear-gradient(90deg, var(--mizan-emerald), var(--mizan-amber));
+    --mezan-ink: #0a0e24;
+    --mezan-paper: #f4f1ea;
+    --mezan-mint: #3ddc97;
+    --mezan-gold: #f7c948;
+    --mezan-midnight: #151b3d;
+    --mezan-emerald: #12b886;
+    --mezan-amber: #e8a317;
+    --mezan-gradient: linear-gradient(90deg, var(--mezan-mint), var(--mezan-gold));
+    --mezan-gradient-light: linear-gradient(90deg, var(--mezan-emerald), var(--mezan-amber));
 
-    --mizan-canvas: var(--mizan-paper);
+    --mezan-canvas: var(--mezan-paper);
     --radius: 0.375rem;
-    --background: var(--mizan-paper);
-    --foreground: var(--mizan-ink);
+    --background: var(--mezan-paper);
+    --foreground: var(--mezan-ink);
     --card: #ffffff;
-    --card-foreground: var(--mizan-ink);
-    --muted: color-mix(in srgb, var(--mizan-paper) 72%, #d9d4c8);
-    --muted-foreground: color-mix(in srgb, var(--mizan-ink) 55%, #6b7280);
-    --secondary: color-mix(in srgb, var(--mizan-paper) 55%, #e5e0d6);
-    --secondary-foreground: var(--mizan-ink);
-    --border: color-mix(in srgb, var(--mizan-ink) 12%, #d6d0c4);
-    --input: color-mix(in srgb, var(--mizan-ink) 12%, #d6d0c4);
+    --card-foreground: var(--mezan-ink);
+    --muted: color-mix(in srgb, var(--mezan-paper) 72%, #d9d4c8);
+    --muted-foreground: color-mix(in srgb, var(--mezan-ink) 55%, #6b7280);
+    --secondary: color-mix(in srgb, var(--mezan-paper) 55%, #e5e0d6);
+    --secondary-foreground: var(--mezan-ink);
+    --border: color-mix(in srgb, var(--mezan-ink) 12%, #d6d0c4);
+    --input: color-mix(in srgb, var(--mezan-ink) 12%, #d6d0c4);
     /* Emerald for actions on Paper (Mint alone is too light for white text). */
-    --ring: var(--mizan-emerald);
-    --primary: var(--mizan-emerald);
+    --ring: var(--mezan-emerald);
+    --primary: var(--mezan-emerald);
     --primary-foreground: #ffffff;
-    --accent: var(--mizan-ink);
+    --accent: var(--mezan-ink);
     --accent-foreground: #ffffff;
-    --positive: var(--mizan-mint);
-    --positive-foreground: var(--mizan-ink);
+    --positive: var(--mezan-mint);
+    --positive-foreground: var(--mezan-ink);
     --destructive: #dc2626;
     --destructive-foreground: #ffffff;
-    --warning: var(--mizan-amber);
-    --warning-foreground: var(--mizan-ink);
-    --warning-bg: color-mix(in srgb, var(--mizan-gold) 35%, white);
-    --sidebar: var(--mizan-ink);
+    --warning: var(--mezan-amber);
+    --warning-foreground: var(--mezan-ink);
+    --warning-bg: color-mix(in srgb, var(--mezan-gold) 35%, white);
+    --sidebar: var(--mezan-ink);
     --sidebar-foreground: #f8fafc;
-    --sidebar-border: var(--mizan-midnight);
-    --mizan-table-header: var(--mizan-ink);
-    --mizan-table-header-fg: #ffffff;
-    --mizan-table-border: color-mix(in srgb, var(--mizan-ink) 14%, #d6d0c4);
-    --mizan-table-stripe: color-mix(in srgb, var(--mizan-paper) 88%, white);
+    --sidebar-border: var(--mezan-midnight);
+    --mezan-table-header: var(--mezan-ink);
+    --mezan-table-header-fg: #ffffff;
+    --mezan-table-border: color-mix(in srgb, var(--mezan-ink) 14%, #d6d0c4);
+    --mezan-table-stripe: color-mix(in srgb, var(--mezan-paper) 88%, white);
     /* Aliases kept for earlier SMACC-era selectors. */
-    --mizan-brand: var(--mizan-emerald);
-    --mizan-brand-deep: var(--mizan-ink);
+    --mezan-brand: var(--mezan-emerald);
+    --mezan-brand-deep: var(--mezan-ink);
 }
 
 .dark {
-    --background: var(--mizan-ink);
+    --background: var(--mezan-ink);
     --foreground: #f4f1ea;
-    --card: var(--mizan-midnight);
+    --card: var(--mezan-midnight);
     --card-foreground: #f4f1ea;
-    --muted: color-mix(in srgb, var(--mizan-midnight) 80%, black);
+    --muted: color-mix(in srgb, var(--mezan-midnight) 80%, black);
     --muted-foreground: color-mix(in srgb, #f4f1ea 65%, transparent);
-    --secondary: color-mix(in srgb, var(--mizan-midnight) 70%, #0a0e24);
+    --secondary: color-mix(in srgb, var(--mezan-midnight) 70%, #0a0e24);
     --secondary-foreground: #f4f1ea;
-    --border: color-mix(in srgb, white 12%, var(--mizan-midnight));
-    --input: color-mix(in srgb, white 12%, var(--mizan-midnight));
-    --ring: var(--mizan-mint);
-    --primary: var(--mizan-mint);
-    --primary-foreground: var(--mizan-ink);
-    --accent: var(--mizan-gold);
-    --accent-foreground: var(--mizan-ink);
-    --positive: var(--mizan-mint);
-    --positive-foreground: var(--mizan-ink);
+    --border: color-mix(in srgb, white 12%, var(--mezan-midnight));
+    --input: color-mix(in srgb, white 12%, var(--mezan-midnight));
+    --ring: var(--mezan-mint);
+    --primary: var(--mezan-mint);
+    --primary-foreground: var(--mezan-ink);
+    --accent: var(--mezan-gold);
+    --accent-foreground: var(--mezan-ink);
+    --positive: var(--mezan-mint);
+    --positive-foreground: var(--mezan-ink);
     --destructive: #f87171;
     --destructive-foreground: #ffffff;
-    --warning: var(--mizan-gold);
-    --warning-foreground: var(--mizan-ink);
-    --warning-bg: color-mix(in srgb, var(--mizan-amber) 25%, #0a0e24);
+    --warning: var(--mezan-gold);
+    --warning-foreground: var(--mezan-ink);
+    --warning-bg: color-mix(in srgb, var(--mezan-amber) 25%, #0a0e24);
     --sidebar: #070916;
     --sidebar-foreground: #f4f1ea;
-    --sidebar-border: var(--mizan-midnight);
-    --mizan-table-header: var(--mizan-midnight);
-    --mizan-table-header-fg: #f4f1ea;
-    --mizan-table-border: color-mix(in srgb, white 12%, var(--mizan-midnight));
-    --mizan-table-stripe: color-mix(in srgb, var(--mizan-midnight) 70%, black);
-    --mizan-brand: var(--mizan-mint);
-    --mizan-brand-deep: var(--mizan-gold);
+    --sidebar-border: var(--mezan-midnight);
+    --mezan-table-header: var(--mezan-midnight);
+    --mezan-table-header-fg: #f4f1ea;
+    --mezan-table-border: color-mix(in srgb, white 12%, var(--mezan-midnight));
+    --mezan-table-stripe: color-mix(in srgb, var(--mezan-midnight) 70%, black);
+    --mezan-brand: var(--mezan-mint);
+    --mezan-brand-deep: var(--mezan-gold);
 
     /* Hold the Flux accent in dark mode. Flux's dist CSS ships a
      * `.dark { --color-accent: white }`; this unlayered .dark rule sits later in
@@ -157,18 +157,18 @@
  * Declared outside @layer so it wins over the .dark theme-layer accent.
  */
 .auth-brand {
-    --mizan-ink: #0a0e24;
-    --mizan-paper: #f4f1ea;
-    --mizan-emerald: #12b886;
-    --color-accent: var(--mizan-emerald);
-    --color-accent-content: var(--mizan-emerald);
+    --mezan-ink: #0a0e24;
+    --mezan-paper: #f4f1ea;
+    --mezan-emerald: #12b886;
+    --color-accent: var(--mezan-emerald);
+    --color-accent-content: var(--mezan-emerald);
     --color-accent-foreground: #ffffff;
-    --background: var(--mizan-paper);
-    --foreground: var(--mizan-ink);
-    --primary: var(--mizan-emerald);
+    --background: var(--mezan-paper);
+    --foreground: var(--mezan-ink);
+    --primary: var(--mezan-emerald);
     --primary-foreground: #ffffff;
-    background-color: var(--mizan-paper);
-    color: var(--mizan-ink);
+    background-color: var(--mezan-paper);
+    color: var(--mezan-ink);
 }
 
 @layer base {
@@ -236,7 +236,7 @@ input::-webkit-calendar-picker-indicator {
 main table,
 [data-flux-main] table,
 .overflow-x-auto table,
-.mizan-data-table {
+.mezan-data-table {
     border-collapse: collapse;
     width: 100%;
     font-size: 0.8125rem;
@@ -245,16 +245,16 @@ main table,
 main table thead th,
 [data-flux-main] table thead th,
 .overflow-x-auto table thead th,
-.mizan-data-table thead th {
-    background-color: var(--mizan-table-header) !important;
-    color: var(--mizan-table-header-fg) !important;
+.mezan-data-table thead th {
+    background-color: var(--mezan-table-header) !important;
+    color: var(--mezan-table-header-fg) !important;
     font-weight: 600;
     font-size: 0.75rem;
     letter-spacing: 0.01em;
     text-align: start !important;
     vertical-align: middle !important;
     padding: 0.45rem 0.6rem !important;
-    border: 1px solid color-mix(in srgb, var(--mizan-table-header) 70%, #000) !important;
+    border: 1px solid color-mix(in srgb, var(--mezan-table-header) 70%, #000) !important;
     white-space: nowrap;
 }
 
@@ -264,40 +264,40 @@ main table thead th button,
 [data-flux-main] table thead th button,
 .overflow-x-auto table thead th a,
 .overflow-x-auto table thead th button,
-.mizan-data-table thead th a,
-.mizan-data-table thead th button {
+.mezan-data-table thead th a,
+.mezan-data-table thead th button {
     color: inherit !important;
 }
 
 main table tbody td,
 [data-flux-main] table tbody td,
 .overflow-x-auto table tbody td,
-.mizan-data-table tbody td {
+.mezan-data-table tbody td {
     text-align: start !important;
     vertical-align: middle !important;
     padding: 0.35rem 0.6rem !important;
-    border: 1px solid var(--mizan-table-border) !important;
+    border: 1px solid var(--mezan-table-border) !important;
     background-color: var(--card);
 }
 
 main table tbody tr:nth-child(even) td,
 [data-flux-main] table tbody tr:nth-child(even) td,
 .overflow-x-auto table tbody tr:nth-child(even) td,
-.mizan-data-table tbody tr:nth-child(even) td {
-    background-color: var(--mizan-table-stripe) !important;
+.mezan-data-table tbody tr:nth-child(even) td {
+    background-color: var(--mezan-table-stripe) !important;
 }
 
 main table tbody tr:hover td,
 [data-flux-main] table tbody tr:hover td,
 .overflow-x-auto table tbody tr:hover td,
-.mizan-data-table tbody tr:hover td {
-    background-color: color-mix(in srgb, var(--mizan-emerald) 8%, white) !important;
+.mezan-data-table tbody tr:hover td {
+    background-color: color-mix(in srgb, var(--mezan-emerald) 8%, white) !important;
 }
 
 .dark main table tbody tr:hover td,
 .dark [data-flux-main] table tbody tr:hover td,
 .dark .overflow-x-auto table tbody tr:hover td,
-.dark .mizan-data-table tbody tr:hover td {
+.dark .mezan-data-table tbody tr:hover td {
     background-color: color-mix(in srgb, var(--primary) 18%, transparent) !important;
 }
 
@@ -314,10 +314,10 @@ main table td.text-end,
 .overflow-x-auto table td.text-right,
 .overflow-x-auto table th.text-end,
 .overflow-x-auto table td.text-end,
-.mizan-data-table th.text-right,
-.mizan-data-table td.text-right,
-.mizan-data-table th.text-end,
-.mizan-data-table td.text-end {
+.mezan-data-table th.text-right,
+.mezan-data-table td.text-right,
+.mezan-data-table th.text-end,
+.mezan-data-table td.text-end {
     text-align: end !important;
 }
 
@@ -327,8 +327,8 @@ main table td.text-center,
 [data-flux-main] table td.text-center,
 .overflow-x-auto table th.text-center,
 .overflow-x-auto table td.text-center,
-.mizan-data-table th.text-center,
-.mizan-data-table td.text-center {
+.mezan-data-table th.text-center,
+.mezan-data-table td.text-center {
     text-align: center !important;
 }
 
@@ -336,7 +336,7 @@ main table td.text-center,
 main table th button.flex,
 [data-flux-main] table th button.flex,
 .overflow-x-auto table th button.flex,
-.mizan-data-table th button.flex {
+.mezan-data-table th button.flex {
     justify-content: flex-start !important;
     width: 100%;
 }
@@ -362,93 +362,93 @@ main .overflow-x-auto.rounded-lg,
 main .overflow-x-auto.rounded-xl,
 [data-flux-main] .overflow-x-auto.rounded-xl {
     border-radius: var(--radius);
-    border-color: var(--mizan-table-border);
+    border-color: var(--mezan-table-border);
     background: var(--card);
 }
 
 /* ─── App sidebar (SMACC solid blue) ─────────────────────────────────────── */
-.mizan-sidebar {
-    --mizan-nav-accent: var(--mizan-emerald, #12b886);
+.mezan-sidebar {
+    --mezan-nav-accent: var(--mezan-emerald, #12b886);
     color: var(--sidebar-foreground);
 }
 
-.mizan-sidebar [data-flux-sidebar-item] {
+.mezan-sidebar [data-flux-sidebar-item] {
     font-size: 0.8125rem;
     color: color-mix(in srgb, var(--sidebar-foreground) 92%, transparent) !important;
     border-radius: 0.25rem !important;
 }
 
-.mizan-sidebar [data-flux-sidebar-item]:hover {
+.mezan-sidebar [data-flux-sidebar-item]:hover {
     background-color: color-mix(in srgb, white 14%, transparent) !important;
     color: #ffffff !important;
 }
 
-.mizan-sidebar [data-flux-sidebar-item] svg,
-.mizan-sidebar [data-flux-sidebar-item] [data-flux-icon] {
+.mezan-sidebar [data-flux-sidebar-item] svg,
+.mezan-sidebar [data-flux-sidebar-item] [data-flux-icon] {
     color: inherit;
     opacity: 0.95;
 }
 
 /* Active: Paper/white row + Ink text, Emerald icon accent. */
-.mizan-sidebar [data-flux-sidebar-item][data-current] {
-    background-color: var(--mizan-paper, #f4f1ea) !important;
+.mezan-sidebar [data-flux-sidebar-item][data-current] {
+    background-color: var(--mezan-paper, #f4f1ea) !important;
     border-color: transparent !important;
-    color: var(--mizan-ink, #0a0e24) !important;
+    color: var(--mezan-ink, #0a0e24) !important;
     font-weight: 600;
 }
 
-.mizan-sidebar [data-flux-sidebar-item][data-current] svg,
-.mizan-sidebar [data-flux-sidebar-item][data-current] [data-flux-icon] {
-    color: var(--mizan-nav-accent) !important;
+.mezan-sidebar [data-flux-sidebar-item][data-current] svg,
+.mezan-sidebar [data-flux-sidebar-item][data-current] [data-flux-icon] {
+    color: var(--mezan-nav-accent) !important;
     opacity: 1;
 }
 
-.dark .mizan-sidebar [data-flux-sidebar-item][data-current] {
+.dark .mezan-sidebar [data-flux-sidebar-item][data-current] {
     background-color: #ffffff !important;
-    color: var(--mizan-ink, #0a0e24) !important;
+    color: var(--mezan-ink, #0a0e24) !important;
 }
 
-.mizan-sidebar [data-flux-sidebar-group] > button {
+.mezan-sidebar [data-flux-sidebar-group] > button {
     font-weight: 600;
     font-size: 0.8125rem;
     color: color-mix(in srgb, var(--sidebar-foreground) 95%, transparent) !important;
 }
 
-.mizan-sidebar [data-flux-sidebar-group] > button:hover {
+.mezan-sidebar [data-flux-sidebar-group] > button:hover {
     background-color: color-mix(in srgb, white 12%, transparent) !important;
 }
 
-.mizan-sidebar__section-label {
+.mezan-sidebar__section-label {
     letter-spacing: 0.08em;
     color: color-mix(in srgb, var(--sidebar-foreground) 70%, transparent) !important;
 }
 
-.mizan-sidebar__management {
+.mezan-sidebar__management {
     border-color: color-mix(in srgb, white 22%, transparent) !important;
 }
 
 /* Footer profile / collapse controls on blue chrome. */
-.mizan-sidebar [data-flux-sidebar-collapse],
-.mizan-sidebar [data-flux-profile],
-.mizan-sidebar [data-flux-heading],
-.mizan-sidebar [data-flux-text] {
+.mezan-sidebar [data-flux-sidebar-collapse],
+.mezan-sidebar [data-flux-profile],
+.mezan-sidebar [data-flux-heading],
+.mezan-sidebar [data-flux-text] {
     color: var(--sidebar-foreground) !important;
 }
 
-.mizan-sidebar [data-flux-separator],
-.mizan-sidebar hr {
+.mezan-sidebar [data-flux-separator],
+.mezan-sidebar hr {
     border-color: color-mix(in srgb, white 22%, transparent) !important;
 }
 
 /* Brand + company sit in normal sidebar flow (not inside the 40px Flux header). */
-.mizan-sidebar__brand-block {
+.mezan-sidebar__brand-block {
     display: block;
     width: 100%;
     flex-shrink: 0;
     margin-block-end: 0.75rem;
 }
 
-.mizan-company-switcher {
+.mezan-company-switcher {
     display: flex;
     flex-direction: column;
     gap: 0.65rem;
@@ -457,7 +457,7 @@ main .overflow-x-auto.rounded-xl,
     border-bottom: 1px solid color-mix(in srgb, white 22%, transparent);
 }
 
-.mizan-company-switcher__brand {
+.mezan-company-switcher__brand {
     display: flex;
     align-items: center;
     justify-content: center;
@@ -466,7 +466,7 @@ main .overflow-x-auto.rounded-xl,
     padding-inline: 0.35rem;
 }
 
-.mizan-company-switcher__trigger {
+.mezan-company-switcher__trigger {
     border-radius: var(--radius) !important;
     border: 1px solid color-mix(in srgb, white 28%, transparent) !important;
     background: color-mix(in srgb, white 16%, transparent) !important;
@@ -474,35 +474,35 @@ main .overflow-x-auto.rounded-xl,
     color: #ffffff !important;
 }
 
-.mizan-company-switcher__trigger:hover {
+.mezan-company-switcher__trigger:hover {
     background: color-mix(in srgb, white 24%, transparent) !important;
     border-color: color-mix(in srgb, white 40%, transparent) !important;
 }
 
-.dark .mizan-company-switcher__trigger {
+.dark .mezan-company-switcher__trigger {
     background: color-mix(in srgb, white 12%, transparent) !important;
     border-color: color-mix(in srgb, white 20%, transparent) !important;
     box-shadow: none;
 }
 
-.dark .mizan-company-switcher__trigger:hover {
+.dark .mezan-company-switcher__trigger:hover {
     background: color-mix(in srgb, white 18%, transparent) !important;
 }
 
-.mizan-company-switcher__eyebrow {
+.mezan-company-switcher__eyebrow {
     color: color-mix(in srgb, white 72%, transparent) !important;
 }
 
-.mizan-company-switcher__name {
+.mezan-company-switcher__name {
     color: #ffffff !important;
 }
 
-.mizan-company-switcher__avatar {
+.mezan-company-switcher__avatar {
     box-shadow: inset 0 0 0 1px color-mix(in srgb, white 20%, transparent);
 }
 
 /* Dashboard / panel chrome — ERP white panels on cool gray canvas. */
-.mizan-kpi-card {
+.mezan-kpi-card {
     display: block;
     border-radius: var(--radius);
     border: 1px solid var(--border);
@@ -511,53 +511,53 @@ main .overflow-x-auto.rounded-xl,
     transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
-.mizan-kpi-card:hover {
-    border-color: color-mix(in srgb, var(--mizan-emerald) 45%, var(--border));
-    box-shadow: 0 1px 2px color-mix(in srgb, var(--mizan-ink) 8%, transparent);
+.mezan-kpi-card:hover {
+    border-color: color-mix(in srgb, var(--mezan-emerald) 45%, var(--border));
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--mezan-ink) 8%, transparent);
 }
 
-.mizan-kpi-card__value {
-    color: var(--mizan-ink);
+.mezan-kpi-card__value {
+    color: var(--mezan-ink);
 }
 
-.dark .mizan-kpi-card__value {
-    color: var(--mizan-mint);
+.dark .mezan-kpi-card__value {
+    color: var(--mezan-mint);
 }
 
-.mizan-panel {
+.mezan-panel {
     border-radius: var(--radius);
     border: 1px solid var(--border);
     background: var(--card);
 }
 
-.mizan-panel__header {
+.mezan-panel__header {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
     padding: 0.65rem 1rem;
     border-bottom: 1px solid var(--border);
-    background: color-mix(in srgb, var(--mizan-emerald) 7%, white);
+    background: color-mix(in srgb, var(--mezan-emerald) 7%, white);
 }
 
-.dark .mizan-panel__header {
-    background: color-mix(in srgb, var(--mizan-mint) 12%, transparent);
+.dark .mezan-panel__header {
+    background: color-mix(in srgb, var(--mezan-mint) 12%, transparent);
 }
 
 /* Optional brand accent strip (Mint → Gold). */
-.mizan-brand-gradient {
-    background-image: var(--mizan-gradient);
+.mezan-brand-gradient {
+    background-image: var(--mezan-gradient);
 }
 
 /* Platform wordmark image */
-.mizan-wordmark {
+.mezan-wordmark {
     display: inline-flex;
     align-items: center;
     white-space: nowrap;
     user-select: none;
 }
 
-.mizan-wordmark__image {
+.mezan-wordmark__image {
     display: block;
     height: 100%;
     width: auto;
@@ -565,116 +565,116 @@ main .overflow-x-auto.rounded-xl,
 }
 
 /* Colored brand mark — do not invert; light/dark variants are separate PNGs. */
-.mizan-wordmark--light .mizan-wordmark__image {
+.mezan-wordmark--light .mezan-wordmark__image {
     filter: none;
 }
 
-.mizan-wordmark--mark {
+.mezan-wordmark--mark {
     height: 1.25rem;
 }
 
-.mizan-company-switcher__logo.mizan-wordmark {
+.mezan-company-switcher__logo.mezan-wordmark {
     height: 2.1rem;
     max-width: 100%;
 }
 
-.mizan-company-switcher__logo .mizan-wordmark__image {
+.mezan-company-switcher__logo .mezan-wordmark__image {
     max-width: 100%;
 }
 
-.mizan-auth-cloud__logo.mizan-wordmark {
+.mezan-auth-cloud__logo.mezan-wordmark {
     height: 1.3rem;
 }
 
 /* ─── Auth cloud login (logo brand palette) ─────────────────────────────── */
-.mizan-auth-cloud {
-    --mizan-ink: #0a0e24;
-    --mizan-paper: #f4f1ea;
-    --mizan-mint-bright: #3ddc97;
-    --mizan-gold: #f7c948;
-    --mizan-midnight: #151b3d;
-    --mizan-emerald: #12b886;
-    --mizan-amber: #e8a317;
-    --mizan-navy: var(--mizan-ink);
-    --mizan-navy-fg: var(--mizan-paper);
-    --mizan-primary: var(--mizan-emerald);
-    --mizan-primary-fg: #fff;
-    --mizan-mint: color-mix(in srgb, var(--mizan-mint-bright) 22%, white);
-    --mizan-ivory: var(--mizan-paper);
-    --mizan-border: color-mix(in srgb, var(--mizan-ink) 12%, #d6d0c4);
-    --mizan-muted: color-mix(in srgb, var(--mizan-ink) 55%, #6b7280);
-    --background: var(--mizan-paper);
-    --foreground: var(--mizan-ink);
+.mezan-auth-cloud {
+    --mezan-ink: #0a0e24;
+    --mezan-paper: #f4f1ea;
+    --mezan-mint-bright: #3ddc97;
+    --mezan-gold: #f7c948;
+    --mezan-midnight: #151b3d;
+    --mezan-emerald: #12b886;
+    --mezan-amber: #e8a317;
+    --mezan-navy: var(--mezan-ink);
+    --mezan-navy-fg: var(--mezan-paper);
+    --mezan-primary: var(--mezan-emerald);
+    --mezan-primary-fg: #fff;
+    --mezan-mint: color-mix(in srgb, var(--mezan-mint-bright) 22%, white);
+    --mezan-ivory: var(--mezan-paper);
+    --mezan-border: color-mix(in srgb, var(--mezan-ink) 12%, #d6d0c4);
+    --mezan-muted: color-mix(in srgb, var(--mezan-ink) 55%, #6b7280);
+    --background: var(--mezan-paper);
+    --foreground: var(--mezan-ink);
     --card: #fff;
-    --border: var(--mizan-border);
-    --primary: var(--mizan-emerald);
+    --border: var(--mezan-border);
+    --primary: var(--mezan-emerald);
     --primary-foreground: #fff;
-    --muted: var(--mizan-mint);
-    --muted-foreground: var(--mizan-muted);
-    --color-accent: var(--mizan-emerald);
-    --color-accent-content: var(--mizan-emerald);
+    --muted: var(--mezan-mint);
+    --muted-foreground: var(--mezan-muted);
+    --color-accent: var(--mezan-emerald);
+    --color-accent-content: var(--mezan-emerald);
     --color-accent-foreground: #fff;
     position: relative;
     min-height: 100svh;
     overflow: clip;
-    color: var(--mizan-ink);
-    background: var(--mizan-paper);
+    color: var(--mezan-ink);
+    background: var(--mezan-paper);
     font-family: 'IBM Plex Sans Arabic', 'Noto Sans Arabic', var(--font-sans);
 }
 
-.mizan-auth-cloud__shell {
+.mezan-auth-cloud__shell {
     display: grid;
     min-height: 100svh;
 }
 
 @media (min-width: 1024px) {
-    .mizan-auth-cloud__shell {
+    .mezan-auth-cloud__shell {
         grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
     }
 }
 
-.mizan-auth-cloud__brand-panel {
+.mezan-auth-cloud__brand-panel {
     position: relative;
     display: none;
     overflow: hidden;
     background:
-        radial-gradient(120% 80% at 85% 0%, color-mix(in oklab, var(--mizan-mint-bright) 40%, transparent), transparent 58%),
-        linear-gradient(135deg, color-mix(in srgb, var(--mizan-mint-bright) 28%, transparent), color-mix(in srgb, var(--mizan-gold) 22%, transparent)),
-        linear-gradient(160deg, var(--mizan-ink), var(--mizan-midnight));
-    color: var(--mizan-navy-fg);
+        radial-gradient(120% 80% at 85% 0%, color-mix(in oklab, var(--mezan-mint-bright) 40%, transparent), transparent 58%),
+        linear-gradient(135deg, color-mix(in srgb, var(--mezan-mint-bright) 28%, transparent), color-mix(in srgb, var(--mezan-gold) 22%, transparent)),
+        linear-gradient(160deg, var(--mezan-ink), var(--mezan-midnight));
+    color: var(--mezan-navy-fg);
     padding: 3rem;
 }
 
 @media (min-width: 1024px) {
-    .mizan-auth-cloud__brand-panel {
+    .mezan-auth-cloud__brand-panel {
         display: flex;
         align-items: center;
     }
 }
 
-.mizan-auth-cloud__brand-pattern {
+.mezan-auth-cloud__brand-pattern {
     position: absolute;
     inset: 0;
     opacity: 0.55;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cg fill='none' stroke='%23F7C948' stroke-opacity='.18' stroke-width='1'%3E%3Cpath d='M32 6l7.6 18.4L58 32l-18.4 7.6L32 58l-7.6-18.4L6 32l18.4-7.6z'/%3E%3Crect x='17' y='17' width='30' height='30' transform='rotate(45 32 32)'/%3E%3C/g%3E%3C/svg%3E");
 }
 
-.mizan-auth-cloud__brand-copy {
+.mezan-auth-cloud__brand-copy {
     position: relative;
     z-index: 1;
     max-width: 28rem;
 }
 
-.mizan-auth-cloud__brand {
+.mezan-auth-cloud__brand {
     display: block;
     margin-bottom: 1.75rem;
 }
 
-.mizan-auth-cloud__logo.mizan-wordmark--light {
+.mezan-auth-cloud__logo.mezan-wordmark--light {
     text-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
 }
 
-.mizan-auth-cloud__eyebrow {
+.mezan-auth-cloud__eyebrow {
     margin: 0;
     display: inline-flex;
     align-items: center;
@@ -682,34 +682,34 @@ main .overflow-x-auto.rounded-xl,
     font-size: 0.75rem;
     font-weight: 600;
     letter-spacing: 0.04em;
-    color: var(--mizan-gold);
+    color: var(--mezan-gold);
 }
 
-.mizan-auth-cloud__eyebrow::before {
+.mezan-auth-cloud__eyebrow::before {
     content: '';
     width: 0.35rem;
     height: 0.35rem;
-    background: var(--mizan-gold);
+    background: var(--mezan-gold);
     transform: rotate(45deg);
 }
 
-.mizan-auth-cloud__headline {
+.mezan-auth-cloud__headline {
     margin: 1rem 0 0;
     font-family: 'Alexandria', 'IBM Plex Sans Arabic', var(--font-display);
     font-size: clamp(1.85rem, 2.4vw, 2.55rem);
     font-weight: 700;
     line-height: 1.3;
-    color: var(--mizan-navy-fg);
+    color: var(--mezan-navy-fg);
 }
 
-.mizan-auth-cloud__lede {
+.mezan-auth-cloud__lede {
     margin: 1rem 0 0;
     font-size: 1.05rem;
     line-height: 1.8;
-    color: color-mix(in oklab, var(--mizan-navy-fg) 75%, transparent);
+    color: color-mix(in oklab, var(--mezan-navy-fg) 75%, transparent);
 }
 
-.mizan-auth-cloud__points {
+.mezan-auth-cloud__points {
     margin: 1.75rem 0 0;
     padding: 0;
     list-style: none;
@@ -717,15 +717,15 @@ main .overflow-x-auto.rounded-xl,
     gap: 0.85rem;
 }
 
-.mizan-auth-cloud__points li {
+.mezan-auth-cloud__points li {
     position: relative;
     padding-inline-start: 1.35rem;
     font-size: 0.95rem;
     line-height: 1.6;
-    color: color-mix(in oklab, var(--mizan-navy-fg) 82%, transparent);
+    color: color-mix(in oklab, var(--mezan-navy-fg) 82%, transparent);
 }
 
-.mizan-auth-cloud__points li::before {
+.mezan-auth-cloud__points li::before {
     content: '';
     position: absolute;
     inset-inline-start: 0;
@@ -733,11 +733,11 @@ main .overflow-x-auto.rounded-xl,
     width: 0.45rem;
     height: 0.45rem;
     border-radius: 999px;
-    background: var(--mizan-mint-bright);
-    box-shadow: 0 0 0 4px color-mix(in oklab, var(--mizan-mint-bright) 28%, transparent);
+    background: var(--mezan-mint-bright);
+    box-shadow: 0 0 0 4px color-mix(in oklab, var(--mezan-mint-bright) 28%, transparent);
 }
 
-.mizan-auth-cloud__stage {
+.mezan-auth-cloud__stage {
     position: relative;
     z-index: 1;
     display: flex;
@@ -745,10 +745,10 @@ main .overflow-x-auto.rounded-xl,
     flex-direction: column;
     justify-content: center;
     padding: 1.25rem 1.25rem 2rem;
-    background: var(--mizan-ivory);
+    background: var(--mezan-ivory);
 }
 
-.mizan-auth-cloud__stage-pattern {
+.mezan-auth-cloud__stage-pattern {
     position: absolute;
     inset: 0;
     pointer-events: none;
@@ -756,7 +756,7 @@ main .overflow-x-auto.rounded-xl,
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cg fill='none' stroke='%2312B886' stroke-opacity='.10' stroke-width='1'%3E%3Cpath d='M32 6l7.6 18.4L58 32l-18.4 7.6L32 58l-7.6-18.4L6 32l18.4-7.6z'/%3E%3Crect x='17' y='17' width='30' height='30' transform='rotate(45 32 32)'/%3E%3C/g%3E%3C/svg%3E");
 }
 
-.mizan-auth-cloud__toolbar {
+.mezan-auth-cloud__toolbar {
     position: relative;
     z-index: 2;
     display: flex;
@@ -766,18 +766,18 @@ main .overflow-x-auto.rounded-xl,
     margin-bottom: 1.25rem;
 }
 
-.mizan-auth-cloud__home-link {
+.mezan-auth-cloud__home-link {
     font-size: 0.875rem;
     font-weight: 600;
-    color: var(--mizan-muted);
+    color: var(--mezan-muted);
     text-decoration: none;
 }
 
-.mizan-auth-cloud__home-link:hover {
-    color: var(--mizan-primary);
+.mezan-auth-cloud__home-link:hover {
+    color: var(--mezan-primary);
 }
 
-.mizan-auth-cloud__panel {
+.mezan-auth-cloud__panel {
     position: relative;
     z-index: 1;
     width: min(100%, 26rem);
@@ -787,109 +787,109 @@ main .overflow-x-auto.rounded-xl,
     gap: 1.1rem;
 }
 
-.mizan-auth-cloud__mobile-brand {
+.mezan-auth-cloud__mobile-brand {
     display: block;
     width: min(100%, 11rem);
     margin-inline: auto;
 }
 
 @media (min-width: 1024px) {
-    .mizan-auth-cloud__mobile-brand {
+    .mezan-auth-cloud__mobile-brand {
         display: none;
     }
 }
 
-.mizan-auth-cloud__card {
+.mezan-auth-cloud__card {
     position: relative;
-    border: 1px solid var(--mizan-border);
+    border: 1px solid var(--mezan-border);
     border-radius: 1rem;
     background: #fff;
     box-shadow:
-        0 2px 4px color-mix(in srgb, var(--mizan-ink) 8%, transparent),
-        0 24px 48px -16px color-mix(in srgb, var(--mizan-ink) 16%, transparent);
+        0 2px 4px color-mix(in srgb, var(--mezan-ink) 8%, transparent),
+        0 24px 48px -16px color-mix(in srgb, var(--mezan-ink) 16%, transparent);
     padding: 1.5rem 1.35rem 1.6rem;
     overflow: hidden;
 }
 
-.mizan-auth-cloud__card::before {
+.mezan-auth-cloud__card::before {
     content: '';
     position: absolute;
     inset-inline: 0;
     top: 0;
     height: 3px;
-    background: linear-gradient(90deg, var(--mizan-mint-bright), var(--mizan-gold));
+    background: linear-gradient(90deg, var(--mezan-mint-bright), var(--mezan-gold));
 }
 
 @media (min-width: 640px) {
-    .mizan-auth-cloud__card {
+    .mezan-auth-cloud__card {
         padding: 1.85rem 1.75rem 1.9rem;
     }
 }
 
-.mizan-auth-cloud__card-head {
+.mezan-auth-cloud__card-head {
     margin-bottom: 1.25rem;
 }
 
-.mizan-auth-cloud__card-title {
+.mezan-auth-cloud__card-title {
     margin: 0;
     font-family: 'Alexandria', 'IBM Plex Sans Arabic', var(--font-display);
     font-size: 1.55rem;
     font-weight: 700;
-    color: var(--mizan-navy);
+    color: var(--mezan-navy);
 }
 
-.mizan-auth-cloud__card-sub {
+.mezan-auth-cloud__card-sub {
     margin: 0.4rem 0 0;
     font-size: 0.92rem;
-    color: var(--mizan-muted);
+    color: var(--mezan-muted);
 }
 
-.mizan-auth-cloud__body {
+.mezan-auth-cloud__body {
     width: 100%;
 }
 
-.mizan-auth-cloud__form :where(label),
-.mizan-auth-cloud__form :where([data-flux-label]) {
-    color: var(--mizan-navy) !important;
+.mezan-auth-cloud__form :where(label),
+.mezan-auth-cloud__form :where([data-flux-label]) {
+    color: var(--mezan-navy) !important;
     font-weight: 600;
 }
 
-.mizan-auth-cloud__form :where(input[type='email'], input[type='password'], input[type='text']) {
+.mezan-auth-cloud__form :where(input[type='email'], input[type='password'], input[type='text']) {
     background: #fff !important;
-    color: var(--mizan-navy) !important;
-    border-color: var(--mizan-border) !important;
+    color: var(--mezan-navy) !important;
+    border-color: var(--mezan-border) !important;
     box-shadow: none;
     min-height: 2.85rem;
 }
 
-.mizan-auth-cloud__form :where(input:focus) {
-    border-color: var(--mizan-primary) !important;
-    box-shadow: 0 0 0 4px color-mix(in oklab, var(--mizan-primary) 14%, transparent) !important;
+.mezan-auth-cloud__form :where(input:focus) {
+    border-color: var(--mezan-primary) !important;
+    box-shadow: 0 0 0 4px color-mix(in oklab, var(--mezan-primary) 14%, transparent) !important;
 }
 
-.mizan-auth-cloud__form :where(input::placeholder) {
-    color: color-mix(in oklab, var(--mizan-muted) 75%, transparent) !important;
+.mezan-auth-cloud__form :where(input::placeholder) {
+    color: color-mix(in oklab, var(--mezan-muted) 75%, transparent) !important;
 }
 
-.mizan-auth-cloud__remember :where(label),
-.mizan-auth-cloud__remember :where([data-flux-label]) {
-    color: var(--mizan-muted) !important;
+.mezan-auth-cloud__remember :where(label),
+.mezan-auth-cloud__remember :where([data-flux-label]) {
+    color: var(--mezan-muted) !important;
     font-weight: 500;
 }
 
-.mizan-auth-cloud__link {
-    color: var(--mizan-primary);
+.mezan-auth-cloud__link {
+    color: var(--mezan-primary);
     font-size: 0.85rem;
     font-weight: 600;
     text-decoration: none;
 }
 
-.mizan-auth-cloud__link:hover {
-    color: color-mix(in oklab, var(--mizan-primary) 80%, black);
+.mezan-auth-cloud__link:hover {
+    color: color-mix(in oklab, var(--mezan-primary) 80%, black);
     text-decoration: underline;
 }
 
-.mizan-auth-cloud__submit {
+.mezan-auth-cloud__submit {
     display: inline-flex;
     width: 100%;
     align-items: center;
@@ -898,41 +898,41 @@ main .overflow-x-auto.rounded-xl,
     padding: 0.9rem 1.25rem;
     border: 0;
     border-radius: 0.65rem;
-    background: var(--mizan-primary);
-    color: var(--mizan-primary-fg);
+    background: var(--mezan-primary);
+    color: var(--mezan-primary-fg);
     font-size: 0.95rem;
     font-weight: 700;
     letter-spacing: 0.01em;
     cursor: pointer;
-    box-shadow: 0 12px 32px -10px color-mix(in oklab, var(--mizan-primary) 55%, transparent);
+    box-shadow: 0 12px 32px -10px color-mix(in oklab, var(--mezan-primary) 55%, transparent);
     transition: transform 160ms ease, filter 160ms ease, background-color 160ms ease;
 }
 
-.mizan-auth-cloud__submit:hover {
+.mezan-auth-cloud__submit:hover {
     filter: brightness(1.05);
     transform: translateY(-1px);
 }
 
-.mizan-auth-cloud__signup {
+.mezan-auth-cloud__signup {
     margin: 0.25rem 0 0;
     text-align: center;
     font-size: 0.9rem;
-    color: var(--mizan-muted);
+    color: var(--mezan-muted);
 }
 
-.mizan-auth-cloud__signup .mizan-auth-cloud__link {
+.mezan-auth-cloud__signup .mezan-auth-cloud__link {
     margin-inline-start: 0.35rem;
 }
 
-.mizan-auth-cloud__langs {
+.mezan-auth-cloud__langs {
     margin: 0;
 }
 
-.mizan-auth-cloud__copy {
+.mezan-auth-cloud__copy {
     margin: 0.15rem 0 0;
     text-align: center;
     font-size: 0.72rem;
-    color: color-mix(in oklab, var(--mizan-muted) 85%, transparent);
+    color: color-mix(in oklab, var(--mezan-muted) 85%, transparent);
 }
 
 

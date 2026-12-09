@@ -36,7 +36,7 @@ new #[Title('Documentation — Customers')] class extends Component {}; ?>
             <li>{{ __('Select New customer in the top-right corner.') }}</li>
             <li>{{ __('On the Profile tab, enter a Display name — this is what you will pick from lists everywhere else in the app. Add the Company name, the contact person’s name and Job title, their Email, and a Work phone or Mobile phone if you have them. Email is what the app uses when you send an invoice or a statement. The form warns you if the name matches a customer you already have.') }}</li>
             <li>{{ __('On the Address tab, fill in the Bill to address and, if goods go somewhere else, the Ship to address. Same as billing copies one to the other.') }}</li>
-            <li>{{ __('On the Payment & billing tab, set Default terms (they auto-populate on new invoices), a Default tax code, a Preferred payment method, and a Credit limit. Sub-customer of nests this customer as a job under another one. The two Email preferences switches decide whether MIZAN may email this customer at all — see Payment reminders below.') }}</li>
+            <li>{{ __('On the Payment & billing tab, set Default terms (they auto-populate on new invoices), a Default tax code, a Preferred payment method, and a Credit limit. Sub-customer of nests this customer as a job under another one. The two Email preferences switches decide whether MEZAN may email this customer at all — see Payment reminders below.') }}</li>
             <li>{{ __('Use the Tax info tab for the customer’s Business / Tax number, Notes for internal notes the customer never sees, and Attachments for contracts or other files (PDF, images, or Office docs up to 10 MB each).') }}</li>
             <li>{{ __('Select Save.') }}</li>
         </ol>
@@ -70,7 +70,7 @@ new #[Title('Documentation — Customers')] class extends Component {}; ?>
 
         <flux:heading size="md" class="mt-6">{{ __('What they already owed you') }}</flux:heading>
         <flux:text>
-            {{ __('If a customer owed you money before you started using MIZAN, enter it in the Opening balance box on the Payment & billing tab while you create them: the Amount owed and the As of date. Saving posts an opening invoice — it debits Accounts Receivable and credits Opening Balance Equity — so the amount shows on their statement and on AR Aging from day one. The box is only offered on a new customer. Once the Opening Balances workspace has been opened at least once, owners also see a tip in the box that links to it — the workspace edits these per customer and keeps them tied to your draft trial balance. See') }}
+            {{ __('If a customer owed you money before you started using MEZAN, enter it in the Opening balance box on the Payment & billing tab while you create them: the Amount owed and the As of date. Saving posts an opening invoice — it debits Accounts Receivable and credits Opening Balance Equity — so the amount shows on their statement and on AR Aging from day one. The box is only offered on a new customer. Once the Opening Balances workspace has been opened at least once, owners also see a tip in the box that links to it — the workspace edits these per customer and keeps them tied to your draft trial balance. See') }}
             <a class="underline" href="{{ route('docs.opening-balances') }}" wire:navigate>{{ __('Opening balances') }}</a>{{ __('.') }}
         </flux:text>
 
@@ -310,7 +310,7 @@ new #[Title('Documentation — Customers')] class extends Component {}; ?>
         {{-- ─────────────────── Send a customer a statement ───────────────── --}}
         <flux:heading size="lg" class="mt-8">{{ __('Send a customer a statement') }}</flux:heading>
         <flux:text>
-            {{ __('A statement is the customer’s view of their account with Demo Company Inc. — the classic “here is what you owe” letter. MIZAN builds it straight from the ledger, so it always ties to AR Aging. The Customer statement page previews it on screen like any report; what you see there is exactly what the PDF and the email carry.') }}
+            {{ __('A statement is the customer’s view of their account with Demo Company Inc. — the classic “here is what you owe” letter. MEZAN builds it straight from the ledger, so it always ties to AR Aging. The Customer statement page previews it on screen like any report; what you see there is exactly what the PDF and the email carry.') }}
         </flux:text>
 
         <p><strong>{{ __('To preview, download, or email a statement:') }}</strong></p>
@@ -339,10 +339,10 @@ new #[Title('Documentation — Customers')] class extends Component {}; ?>
         {{-- ────────────────────── Payment reminders ─────────────────────── --}}
         <flux:heading size="lg" class="mt-8">{{ __('Payment reminders') }}</flux:heading>
         <flux:text>
-            {{ __('MIZAN can chase overdue invoices for you. A built-in four-step ladder emails the customer a friendly nudge three days before the due date, then follow-ups one, seven, and fourteen days after it — each one a little firmer. Once a customer is opted in, reminders run on their own every morning, so collections keep moving without anyone remembering to send them.') }}
+            {{ __('MEZAN can chase overdue invoices for you. A built-in four-step ladder emails the customer a friendly nudge three days before the due date, then follow-ups one, seven, and fourteen days after it — each one a little firmer. Once a customer is opted in, reminders run on their own every morning, so collections keep moving without anyone remembering to send them.') }}
         </flux:text>
         <flux:text>
-            {{ __('Automated reminders are off for every customer until you turn them on. Open the customer, go to the Payment & billing tab, and switch on Send payment reminders under Email preferences. The neighbouring switch, Email invoices to this customer, is separate — it covers invoices generated by a recurring schedule. MIZAN never emails a customer unless one of these is on; sending an invoice or a statement by hand always works regardless.') }}
+            {{ __('Automated reminders are off for every customer until you turn them on. Open the customer, go to the Payment & billing tab, and switch on Send payment reminders under Email preferences. The neighbouring switch, Email invoices to this customer, is separate — it covers invoices generated by a recurring schedule. MEZAN never emails a customer unless one of these is on; sending an invoice or a statement by hand always works regardless.') }}
         </flux:text>
         <flux:text>
             {{ __('After that, a reminder only goes out when it makes sense: the invoice is still open with a balance owing, reminders are switched on for that invoice, and the customer has an email address on file. Every reminder quotes the live balance owing, so a partial payment is always reflected.') }}

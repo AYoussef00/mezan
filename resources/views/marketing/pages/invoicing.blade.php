@@ -8,7 +8,7 @@
         <p class="mt-6 text-lg leading-9 text-muted-foreground">
             المستحقات اللي ما تنراجع في وقتها تأثر على السيولة وعلى علاقة المنشأة مع عملائها. ميزان يساعدك تنشئ فواتير البيع وتتابع حالة كل مستحق: المدفوع، المستحق، والمتأخر.
         </p>
-        <a href="{{ $registerUrl }}" data-mizan-cta="invoicing_hero" class="mt-8 inline-flex h-12 items-center justify-center rounded-lg bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-glow">اطلب تفعيل حسابك</a>
+        <a href="{{ $registerUrl }}" data-mezan-cta="invoicing_hero" class="mt-8 inline-flex h-12 items-center justify-center rounded-lg bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-glow">اطلب تفعيل حسابك</a>
     </div>
 </section>
 

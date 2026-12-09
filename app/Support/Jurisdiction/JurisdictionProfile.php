@@ -39,16 +39,13 @@ final class JurisdictionProfile
     public function supports(JurisdictionCapability $capability): bool
     {
         return match ($capability) {
-            // country × feature-flag (leaf predicate, kept inline to avoid circular delegation)
-            // The site admin's payroll_admin_enabled_at override implicitly satisfies the
-            // features_payroll opt-in — see the admin company detail page.
+            // Canadian payroll module removed — always unsupported.
             JurisdictionCapability::Payroll,
             JurisdictionCapability::T4Slips,
             JurisdictionCapability::T4ASlips,
             JurisdictionCapability::Pd7aRemittance,
             JurisdictionCapability::RecordOfEmployment,
-            JurisdictionCapability::WorkersComp => ($this->company->features_payroll || $this->company->payroll_admin_enabled_at !== null)
-                && $this->company->jurisdiction === Country::Canada,
+            JurisdictionCapability::WorkersComp => false,
 
             // country × organization type × legal structure (delegated to FilingProfile)
             JurisdictionCapability::GifiStatement => $this->filing->filesGifiStatement(),

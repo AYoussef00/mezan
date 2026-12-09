@@ -27,7 +27,7 @@ new #[Title('Documentation — United Kingdom & VAT')] class extends Component {
         />
 
         <ul class="list-disc ps-6 space-y-1">
-            <li>{{ __('The organization types use UK names: Sole trader, Partnership / LLP, Limited company (Ltd), Non-profit, and Other / None. Non-profit then asks for an Unincorporated association or a Non-profit corporation. Registered charity is a Canadian (CRA) structure and is not offered, so a UK charity can keep its books as a non-profit but cannot issue Gift Aid or other donation receipts from MIZAN.') }}</li>
+            <li>{{ __('The organization types use UK names: Sole trader, Partnership / LLP, Limited company (Ltd), Non-profit, and Other / None. Non-profit then asks for an Unincorporated association or a Non-profit corporation. Registered charity is a Canadian (CRA) structure and is not offered, so a UK charity can keep its books as a non-profit but cannot issue Gift Aid or other donation receipts from MEZAN.') }}</li>
             <li>{{ __('A limited company or an LLP is asked for its Company number — the Companies House number, or the Isle of Man Companies Registry number. It is optional, and you can add or change it later on the organization’s edit page. A number of up to seven digits is padded with leading zeros to the usual eight (12345 becomes 00012345); a number with a prefix, such as SC123456, is kept as typed, in capitals and without spaces.') }}</li>
             <li>{{ __('The sales tax step asks Are you VAT-registered? Switch on I’m VAT-registered and charge VAT to add a VAT Payable account, HM Revenue & Customs as your VAT agency, and four tax codes: VAT (Standard VAT, 20%), VAT-R (Reduced VAT, 5%), ZR (Zero-rated, 0%), and EX (Exempt). Leave it off if you are not registered.') }}</li>
             <li>{{ __('Equity follows the organization type — a limited company gets 3100 Ordinary Shares — and the bank account is named Current Account. The starting payment methods are Cash, Cheque, BACS, Faster Payments, Direct Debit, Wire, and Credit card.') }}</li>
@@ -75,7 +75,7 @@ new #[Title('Documentation — United Kingdom & VAT')] class extends Component {
             <li>{{ __('A voided document counts where the ledger puts it: in its own period, and again — taken off — in the period of its reversing entry.') }}</li>
         </ul>
 
-        <x-docs.callout type="warning" heading="{{ __('MIZAN does not file with HMRC') }}">
+        <x-docs.callout type="warning" heading="{{ __('MEZAN does not file with HMRC') }}">
             {{ __('Nothing is submitted to HMRC. Copy the boxes into Making Tax Digital–compatible software to file, and check them there. Special schemes — the Flat Rate Scheme, cash accounting, and the reverse charge — are not worked out.') }}
         </x-docs.callout>
 
@@ -98,7 +98,7 @@ new #[Title('Documentation — United Kingdom & VAT')] class extends Component {
         {{-- ───────────────────────── Statutory accounts ───────────────────────── --}}
         <flux:heading size="lg" class="mt-8">{{ __('Statutory accounts') }}</flux:heading>
         <flux:text>
-            {{ __('Reports → Accountant & Taxes → Statutory Accounts produces the year-end accounts a small company files, as one PDF laid out the way an accountant presents them: a cover, company information and contents, then numbered pages with the directors’ report, the primary statements and the notes, each with the prior year alongside. Download it as a PDF to file, or as a Word document to edit the wording first — the Word version has the same layout, and its page numbers and contents page are live fields that Word updates when the file opens. Choose the framework at the top: FRS 102 Section 1A (small entities) gives the Statement of Comprehensive Income, Statement of Financial Position, Statement of Changes in Equity and full notes; FRS 105 (micro-entities) gives the shorter balance sheet, an optional profit and loss account and the three notes a micro-entity discloses. The documents are always in English, whatever language you use MIZAN in, because Companies House takes accounts in English.') }}
+            {{ __('Reports → Accountant & Taxes → Statutory Accounts produces the year-end accounts a small company files, as one PDF laid out the way an accountant presents them: a cover, company information and contents, then numbered pages with the directors’ report, the primary statements and the notes, each with the prior year alongside. Download it as a PDF to file, or as a Word document to edit the wording first — the Word version has the same layout, and its page numbers and contents page are live fields that Word updates when the file opens. Choose the framework at the top: FRS 102 Section 1A (small entities) gives the Statement of Comprehensive Income, Statement of Financial Position, Statement of Changes in Equity and full notes; FRS 105 (micro-entities) gives the shorter balance sheet, an optional profit and loss account and the three notes a micro-entity discloses. The documents are always in English, whatever language you use MEZAN in, because Companies House takes accounts in English.') }}
         </flux:text>
         <flux:text>
             {{ __('The period is a pair of dates rather than the fiscal-year setting, so a year ending on 5 April works as well as one ending on 31 March: set the year-end day and month once on the Company details tab, and Last year end picks the most recent completed year. The summary on the Accounts tab runs from the year you pick to the latest completed one, a column per year, so you can see the trend at a glance; the documents themselves always show the year you picked with its comparative. Every figure is worked to the penny and then each line is rounded to the pound on its own, with totals adding up the rounded lines; retained earnings is the balancing figure, so the balance sheet always balances. Each balance sheet is shown exactly as it rounds, so last year’s column matches last year’s accounts; the pound or two that rounding leaves between two balance sheets is taken up on the year’s largest expense line, so the change in equity reconciles.') }}
@@ -112,8 +112,8 @@ new #[Title('Documentation — United Kingdom & VAT')] class extends Component {
         <x-docs.callout type="note" heading="{{ __('Fixed asset notes') }}">
             {{ __('The tangible fixed assets note reads cost and accumulated depreciation from separate accounts for each asset class. An asset class kept net in a single account still shows the right net book value, additions and charge, but its cost and depreciation brought forward restart each year — split it into cost and depreciation accounts for a complete note.') }}
         </x-docs.callout>
-        <x-docs.callout type="warning" heading="{{ __('MIZAN does not file accounts') }}">
-            {{ __('Download the PDF and file it with Companies House or the Isle of Man Companies Registry yourself, or hand it to your accountant. MIZAN does not produce iXBRL or a CT600 corporation tax return.') }}
+        <x-docs.callout type="warning" heading="{{ __('MEZAN does not file accounts') }}">
+            {{ __('Download the PDF and file it with Companies House or the Isle of Man Companies Registry yourself, or hand it to your accountant. MEZAN does not produce iXBRL or a CT600 corporation tax return.') }}
         </x-docs.callout>
 
         {{-- ───────────────────────── Not available ───────────────────────── --}}
@@ -127,7 +127,7 @@ new #[Title('Documentation — United Kingdom & VAT')] class extends Component {
         </ul>
 
         <flux:text>
-            {{ __('Running your own MIZAN server for UK customers? APP_REGION and the .uk host settings are covered on') }}
+            {{ __('Running your own MEZAN server for UK customers? APP_REGION and the .uk host settings are covered on') }}
             <a class="underline" href="{{ route('docs.self-hosting') }}" wire:navigate>{{ __('Self-hosting & upgrades') }}</a>{{ __('.') }}
         </flux:text>
     </x-pages::docs.layout>

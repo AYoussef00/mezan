@@ -6,7 +6,7 @@
 {{-- Event bus for CRO; works without GA/GTM. Never send form field values. --}}
 <script>
     window.dataLayer = window.dataLayer || [];
-    window.mizanTrack = function (eventName, params) {
+    window.mezanTrack = function (eventName, params) {
         if (!eventName) return;
         var payload = Object.assign({ event: eventName }, params || {});
         window.dataLayer.push(payload);

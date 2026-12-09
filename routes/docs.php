@@ -24,8 +24,6 @@ Route::middleware(['auth'])->group(function () {
     Route::livewire('docs/purchase-orders', 'pages::docs.purchase-orders')->name('docs.purchase-orders');
     Route::livewire('docs/inventory', 'pages::docs.inventory')->name('docs.inventory');
     Route::livewire('docs/employees', 'pages::docs.employees')->name('docs.employees');
-    Route::livewire('docs/employee-portal', 'pages::docs.employee-portal')->name('docs.employee-portal');
-    Route::livewire('docs/payroll', 'pages::docs.payroll')->name('docs.payroll');
     Route::livewire('docs/accounting', 'pages::docs.accounting')->name('docs.accounting');
     Route::livewire('docs/opening-balances', 'pages::docs.opening-balances')->name('docs.opening-balances');
     Route::livewire('docs/fixed-assets', 'pages::docs.fixed-assets')->name('docs.fixed-assets');

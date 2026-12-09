@@ -12,7 +12,7 @@ use Illuminate\Support\Str;
 
 /**
  * Emails the ticket owner when a Site Admin replies to their support ticket, so
- * they know a response is waiting. A platform email (from MIZAN), unlike the
+ * they know a response is waiting. A platform email (from MEZAN), unlike the
  * company-branded sales notifications.
  */
 class SupportTicketReplyNotification extends Notification implements ShouldQueue

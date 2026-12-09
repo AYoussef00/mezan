@@ -3,7 +3,6 @@
 use App\Actions\Fundraising\EnsureFundraisingAccounts;
 use App\Actions\Inventory\EnsureInventoryAccounts;
 use App\Actions\MasterData\EnsureDefaultFund;
-use App\Actions\Payroll\EnsurePayrollAccounts;
 use App\Enums\AuditAction;
 use App\Enums\CompanyRole;
 use App\Enums\ContributionMethod;
@@ -78,13 +77,7 @@ new class extends Component
 
     public bool $featuresEmployees = true;
 
-    public bool $featuresPayroll = false;
-
-    public float $qhsfRatePct = 0.0;
-
-    public float $cnesstRatePct = 0.0;
-
-    public bool $wsdrfApplicable = false;
+    public bool $featuresHr = false;
 
     public bool $featuresInventory = true;
 
@@ -201,10 +194,7 @@ new class extends Component
         $this->chequeOffsetY = $company->cheque_offset_y !== null ? (string) $company->cheque_offset_y : '';
         $this->requireTwoFactor = (bool) $company->require_two_factor;
         $this->featuresEmployees = (bool) $company->features_employees;
-        $this->featuresPayroll = (bool) $company->features_payroll;
-        $this->qhsfRatePct = (int) $company->qhsf_rate_bp / 100;
-        $this->cnesstRatePct = (int) $company->cnesst_rate_bp / 100;
-        $this->wsdrfApplicable = (bool) $company->wsdrf_applicable;
+        $this->featuresHr = (bool) ($company->features_hr ?? false);
         $this->featuresInventory = (bool) $company->features_inventory;
         $this->featuresFixedAssets = (bool) $company->features_fixed_assets;
         $this->featuresEstimates = (bool) $company->features_estimates;
@@ -262,6 +252,7 @@ new class extends Component
             'autoApplyCustomerCredits' => ['boolean'],
             'requireTwoFactor' => ['boolean'],
             'featuresEmployees' => ['boolean'],
+            'featuresHr' => ['boolean'],
             'featuresInventory' => ['boolean'],
             'featuresFixedAssets' => ['boolean'],
             'featuresEstimates' => ['boolean'],
@@ -310,14 +301,6 @@ new class extends Component
             $rules['featuresFunds'] = ['boolean'];
         }
 
-        // Payroll is Canada-only.
-        if ($jurisdiction === Country::Canada) {
-            $rules['featuresPayroll'] = ['boolean'];
-            $rules['qhsfRatePct'] = ['numeric', 'min:0', 'max:100'];
-            $rules['cnesstRatePct'] = ['numeric', 'min:0', 'max:100'];
-            $rules['wsdrfApplicable'] = ['boolean'];
-        }
-
         $rules['region'] = $regions !== []
             ? ['nullable', Rule::in(array_keys($regions))]
             : ['nullable', 'string', 'max:100'];
@@ -343,6 +326,7 @@ new class extends Component
                 'cheque_offset_y' => ($validated['chequeOffsetY'] ?? '') !== '' ? (float) $validated['chequeOffsetY'] : null,
                 'require_two_factor' => (bool) ($validated['requireTwoFactor'] ?? false),
                 'features_employees' => (bool) ($validated['featuresEmployees'] ?? false),
+                'features_hr' => (bool) ($validated['featuresHr'] ?? false),
                 'features_inventory' => (bool) ($validated['featuresInventory'] ?? false),
                 'features_fixed_assets' => (bool) ($validated['featuresFixedAssets'] ?? false),
                 'features_estimates' => (bool) ($validated['featuresEstimates'] ?? false),
@@ -383,13 +367,6 @@ new class extends Component
                     ? $validated['charityRegistrationNumber']
                     : null;
                 $attributes['features_funds'] = (bool) ($validated['featuresFunds'] ?? false);
-            }
-
-            if ($this->companyModel->jurisdiction === Country::Canada) {
-                $attributes['features_payroll'] = (bool) ($validated['featuresPayroll'] ?? false);
-                $attributes['qhsf_rate_bp'] = (int) round((float) ($validated['qhsfRatePct'] ?? 0) * 100);
-                $attributes['cnesst_rate_bp'] = (int) round((float) ($validated['cnesstRatePct'] ?? 0) * 100);
-                $attributes['wsdrf_applicable'] = (bool) ($validated['wsdrfApplicable'] ?? false);
             }
 
             $logoDisk = StorageDisks::logos();
@@ -451,12 +428,6 @@ new class extends Component
         // fundraising module is enabled on a company that lacks them.
         if ($company->tracksFundraising()) {
             app(EnsureFundraisingAccounts::class)->handle($company);
-        }
-
-        // Backfill the system payroll accounts when payroll is enabled on a
-        // company created before payroll existed.
-        if ($company->usesPayroll()) {
-            app(EnsurePayrollAccounts::class)->handle($company);
         }
 
         // Backfill the Inventory Asset + COGS accounts (and wire the company
@@ -935,7 +906,7 @@ new class extends Component
                                     <flux:switch
                                         wire:model.live="insightsAiNarration"
                                         :label="__('Write my daily insight with AI')"
-                                        :description="__('Sends only summarized totals — never customer names, transaction details, or descriptions — to Anthropic to write your daily insight. When off, insights still appear using MIZAN\'s built-in wording.')"
+                                        :description="__('Sends only summarized totals — never customer names, transaction details, or descriptions — to Anthropic to write your daily insight. When off, insights still appear using MEZAN\'s built-in wording.')"
                                         data-test="company-insights-ai-input"
                                     />
                                 </div>
@@ -994,12 +965,12 @@ new class extends Component
                                     />
                                 @endif
 
-                                @if ($companyModel->jurisdiction === Country::Canada && $companyModel->sectionEnabled(Section::Payroll))
+                                @if ($companyModel->sectionEnabled(Section::Hr))
                                     <flux:switch
-                                        wire:model.live="featuresPayroll"
-                                        :label="__('Payroll')"
-                                        :description="__('Run Canadian payroll: pay employees, calculate CPP/EI/income tax, write cheques and prepare PD7A/T4/ROE.')"
-                                        data-test="company-features-payroll-input"
+                                        wire:model="featuresHr"
+                                        :label="__('Human Resources')"
+                                        :description="__('Standalone HR module: profiles, org structure, contracts, leave, attendance and custody (عهد).')"
+                                        data-test="company-features-hr-input"
                                     />
                                 @endif
 
@@ -1091,41 +1062,6 @@ new class extends Component
                                     />
                                 @endif
                             </div>
-
-                            @if ($companyModel->jurisdiction === Country::Canada && $featuresPayroll)
-                                <div class="space-y-4 rounded-lg border border-border p-4" data-test="company-quebec-payroll-card">
-                                    <div>
-                                        <flux:heading size="sm">{{ __('Quebec payroll') }}</flux:heading>
-                                        <flux:subheading>{{ __('Employer levies for Quebec employees, remitted to Revenu Québec. Leave at 0 if you have none.') }}</flux:subheading>
-                                    </div>
-
-                                    <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-                                        <flux:input
-                                            type="number"
-                                            step="0.01"
-                                            wire:model="qhsfRatePct"
-                                            :label="__('QHSF rate (%)')"
-                                            :description="__('Health Services Fund, on Quebec gross pay.')"
-                                            data-test="company-qhsf-rate-input"
-                                        />
-                                        <flux:input
-                                            type="number"
-                                            step="0.01"
-                                            wire:model="cnesstRatePct"
-                                            :label="__('CNESST rate (%)')"
-                                            :description="__('Occupational health & safety, on Quebec insurable earnings.')"
-                                            data-test="company-cnesst-rate-input"
-                                        />
-                                    </div>
-
-                                    <flux:switch
-                                        wire:model="wsdrfApplicable"
-                                        :label="__('Subject to the 1% workforce skills development levy (WSDRF)')"
-                                        :description="__('Reconciled on the RL-1 Summary: 1% of Quebec payroll less recorded eligible training.')"
-                                        data-test="company-wsdrf-applicable-input"
-                                    />
-                                </div>
-                            @endif
 
                             <div class="space-y-4 rounded-lg border border-border p-4" data-test="company-organization-type-card">
                                 <div>

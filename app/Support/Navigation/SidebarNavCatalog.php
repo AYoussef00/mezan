@@ -5,6 +5,7 @@ namespace App\Support\Navigation;
 use App\Enums\Country;
 use App\Enums\Section;
 use App\Models\Company;
+use App\Hr\Support\HrPayrollJurisdiction;
 use App\Models\User;
 use Illuminate\Support\Facades\Route;
 
@@ -40,7 +41,7 @@ class SidebarNavCatalog
         $jurisdiction = $company->jurisdiction ?? Country::Canada;
 
         $featuresEmployees = (bool) ($company->features_employees ?? true);
-        $featuresPayroll = $company->usesPayroll();
+        $featuresHr = $company->usesHr();
         $featuresInventory = (bool) ($company->features_inventory ?? true);
         $featuresFixedAssets = (bool) ($company->features_fixed_assets ?? true);
         $featuresEstimates = (bool) ($company->features_estimates ?? true);
@@ -144,21 +145,31 @@ class SidebarNavCatalog
             ]);
         }
 
-        if ($featuresPayroll && $can(Section::Payroll)) {
-            $items = [
-                self::item('payroll.overview', __('Overview'), 'banknotes', 'payroll.index', ['payroll.index']),
-                self::item('payroll.employee_setup', __('Employee setup'), 'identification', 'payroll.employees.index', ['payroll.employees.*']),
-                self::item('payroll.staff_calendar', __('Staff calendar'), 'calendar-days', 'payroll.staff-calendar', ['payroll.staff-calendar']),
-                self::item('payroll.pay_runs', __('Pay runs'), 'calendar-days', 'pay-runs.index', ['pay-runs.*']),
-                self::section('payroll.reports_header', __('Reports')),
-                self::item('payroll.remittance_history', __('Remittance history'), 'clipboard-document-check', 'payroll.reports.remittances', ['payroll.reports.remittances']),
-                self::item('payroll.pd7a_remittance', __('PD7A'), 'document-chart-bar', 'payroll.reports.pd7a', ['payroll.reports.pd7a']),
-                self::item('payroll.workers_comp', __("Workers' comp"), 'shield-check', 'payroll.reports.workers-comp', ['payroll.reports.workers-comp']),
-                self::item('payroll.t4_slips', __('T4 slips'), 'document-text', 'payroll.reports.t4', ['payroll.reports.t4']),
-                self::item('payroll.roe', __('Record of Employment'), 'document-arrow-down', 'payroll.reports.roe', ['payroll.reports.roe']),
-                self::item('payroll.calculation_check', __('Calculation check'), 'check-badge', 'payroll.reports.verification', ['payroll.reports.verification']),
+        if ($featuresHr && $can(Section::Hr)) {
+            // Standalone HR module. Canadian payroll is gone; SA (then EG) payroll
+            // lives under this group when HrPayrollJurisdiction allows it.
+            $hrItems = [
+                self::item('hr.overview', __('Overview'), 'home', 'hr.index', ['hr.index']),
+                self::section('hr.org_header', __('Organization')),
+                self::item('hr.employees', __('Employee profiles'), 'identification', 'hr.employees.index', ['hr.employees.index', 'hr.employees.show']),
+                self::item('hr.departments', __('Departments & positions'), 'building-office', 'hr.departments.index', ['hr.departments.*']),
+                self::item('hr.contracts', __('Contracts'), 'document-text', 'hr.contracts.index', ['hr.contracts.*']),
+                self::section('hr.time_header', __('Time & leave')),
+                self::item('hr.leave_policies', __('Leave policies'), 'calendar-days', 'hr.leave.policies', ['hr.leave.policies']),
+                self::item('hr.leave_requests', __('Leave requests'), 'clipboard-document-check', 'hr.leave.requests', ['hr.leave.requests']),
+                self::item('hr.attendance', __('Attendance'), 'clock', 'hr.attendance.index', ['hr.attendance.*']),
             ];
-            $groups[] = self::group('payroll', __('Payroll'), 'banknotes', $items);
+
+            if (HrPayrollJurisdiction::supports($company)) {
+                $hrItems[] = self::section('hr.payroll_header', HrPayrollJurisdiction::label($company));
+                $hrItems[] = self::item('hr.payroll', __('Payroll runs'), 'banknotes', 'hr.payroll.index', ['hr.payroll.*', 'hr.payslips.*']);
+            }
+
+            $hrItems[] = self::section('hr.custody_header', __('Custody'));
+            $hrItems[] = self::item('hr.custody_items', __('Custody items'), 'cube', 'hr.custody.items', ['hr.custody.items']);
+            $hrItems[] = self::item('hr.custody_assignments', __('Assignments'), 'arrow-path-rounded-square', 'hr.custody.assignments', ['hr.custody.assignments']);
+
+            $groups[] = self::group('hr', __('Human Resources'), 'user-circle', $hrItems);
         }
 
         if ($can(Section::Accounting)) {

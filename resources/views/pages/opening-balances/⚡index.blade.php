@@ -4,7 +4,6 @@ use App\Enums\AuditAction;
 use App\Livewire\Concerns\ImportsCsvList;
 use App\Livewire\Concerns\InteractsWithOpeningBalances;
 use App\Models\Company;
-use App\Models\EmployeePayrollProfile;
 use App\Models\OpeningBalanceState;
 use App\Services\Audit\AccountingAuditRecorder;
 use App\Services\Migration\Importers\CompanyCsvImporter;
@@ -124,21 +123,6 @@ new #[Title('Opening balances')] class extends Component {
 
         $this->extraImportKind = $kind;
         $this->openImport();
-    }
-
-    #[Computed]
-    public function payrollYtd(): ?array
-    {
-        if (! $this->company->usesPayroll()) {
-            return null;
-        }
-
-        $profiles = EmployeePayrollProfile::query()->get();
-
-        return [
-            'total' => $profiles->count(),
-            'with_opening' => $profiles->filter(fn ($p) => $p->opening_balances_as_of !== null)->count(),
-        ];
     }
 
     protected function csvImporter(): CompanyCsvImporter
@@ -272,7 +256,7 @@ new #[Title('Opening balances')] class extends Component {
         </flux:card>
     @endif
 
-    {{-- Inventory / fixed assets / payroll --}}
+    {{-- Inventory / fixed assets --}}
     <flux:card class="mt-6 space-y-4">
         <flux:heading size="lg">{{ __('Other opening data') }}</flux:heading>
         <div class="grid gap-4 lg:grid-cols-3 text-sm">
@@ -291,17 +275,6 @@ new #[Title('Opening balances')] class extends Component {
                     <flux:button size="sm" variant="filled" wire:click="openExtraImport('fixed_assets')" :disabled="$obState->isFinalized()" data-test="ob-import-assets">{{ __('Import CSV') }}</flux:button>
                     <flux:button size="sm" variant="ghost" :href="route('assets.index', ['company' => $company->slug])" wire:navigate>{{ __('Fixed assets') }}</flux:button>
                 </div>
-            </div>
-            <div class="space-y-2">
-                <flux:heading size="sm">{{ __('Payroll year-to-date') }}</flux:heading>
-                @if ($this->payrollYtd)
-                    <flux:text data-test="ob-payroll-ytd">
-                        {{ __(':with of :total employees have YTD opening figures.', ['with' => $this->payrollYtd['with_opening'], 'total' => $this->payrollYtd['total']]) }}
-                    </flux:text>
-                    <flux:button size="sm" variant="ghost" :href="route('payroll.employees.index', ['company' => $company->slug])" wire:navigate>{{ __('Employee setup') }}</flux:button>
-                @else
-                    <flux:text>{{ __('Payroll is not enabled for this company.') }}</flux:text>
-                @endif
             </div>
         </div>
     </flux:card>

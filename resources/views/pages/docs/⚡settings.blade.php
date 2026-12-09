@@ -15,8 +15,8 @@ new #[Title('Documentation — Settings')] class extends Component {}; ?>
         </flux:text>
 
         <flux:text>
-            {{ __('The menu on the left of every Settings page lists your personal pages first — Profile, Security, Organizations, Combined reports, Appearance, Sidebar, and Legal — then a Company group for the organization you are working in (Invoices, Tax & filing, Payroll, Currencies, Inventory, and, for Owners, Backup & Export) and a Lists group. Combined reports, Tax & filing, Payroll, and the lists have their own pages:') }}
-            <a class="underline" href="{{ route('docs.reports') }}" wire:navigate>{{ __('Reports') }}</a>{{ __(',') }} <a class="underline" href="{{ route('docs.tax-returns') }}" wire:navigate>{{ __('Tax returns') }}</a>{{ __(',') }} <a class="underline" href="{{ route('docs.payroll') }}" wire:navigate>{{ __('Payroll') }}</a>{{ __(', and') }} <a class="underline" href="{{ route('docs.lists') }}" wire:navigate>{{ __('Lists') }}</a>{{ __('.') }}
+            {{ __('The menu on the left of every Settings page lists your personal pages first — Profile, Security, Organizations, Combined reports, Appearance, Sidebar, and Legal — then a Company group for the organization you are working in (Invoices, Tax & filing, Currencies, Inventory, and, for Owners, Backup & Export) and a Lists group. Combined reports, Tax & filing, and the lists have their own pages:') }}
+            <a class="underline" href="{{ route('docs.reports') }}" wire:navigate>{{ __('Reports') }}</a>{{ __(',') }} <a class="underline" href="{{ route('docs.tax-returns') }}" wire:navigate>{{ __('Tax returns') }}</a>{{ __(', and') }} <a class="underline" href="{{ route('docs.lists') }}" wire:navigate>{{ __('Lists') }}</a>{{ __('.') }}
         </flux:text>
 
         {{-- ───────────────────────────── Profile ──────────────────────────── --}}
@@ -203,9 +203,7 @@ new #[Title('Documentation — Settings')] class extends Component {}; ?>
 
         <flux:text>
             {{ __('The same rule applies outside the web app. Integrations using the API get a 423 response while a record is being edited and should retry a little later, and never see who is editing — see the') }}
-            <a class="underline" href="{{ route('docs.api') }}" wire:navigate>{{ __('API documentation') }}</a>{{ __('. Employees updating their address or TD1 amounts in the') }}
-            <a class="underline" href="{{ route('docs.employee-portal') }}" wire:navigate>{{ __('employee portal') }}</a>
-            {{ __('are asked to try again in a few minutes while someone is editing their employee record, or to reload if it was opened or changed by someone else while their page was open.') }}
+            <a class="underline" href="{{ route('docs.api') }}" wire:navigate>{{ __('API documentation') }}</a>{{ __('.') }}
         </flux:text>
 
         {{-- ──────────────────── Bookkeeping preferences ──────────────────── --}}
@@ -218,7 +216,7 @@ new #[Title('Documentation — Settings')] class extends Component {}; ?>
             <li>{{ __('Auto-apply customer credits on invoice post — when a new invoice is posted, the oldest unapplied customer receipts are used to pay it down automatically.') }}</li>
             <li>{{ __('Warn if duplicate bill number is used — when entering a bill, warns if this supplier already has a bill with the same reference number. You can still save it.') }}</li>
             <li>{{ __('Getting-started tips — Show tips restarts the dashboard tour from the first tip, for new users who dismissed it too soon.') }}</li>
-            <li>{{ __('Daily insight — “Write my daily insight with AI” sends only summarized totals — never customer names, transaction details, or descriptions — to Anthropic to word the note on your dashboard. When off, insights still appear using MIZAN’s built-in wording. The block appears only when your operator has enabled the AI layer.') }}</li>
+            <li>{{ __('Daily insight — “Write my daily insight with AI” sends only summarized totals — never customer names, transaction details, or descriptions — to Anthropic to word the note on your dashboard. When off, insights still appear using MEZAN’s built-in wording. The block appears only when your operator has enabled the AI layer.') }}</li>
             <li>{{ __('Cheque print alignment — Horizontal offset and Vertical offset, in points (1 pt = 1/72 in), nudge printed cheque text onto your pre-printed stock. Print a cheque, measure the drift, then adjust; leave both blank for the default.') }}</li>
         </ul>
 
@@ -237,7 +235,7 @@ new #[Title('Documentation — Settings')] class extends Component {}; ?>
         {{-- ───────────────────────── Feature toggles ─────────────────────── --}}
         <flux:heading size="lg" class="mt-8">{{ __('Feature toggles') }}</flux:heading>
         <flux:text>
-            {{ __('Not every organization needs every module. The Features section of the edit page switches modules on or off: Employees, Payroll, Inventory, Fixed assets, Estimates, Sales orders, Purchase orders, Recurring invoices, Recurring bills, Classes and Locations (the two reporting dimensions), Budgets, Membership, and — when the Fundraising section is available to your organization — Donations & grants. Turning a feature off simply hides its sidebar entries and forms; it never deletes data, so you can turn it back on later and find everything intact. Fund accounting is not here: it lives in the Non-profit & charity block described below.') }}
+            {{ __('Not every organization needs every module. The Features section of the edit page switches modules on or off: Employees, Human Resources, Inventory, Fixed assets, Estimates, Sales orders, Purchase orders, Recurring invoices, Recurring bills, Classes and Locations (the two reporting dimensions), Budgets, Membership, and — when the Fundraising section is available to your organization — Donations & grants. Turning a feature off simply hides its sidebar entries and forms; it never deletes data, so you can turn it back on later and find everything intact. Fund accounting is not here: it lives in the Non-profit & charity block described below.') }}
         </flux:text>
 
         <p><strong>{{ __('To turn a feature on or off:') }}</strong></p>
@@ -250,7 +248,7 @@ new #[Title('Documentation — Settings')] class extends Component {}; ?>
 
         <x-docs.figure
             src="{{ asset('docs/screenshots/settings/company-edit.png') }}"
-            alt="{{ __('The Features section of the organization edit page, with a switch for each module such as Employees, Payroll, Inventory, Fixed assets, Estimates, Classes, Locations, and Budgets') }}"
+            alt="{{ __('The Features section of the organization edit page, with a switch for each module such as Employees, Human Resources, Inventory, Fixed assets, Estimates, Classes, Locations, and Budgets') }}"
             caption="{{ __('The Features section. Each switch shows or hides a module for everyone in the organization; turning one off never deletes its data.') }}"
         />
 
@@ -273,9 +271,6 @@ new #[Title('Documentation — Settings')] class extends Component {}; ?>
         <flux:text>
             {{ __('Organization type — how your organization is legally structured — is set on the edit page and determines which CRA returns apply and how equity is presented. It too can be set only once: pick it from the Organization type list and save, and from then on the block shows the type with a note that it cannot be changed. Choosing a non-profit type reveals a Non-profit & charity block with a Legal structure (Unincorporated association, Non-profit corporation, or Registered charity), a CRA charity registration number when the structure requires one — your Business Number with RR program account, needed to issue official donation receipts and file the T3010 — and a Contribution accounting method. The Restricted fund method adds a Fund accounting switch, which tags transaction lines with a fund and seeds a default General Fund when turned on. Changing the contribution method only affects how new restricted contributions are recorded and how statements present — it never reclassifies existing entries. Demo Community Society is set up this way; see') }}
             <a class="underline" href="{{ route('docs.fundraising') }}" wire:navigate>{{ __('Fundraising') }}</a>{{ __('.') }}
-        </flux:text>
-        <flux:text>
-            {{ __('Canadian organizations with Payroll turned on also see a Quebec payroll block — QHSF rate (%), CNESST rate (%), and the WSDRF levy switch — for employer levies remitted to Revenu Québec; leave the rates at 0 if you have no Quebec employees.') }}
         </flux:text>
 
         {{-- ──────────────────────────── Branding ──────────────────────────── --}}
@@ -347,7 +342,7 @@ new #[Title('Documentation — Settings')] class extends Component {}; ?>
         {{-- ──────────────────── Inbox email (forward receipts) ─────────────── --}}
         <flux:heading size="lg" class="mt-8">{{ __('Inbox email (forward receipts and bills)') }}</flux:heading>
         <flux:text>
-            {{ __('The Inbox email settings page lets your team forward receipts and bills straight into MIZAN by email. Anything sent to the organization’s forwarding address is staged as a document in the Inbox review queue, where you turn it into a draft bill or expense. It is a quick way to capture a supplier invoice the moment it lands in someone’s mailbox, without logging in to upload it. See') }}
+            {{ __('The Inbox email settings page lets your team forward receipts and bills straight into MEZAN by email. Anything sent to the organization’s forwarding address is staged as a document in the Inbox review queue, where you turn it into a draft bill or expense. It is a quick way to capture a supplier invoice the moment it lands in someone’s mailbox, without logging in to upload it. See') }}
             <a class="underline" href="{{ route('docs.inbox') }}" wire:navigate>{{ __('Inbox') }}</a>
             {{ __('for the review queue itself.') }}
         </flux:text>
@@ -374,7 +369,7 @@ new #[Title('Documentation — Settings')] class extends Component {}; ?>
         </x-docs.callout>
 
         <flux:text>
-            {{ __('Just below, “Read receipts automatically” turns on optional AI reading of each forwarded or uploaded document: MIZAN extracts the vendor, total, and date so the draft bill is pre-filled and you only have to review it. This is off by default and opt-in — until you switch it on, documents go straight to manual review and nothing is ever sent to an AI service. Switch it on and select Save to enable it.') }}
+            {{ __('Just below, “Read receipts automatically” turns on optional AI reading of each forwarded or uploaded document: MEZAN extracts the vendor, total, and date so the draft bill is pre-filled and you only have to review it. This is off by default and opt-in — until you switch it on, documents go straight to manual review and nothing is ever sent to an AI service. Switch it on and select Save to enable it.') }}
         </flux:text>
 
         <x-docs.callout type="warning">
@@ -442,7 +437,7 @@ new #[Title('Documentation — Settings')] class extends Component {}; ?>
         </flux:text>
 
         <x-docs.callout type="note" heading="{{ __('Organization backups are not server backups') }}">
-            {{ __('A backup from this page covers one organization and can only be restored as a new organization. It does not protect the server itself — the database with every organization and user, the storage volume, and the .env configuration. If you run your own MIZAN server, set up instance backups as well; see') }}
+            {{ __('A backup from this page covers one organization and can only be restored as a new organization. It does not protect the server itself — the database with every organization and user, the storage volume, and the .env configuration. If you run your own MEZAN server, set up instance backups as well; see') }}
             <a class="underline" href="{{ route('docs.self-hosting') }}" wire:navigate>{{ __('Self-hosting → Organization backups versus instance backups') }}</a>{{ __('.') }}
         </x-docs.callout>
 
@@ -534,7 +529,7 @@ new #[Title('Documentation — Settings')] class extends Component {}; ?>
         {{-- ──────────────────── AI assistant (Business Q&A) ────────────────── --}}
         <flux:heading size="lg" class="mt-8">{{ __('AI assistant (Business Q&A)') }}</flux:heading>
         <flux:text>
-            {{ __('MIZAN ships a read-only Model Context Protocol (MCP) connector that lets an AI assistant answer plain-language questions about Demo Company Inc.’s books — “who owes me money?”, “how did last quarter look?”, “am I low on any stock?” It reads only from your posted general ledger and can never create, edit, or delete anything. Connect it with an API key or by signing in over OAuth; the') }}
+            {{ __('MEZAN ships a read-only Model Context Protocol (MCP) connector that lets an AI assistant answer plain-language questions about Demo Company Inc.’s books — “who owes me money?”, “how did last quarter look?”, “am I low on any stock?” It reads only from your posted general ledger and can never create, edit, or delete anything. Connect it with an API key or by signing in over OAuth; the') }}
             <a class="underline" href="{{ route('docs.api') }}" wire:navigate>{{ __('API documentation') }}</a>
             {{ __('covers the setup.') }}
         </flux:text>

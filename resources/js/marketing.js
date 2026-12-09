@@ -4,9 +4,9 @@
  */
 
 function initNav() {
-    const header = document.querySelector('[data-mizan-nav]');
-    const toggle = document.querySelector('[data-mizan-nav-toggle]');
-    const panel = document.querySelector('[data-mizan-nav-panel]');
+    const header = document.querySelector('[data-mezan-nav]');
+    const toggle = document.querySelector('[data-mezan-nav-toggle]');
+    const panel = document.querySelector('[data-mezan-nav-panel]');
     if (!header || !toggle || !panel) {
         return;
     }
@@ -35,7 +35,7 @@ function initNav() {
 }
 
 function initReveal() {
-    const nodes = document.querySelectorAll('[data-mizan-reveal]');
+    const nodes = document.querySelectorAll('[data-mezan-reveal]');
     if (!nodes.length || !('IntersectionObserver' in window)) {
         nodes.forEach((el) => el.classList.add('is-visible'));
         return;
@@ -60,7 +60,7 @@ function initReveal() {
 }
 
 function initShowcase() {
-    const root = document.querySelector('[data-mizan-showcase]');
+    const root = document.querySelector('[data-mezan-showcase]');
     if (!root) {
         return;
     }
@@ -68,6 +68,15 @@ function initShowcase() {
     const tabs = [...root.querySelectorAll('[data-showcase-tab]')];
     const panels = [...root.querySelectorAll('[data-showcase-panel]')];
     const urlEl = root.querySelector('[data-showcase-url]');
+
+    const replayChartMotion = (panel) => {
+        panel.querySelectorAll('.mezan-chart-bar').forEach((bar) => {
+            bar.style.animation = 'none';
+            // Force reflow so the grow animation can restart when a tab opens.
+            void bar.offsetWidth;
+            bar.style.animation = '';
+        });
+    };
 
     const activate = (index) => {
         tabs.forEach((tab, i) => {
@@ -79,10 +88,13 @@ function initShowcase() {
         });
         panels.forEach((panel, i) => {
             panel.hidden = i !== index;
+            if (i === index) {
+                replayChartMotion(panel);
+            }
         });
         const active = tabs[index];
         if (urlEl && active) {
-            urlEl.textContent = active.getAttribute('data-url') || 'app.mizan.sa';
+            urlEl.textContent = active.getAttribute('data-url') || 'app.mezan.sa';
         }
     };
 
@@ -94,14 +106,14 @@ function initShowcase() {
 }
 
 function initContactForm() {
-    const form = document.querySelector('[data-mizan-contact]');
+    const form = document.querySelector('[data-mezan-contact]');
     if (!form) {
         return;
     }
 
     const root = form.closest('#register') || form.parentElement || document;
-    const success = root.querySelector('[data-mizan-contact-success]');
-    const resetBtn = root.querySelector('[data-mizan-contact-reset]');
+    const success = root.querySelector('[data-mezan-contact-success]');
+    const resetBtn = root.querySelector('[data-mezan-contact-reset]');
     const parseList = (raw, fallback) => {
         try {
             const parsed = JSON.parse(raw || '[]');
@@ -313,9 +325,9 @@ function initContactForm() {
 
             form.hidden = true;
             success.hidden = false;
-            if (typeof window.mizanTrack === 'function') {
-                window.mizanTrack('generate_lead', { form_id: 'interest_request' });
-                window.mizanTrack('form_submit', { form_id: 'interest_request' });
+            if (typeof window.mezanTrack === 'function') {
+                window.mezanTrack('generate_lead', { form_id: 'interest_request' });
+                window.mezanTrack('form_submit', { form_id: 'interest_request' });
             }
         } catch {
             showError('email', genericSubmitError);
@@ -332,8 +344,8 @@ function initContactForm() {
             return;
         }
         formStarted = true;
-        if (typeof window.mizanTrack === 'function') {
-            window.mizanTrack('form_start', { form_id: 'interest_request' });
+        if (typeof window.mezanTrack === 'function') {
+            window.mezanTrack('form_start', { form_id: 'interest_request' });
         }
     };
     form.addEventListener('focusin', markFormStart);
@@ -355,24 +367,24 @@ function initContactForm() {
 }
 
 function initCtaTracking() {
-    document.querySelectorAll('[data-mizan-cta]').forEach((el) => {
+    document.querySelectorAll('[data-mezan-cta]').forEach((el) => {
         el.addEventListener('click', () => {
-            if (typeof window.mizanTrack !== 'function') {
+            if (typeof window.mezanTrack !== 'function') {
                 return;
             }
-            window.mizanTrack('cta_click', {
-                cta_id: el.getAttribute('data-mizan-cta') || 'unknown',
+            window.mezanTrack('cta_click', {
+                cta_id: el.getAttribute('data-mezan-cta') || 'unknown',
             });
         });
     });
 
     document.querySelectorAll('a[href^="tel:"], a[href^="mailto:"]').forEach((el) => {
         el.addEventListener('click', () => {
-            if (typeof window.mizanTrack !== 'function') {
+            if (typeof window.mezanTrack !== 'function') {
                 return;
             }
             const href = el.getAttribute('href') || '';
-            window.mizanTrack('contact_click', {
+            window.mezanTrack('contact_click', {
                 channel: href.startsWith('tel:') ? 'phone' : 'email',
             });
         });

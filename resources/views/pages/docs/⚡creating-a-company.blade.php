@@ -11,7 +11,7 @@ new #[Title('Documentation — Create an organization')] class extends Component
         :subheading="__('Set up a new organization with the setup wizard — for any entity type.')"
     >
         <flux:text>
-            {{ __('A MIZAN account starts empty. The setup wizard appears automatically the first time you sign in, asks a few quick questions, and uses your answers to tailor the chart of accounts, sales-tax setup, and terminology to your organization. The whole thing takes a couple of minutes, and you can change almost everything later in settings.') }}
+            {{ __('A MEZAN account starts empty. The setup wizard appears automatically the first time you sign in, asks a few quick questions, and uses your answers to tailor the chart of accounts, sales-tax setup, and terminology to your organization. The whole thing takes a couple of minutes, and you can change almost everything later in settings.') }}
         </flux:text>
 
         <flux:text>
@@ -173,7 +173,7 @@ new #[Title('Documentation — Create an organization')] class extends Component
         />
 
         <x-docs.callout type="note" heading="{{ __('Switches you may not see — and two you will not') }}">
-            {{ __('If the person running your MIZAN site has turned a section off site-wide, its switch disappears from this step: that can happen to Inventory, Employees, Payroll, and Donations & grants. Two modules are also never asked about here. Purchase orders is on for every new organization, and Fund accounting only appears once your contribution method is the Restricted fund method. Both live with the other toggles under Settings → Organizations.') }}
+            {{ __('If the person running your MEZAN site has turned a section off site-wide, its switch disappears from this step: that can happen to Inventory, Employees, Payroll, and Donations & grants. Two modules are also never asked about here. Purchase orders is on for every new organization, and Fund accounting only appears once your contribution method is the Restricted fund method. Both live with the other toggles under Settings → Organizations.') }}
         </x-docs.callout>
 
         {{-- ─────────────────── Step 5 — Sales tax ─────────────────── --}}
@@ -208,14 +208,14 @@ new #[Title('Documentation — Create an organization')] class extends Component
         {{-- ─────────────────── Step 6 — How do you want to start ─────────────────── --}}
         <flux:heading size="lg" class="mt-8">{{ __('Step 6 — How do you want to start') }}</flux:heading>
         <flux:text>
-            {{ __('Choose how to bring your books to life: begin from scratch, import from QuickBooks, or restore a backup from another MIZAN instance.') }}
+            {{ __('Choose how to bring your books to life: begin from scratch, import from QuickBooks, or restore a backup from another MEZAN instance.') }}
         </flux:text>
 
         <p><strong>{{ __('To choose how to start:') }}</strong></p>
         <ol class="list-decimal ps-6 space-y-1">
             <li>{{ __('Start fresh — begin from a Start date with the chart of accounts you just chose. Set the date, usually the beginning of your fiscal year or today. If you have history to carry over from a previous system, this is still the right choice: bring the balances in afterwards with the Opening balances workspace described below.') }}</li>
             <li>{{ __('Import from QuickBooks — bring in your existing data. Under What do you want to import?, pick Opening balances / trial balance to load lists and balances as of a conversion date, or Full transaction history to replay every QuickBooks transaction into the ledger. The wizard seeds only the required accounts and the import supplies the rest.') }}</li>
-            <li>{{ __('Restore from a backup — upload a backup ZIP exported from another MIZAN instance to rebuild an organization here. You choose the file on the next screen.') }}</li>
+            <li>{{ __('Restore from a backup — upload a backup ZIP exported from another MEZAN instance to rebuild an organization here. You choose the file on the next screen.') }}</li>
         </ol>
 
         <x-docs.callout type="note">
@@ -375,7 +375,7 @@ new #[Title('Documentation — Create an organization')] class extends Component
         {{-- ─────────────────── What you can change later ─────────────────── --}}
         <flux:heading size="lg" class="mt-8">{{ __('What you can change later') }}</flux:heading>
         <flux:text>
-            {{ __('Most of the wizard’s answers are ordinary settings. Under Settings → Organizations you can rename the organization, change its province or state, currency, fiscal year start and timezone, and flip any feature module on or off. The tax number printed on your invoices is edited under Settings → Invoices instead: change it in Tax / GST/HST registration number, and use Show tax number on invoices to print or hide it. The wizard also saved your account numbers on the tax agencies under Settings → Tax codes, and the invoice, estimate and credit memo pages inside MIZAN list an agency’s number whenever that document uses one of its taxes — but changing an agency’s Registration number there does not change the number printed on the forms you send. A non-profit can also change its Legal structure, its CRA charity registration number, and its contribution method — though changing the method only affects new restricted contributions, never entries already posted.') }}
+            {{ __('Most of the wizard’s answers are ordinary settings. Under Settings → Organizations you can rename the organization, change its province or state, currency, fiscal year start and timezone, and flip any feature module on or off. The tax number printed on your invoices is edited under Settings → Invoices instead: change it in Tax / GST/HST registration number, and use Show tax number on invoices to print or hide it. The wizard also saved your account numbers on the tax agencies under Settings → Tax codes, and the invoice, estimate and credit memo pages inside MEZAN list an agency’s number whenever that document uses one of its taxes — but changing an agency’s Registration number there does not change the number printed on the forms you send. A non-profit can also change its Legal structure, its CRA charity registration number, and its contribution method — though changing the method only affects new restricted contributions, never entries already posted.') }}
         </flux:text>
 
         <x-docs.callout type="warning" heading="{{ __('Three things are set once') }}">

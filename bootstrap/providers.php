@@ -1,5 +1,6 @@
 <?php
 
+use App\Hr\HrServiceProvider;
 use App\Providers\AppServiceProvider;
 use App\Providers\BankingServiceProvider;
 use App\Providers\ClassificationServiceProvider;
@@ -13,6 +14,7 @@ return [
     BankingServiceProvider::class,
     ClassificationServiceProvider::class,
     FortifyServiceProvider::class,
+    HrServiceProvider::class,
     InboxServiceProvider::class,
     InsightServiceProvider::class,
     InventoryServiceProvider::class,

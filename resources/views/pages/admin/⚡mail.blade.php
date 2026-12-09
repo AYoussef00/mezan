@@ -73,8 +73,8 @@ new #[Title('Site Admin — Email')] class extends Component {
 
         try {
             Mail::raw(
-                __('This is a test message from MIZAN. If you can read it, outgoing email works.'),
-                fn ($message) => $message->to($email)->subject(__('MIZAN test email')),
+                __('This is a test message from MEZAN. If you can read it, outgoing email works.'),
+                fn ($message) => $message->to($email)->subject(__('MEZAN test email')),
             );
         } catch (Throwable $e) {
             Flux::toast(variant: 'danger', text: __('The test email could not be sent: :error', ['error' => Str::limit($e->getMessage(), 300)]));
@@ -135,7 +135,7 @@ new #[Title('Site Admin — Email')] class extends Component {
 
 <x-pages::admin.layout
     :heading="__('Email')"
-    :subheading="__('The mail server MIZAN sends invitations, password resets, reminders and alerts through.')"
+    :subheading="__('The mail server MEZAN sends invitations, password resets, reminders and alerts through.')"
 >
     <div class="space-y-6">
         @if ($this->status() === 'saved')

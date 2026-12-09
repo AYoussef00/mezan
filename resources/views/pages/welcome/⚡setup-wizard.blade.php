@@ -110,8 +110,6 @@ new #[Layout('layouts.onboarding'), Title('Setup your organization')] class exte
 
     public bool $featuresEmployees = false;
 
-    public bool $featuresPayroll = false;
-
     public bool $featuresFixedAssets = false;
 
     public bool $featuresEstimates = false;
@@ -962,7 +960,7 @@ new #[Layout('layouts.onboarding'), Title('Setup your organization')] class exte
                     : null,
                 'features_inventory' => $this->featuresInventory,
                 'features_employees' => $this->featuresEmployees,
-                'features_payroll' => $this->featuresPayroll && $this->countryEnum() === Country::Canada,
+                'features_payroll' => false,
                 'features_fixed_assets' => $this->featuresFixedAssets,
                 'features_estimates' => $this->featuresEstimates,
                 'features_sales_orders' => $this->featuresSalesOrders,
@@ -987,12 +985,6 @@ new #[Layout('layouts.onboarding'), Title('Setup your organization')] class exte
         );
 
         $this->storeWizardLogo($company);
-
-        // Guarantee the system payroll accounts exist when payroll is enabled,
-        // regardless of which chart template the owner chose.
-        if ($company->usesPayroll()) {
-            app(\App\Actions\Payroll\EnsurePayrollAccounts::class)->handle($company);
-        }
 
         // Likewise the Inventory Asset + COGS accounts when inventory is enabled
         // (the gated chart drops them otherwise), wiring the company defaults
@@ -1059,7 +1051,7 @@ new #[Layout('layouts.onboarding'), Title('Setup your organization')] class exte
                     : null,
                 'features_inventory' => $this->featuresInventory,
                 'features_employees' => $this->featuresEmployees,
-                'features_payroll' => $this->featuresPayroll && $this->countryEnum() === Country::Canada,
+                'features_payroll' => false,
                 'features_fixed_assets' => $this->featuresFixedAssets,
                 'features_estimates' => $this->featuresEstimates,
                 'features_sales_orders' => $this->featuresSalesOrders,
@@ -1085,10 +1077,6 @@ new #[Layout('layouts.onboarding'), Title('Setup your organization')] class exte
         );
 
         $this->storeWizardLogo($company);
-
-        if ($company->usesPayroll()) {
-            app(\App\Actions\Payroll\EnsurePayrollAccounts::class)->handle($company);
-        }
 
         $this->applyTaxRegistrationNumbers($company);
 
@@ -1370,7 +1358,7 @@ new #[Layout('layouts.onboarding'), Title('Setup your organization')] class exte
                             </div>
                         </div>
 
-                        {{-- Costs & Expenses. Inventory/Employees/Payroll are hidden when the platform admin disables that section globally; Payroll is additionally Canada-only. --}}
+                        {{-- Costs & Expenses. Inventory/Employees are hidden when the platform admin disables that section globally. --}}
                         <div>
                             <flux:subheading class="mb-3">{{ __('Costs & Expenses') }}</flux:subheading>
                             <div class="space-y-4">
@@ -1379,9 +1367,6 @@ new #[Layout('layouts.onboarding'), Title('Setup your organization')] class exte
                                 @endif
                                 @if (SiteSettings::sectionEnabled(Section::Employees))
                                     <flux:switch wire:model="featuresEmployees" :label="__('Employees')" :description="__('Track employees and reimbursements.')" data-test="wizard-features-employees" />
-                                @endif
-                                @if ($this->countryEnum() === Country::Canada && SiteSettings::sectionEnabled(Section::Payroll))
-                                    <flux:switch wire:model="featuresPayroll" :label="__('Payroll')" :description="__('Run Canadian payroll: pay employees, calculate CPP/EI/income tax, write cheques and prepare PD7A/T4/ROE.')" data-test="wizard-features-payroll" />
                                 @endif
                                 <flux:switch wire:model="featuresFixedAssets" :label="__('Fixed assets')" :description="__('Track capital assets and depreciation.')" data-test="wizard-features-fixed-assets" />
                                 <flux:switch wire:model="featuresRecurringBills" :label="__('Recurring bills')" :description="__('Schedule recurring vendor bills.')" data-test="wizard-features-recurring-bills" />
@@ -1501,7 +1486,7 @@ new #[Layout('layouts.onboarding'), Title('Setup your organization')] class exte
                     <flux:radio.group wire:model.live="startMode" class="mb-4" data-test="wizard-start-mode">
                         <flux:radio value="fresh" :label="__('Start fresh')" :description="__('Begin from a start date with the chart of accounts you just chose.')" />
                         <flux:radio value="import" :label="__('Import from QuickBooks')" :description="__('Bring your existing QuickBooks data in. We seed only the required accounts, then import the rest.')" />
-                        <flux:radio value="restore-backup" :label="__('Restore from a backup')" :description="__('Upload a backup ZIP from another MIZAN instance to rebuild a company here.')" />
+                        <flux:radio value="restore-backup" :label="__('Restore from a backup')" :description="__('Upload a backup ZIP from another MEZAN instance to rebuild a company here.')" />
                     </flux:radio.group>
 
                     @if ($this->startMode === 'fresh')

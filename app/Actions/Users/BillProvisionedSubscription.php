@@ -76,7 +76,7 @@ class BillProvisionedSubscription
                 $due = $user->subscription_starts_at?->toDateString() ?: $date;
 
                 $cycleLabel = $cycle->label();
-                $description = __('MIZAN subscription — :plan (:cycle)', [
+                $description = __('MEZAN subscription — :plan (:cycle)', [
                     'plan' => $plan->name,
                     'cycle' => $cycleLabel,
                 ]);
@@ -86,7 +86,7 @@ class BillProvisionedSubscription
                     'invoice_date' => $date,
                     'due_date' => $due,
                     'memo' => __('Platform subscription for :email', ['email' => $user->email]),
-                    'customer_message' => __('Thank you for subscribing to MIZAN.'),
+                    'customer_message' => __('Thank you for subscribing to MEZAN.'),
                     'lines' => [[
                         'account_id' => $income->id,
                         'description' => $description,

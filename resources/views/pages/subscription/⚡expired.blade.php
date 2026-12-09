@@ -23,7 +23,7 @@ new #[Layout('layouts.onboarding'), Title('Subscription expired')] class extends
 
         <flux:heading size="xl" level="1">{{ __('Your trial or subscription has ended') }}</flux:heading>
         <flux:subheading class="mt-3 leading-7">
-            {{ __('Access to MIZAN is paused. Please contact support to renew your account and continue using the platform.') }}
+            {{ __('Access to MEZAN is paused. Please contact support to renew your account and continue using the platform.') }}
         </flux:subheading>
 
         @if ($plan = auth()->user()?->subscriptionPlan)
@@ -38,7 +38,7 @@ new #[Layout('layouts.onboarding'), Title('Subscription expired')] class extends
         @endif
 
         <div class="mt-8 flex flex-col gap-3 sm:flex-row sm:justify-center">
-            <flux:button variant="primary" href="mailto:{{ config('mail.from.address', 'hello@mizan.sa') }}?subject={{ rawurlencode(__('Renew my MIZAN account')) }}">
+            <flux:button variant="primary" href="mailto:{{ config('mail.from.address', 'hello@mezan.sa') }}?subject={{ rawurlencode(__('Renew my MEZAN account')) }}">
                 {{ __('Contact support') }}
             </flux:button>
             <form method="POST" action="{{ route('logout') }}">

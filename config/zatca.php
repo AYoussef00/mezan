@@ -33,7 +33,7 @@ return [
     | Organization identifier must be the 15-digit VAT TRN for Saudi taxpayers.
     */
     'csr' => [
-        'solution_name' => env('ZATCA_SOLUTION_NAME', 'MIZAN'),
+        'solution_name' => env('ZATCA_SOLUTION_NAME', 'MEZAN'),
         'industry' => env('ZATCA_INDUSTRY', 'Accounting Software'),
         'country' => 'SA',
     ],

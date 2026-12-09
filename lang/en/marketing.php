@@ -18,7 +18,7 @@ return [
     'request_account' => 'Start free trial',
     'start_trial' => 'Start free trial',
     'request_activation' => 'Request account activation',
-    'learn_mizan' => 'Discover mezan',
+    'learn_mezan' => 'Discover mezan',
     'currency_suffix' => 'SAR',
 
     'hero' => [

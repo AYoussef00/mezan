@@ -44,7 +44,7 @@ new #[Title('Documentation — Insights')] class extends Component {}; ?>
         <x-docs.callout type="note" heading="{{ __('Self-hosting') }}">
             {{ __('The nightly run comes from the scheduler, and the per-organization jobs run on the queue, so both must be running for insights to appear. The') }}
             <a class="underline" href="{{ route('docs.self-hosting') }}" wire:navigate>{{ __('Self-hosting & upgrades') }}</a>
-            {{ __('page describes the queue worker and scheduler. The server settings that switch on AI wording (below) are environment variables, documented with the rest of them in the README that ships with MIZAN.') }}
+            {{ __('page describes the queue worker and scheduler. The server settings that switch on AI wording (below) are environment variables, documented with the rest of them in the README that ships with MEZAN.') }}
         </x-docs.callout>
 
         <flux:heading size="md" class="mt-6">{{ __('How the day’s insight is chosen') }}</flux:heading>
@@ -168,10 +168,10 @@ new #[Title('Documentation — Insights')] class extends Component {}; ?>
         {{-- ───────────────────────── AI wording ───────────────────────── --}}
         <flux:heading size="lg" class="mt-8">{{ __('Let AI write the wording') }}</flux:heading>
         <flux:text>
-            {{ __('By default every insight uses MIZAN’s own built-in wording — the sentences in the list above — and nothing leaves your server. Optionally, an organization can have the wording written by Claude, Anthropic’s AI model, which picks the most useful of the top-ranked candidates and phrases it in plain language. The figures never change: they are computed by the app before anything is sent, and the AI is only allowed to quote them.') }}
+            {{ __('By default every insight uses MEZAN’s own built-in wording — the sentences in the list above — and nothing leaves your server. Optionally, an organization can have the wording written by Claude, Anthropic’s AI model, which picks the most useful of the top-ranked candidates and phrases it in plain language. The figures never change: they are computed by the app before anything is sent, and the AI is only allowed to quote them.') }}
         </flux:text>
         <flux:text>
-            {{ __('The option is doubly opt-in, and off on both sides until someone acts. The site operator first enables it server-wide by setting INSIGHTS_AI_ENABLED=true and an Anthropic API key (ANTHROPIC_API_KEY) in the server’s environment, as described in the README that ships with MIZAN; only then does the switch appear on the organization’s edit page. Then an Owner or Admin turns it on for the organization.') }}
+            {{ __('The option is doubly opt-in, and off on both sides until someone acts. The site operator first enables it server-wide by setting INSIGHTS_AI_ENABLED=true and an Anthropic API key (ANTHROPIC_API_KEY) in the server’s environment, as described in the README that ships with MEZAN; only then does the switch appear on the organization’s edit page. Then an Owner or Admin turns it on for the organization.') }}
         </flux:text>
 
         <p><strong>{{ __('To have AI write your organization’s daily insight:') }}</strong></p>

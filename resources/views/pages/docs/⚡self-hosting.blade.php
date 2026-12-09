@@ -11,11 +11,11 @@ new #[Title('Documentation — Self-hosting & upgrades')] class extends Componen
         :subheading="__('Know where your data lives, back it up, move to a new release safely, and get back to a known-good copy if you ever need to.')"
     >
         <flux:text>
-            {{ __('This page is for whoever runs the MIZAN server — the person who installed it with Docker or on a Laravel Forge host and who is on the hook when a release comes out. It stays at the level of what to run and why. Everyone else on the team can skip it: the pages under Settings cover what an organization Owner can do from inside the app.') }}
+            {{ __('This page is for whoever runs the MEZAN server — the person who installed it with Docker or on a Laravel Forge host and who is on the hook when a release comes out. It stays at the level of what to run and why. Everyone else on the team can skip it: the pages under Settings cover what an organization Owner can do from inside the app.') }}
         </flux:text>
 
         <flux:text>
-            {{ __('There are two supported ways to run MIZAN. With Docker, one prebuilt image runs the web app, the queue worker, and the scheduler as three containers beside a MySQL database, and everything below assumes you are in the folder holding your docker-compose.yml and .env. On Laravel Forge (or any bare-metal Laravel host), the same commands run from the site directory with php artisan in front of them. The queue worker matters in both: organization backups, restores, recurring documents, reminders, and the emails MIZAN sends on an organization’s behalf — invoices, statements, invitations, portal sign-in links — are queued jobs, and without a worker they simply wait. Only the account emails (confirming an email address and resetting a password) and the operator alerts go out straight away — the failed-job and crashed-task alerts sent to OPS_ALERT_EMAIL, and the ledger-integrity, security, and exchange-rate alerts sent to LEDGER_INTEGRITY_ALERT_EMAIL, SECURITY_ALERT_EMAIL, and EXCHANGE_RATE_HEALTH_ALERT_EMAIL — so a failed job or a crashed scheduled task still gets reported. A worker that has simply stopped does not: its jobs wait without ever failing, and nothing sends an alert, so check now and then that the worker is running.') }}
+            {{ __('There are two supported ways to run MEZAN. With Docker, one prebuilt image runs the web app, the queue worker, and the scheduler as three containers beside a MySQL database, and everything below assumes you are in the folder holding your docker-compose.yml and .env. On Laravel Forge (or any bare-metal Laravel host), the same commands run from the site directory with php artisan in front of them. The queue worker matters in both: organization backups, restores, recurring documents, reminders, and the emails MEZAN sends on an organization’s behalf — invoices, statements, invitations, portal sign-in links — are queued jobs, and without a worker they simply wait. Only the account emails (confirming an email address and resetting a password) and the operator alerts go out straight away — the failed-job and crashed-task alerts sent to OPS_ALERT_EMAIL, and the ledger-integrity, security, and exchange-rate alerts sent to LEDGER_INTEGRITY_ALERT_EMAIL, SECURITY_ALERT_EMAIL, and EXCHANGE_RATE_HEALTH_ALERT_EMAIL — so a failed job or a crashed scheduled task still gets reported. A worker that has simply stopped does not: its jobs wait without ever failing, and nothing sends an alert, so check now and then that the worker is running.') }}
         </flux:text>
 
         <x-docs.callout type="warning" heading="{{ __('The two values you can never lose') }}">
@@ -25,7 +25,7 @@ new #[Title('Documentation — Self-hosting & upgrades')] class extends Componen
         {{-- ───────────────────── Where your data lives ───────────────────── --}}
         <flux:heading size="lg" class="mt-8">{{ __('Where your data lives') }}</flux:heading>
         <flux:text>
-            {{ __('Everything MIZAN knows is in three places, and a complete backup of an installation means all three:') }}
+            {{ __('Everything MEZAN knows is in three places, and a complete backup of an installation means all three:') }}
         </flux:text>
         <ul class="list-disc ps-6 space-y-1">
             <li>{{ __('The database — every organization, its ledger, contacts, documents, users, and settings. On Docker this is the dbdata volume; on Forge it is the MySQL database you created for the site.') }}</li>
@@ -39,7 +39,7 @@ new #[Title('Documentation — Self-hosting & upgrades')] class extends Componen
 
         <flux:heading size="md" class="mt-6">{{ __('Organization backups versus instance backups') }}</flux:heading>
         <flux:text>
-            {{ __('MIZAN has two kinds of backup, and they answer different questions. An organization backup is a ZIP an Owner creates from Settings → Backup & Export inside the app. It holds every record scoped to that one organization — chart of accounts, transactions, attachments, settings, and API keys — and it is built by the queue worker, so it shows as Pending, then Running, then Ready, and each Download link works for one hour. Its purpose is portability: an Owner can upload it on any MIZAN server, using Restore from backup on the organization picker or the Restore from a backup option in the new-organization wizard, and get a brand-new organization with themselves as Owner. It is the right tool for moving one organization between servers or handing an accountant an archive.') }}
+            {{ __('MEZAN has two kinds of backup, and they answer different questions. An organization backup is a ZIP an Owner creates from Settings → Backup & Export inside the app. It holds every record scoped to that one organization — chart of accounts, transactions, attachments, settings, and API keys — and it is built by the queue worker, so it shows as Pending, then Running, then Ready, and each Download link works for one hour. Its purpose is portability: an Owner can upload it on any MEZAN server, using Restore from backup on the organization picker or the Restore from a backup option in the new-organization wizard, and get a brand-new organization with themselves as Owner. It is the right tool for moving one organization between servers or handing an accountant an archive.') }}
         </flux:text>
 
         <x-docs.figure
@@ -107,7 +107,7 @@ cp .env ~/lineledger-env-$(date +%Y%m%d) &amp;&amp; chmod 600 ~/lineledger-env-$
         <pre class="bg-muted rounded p-4 overflow-x-auto text-sm"><code>./backup.sh
 # in .env:  LINELEDGER_VERSION=1.4.4
 docker compose pull &amp;&amp; docker compose up -d
-docker compose logs -f app        # wait for "MIZAN ready (role: app)"
+docker compose logs -f app        # wait for "MEZAN ready (role: app)"
 docker compose exec app php artisan app:upgrade --verify</code></pre>
 
         <flux:text>
@@ -229,7 +229,7 @@ chmod 700 ~/lineledger-backup.sh
             <li>{{ __('BRAND_SHOW_PROJECT_LINKS=false drops the version link and the AGPL-3.0, Source, and Legal links from the footer, leaving the copyright line and a plain version number. Read the note in config/brand.php first: the Source link is how the app offers its source code to the people using it, which section 13 of the AGPL-3.0 requires of anyone running a modified version as a network service. Hiding the link does not remove that obligation.') }}</li>
             <li>{{ __('SUPPORT_ENABLED=false removes Support from the account menus and turns off /support, for an installation whose support runs somewhere else. Tickets already raised are kept and stay readable under Site administration.') }}</li>
             <li>{{ __('APP_LOCALE sets the default language — en or fr — for anyone who has not picked one, and for documents of an organization or customer with no language set. It ships as en.') }}</li>
-            <li>{{ __('APP_REGION (CA, US, or GB) picks which MIZAN marketing site the footer’s Legal link points to and, when files are on S3, which bucket region storage:check expects (ca-central-1 for CA, eu-west-2 for GB). Left blank it follows the host name: .ca is Canada, .uk is the United Kingdom, anything else the United States. It has nothing to do with the country of the organizations you host — any installation can hold Canadian, US, and UK organizations side by side.') }}</li>
+            <li>{{ __('APP_REGION (CA, US, or GB) picks which MEZAN marketing site the footer’s Legal link points to and, when files are on S3, which bucket region storage:check expects (ca-central-1 for CA, eu-west-2 for GB). Left blank it follows the host name: .ca is Canada, .uk is the United Kingdom, anything else the United States. It has nothing to do with the country of the organizations you host — any installation can hold Canadian, US, and UK organizations side by side.') }}</li>
             <li>{{ __('APP_URL_CA, APP_URL_US, APP_URL_GB, and the matching MARKETING_URL_ settings name the project’s own hosted sites. The country switcher shown to signed-out visitors only appears on those hosts, so on your own domain you never need to change them.') }}</li>
         </ul>
         <flux:text>

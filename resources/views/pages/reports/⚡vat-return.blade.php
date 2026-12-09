@@ -191,7 +191,7 @@ new #[Title('VAT Return')] class extends Component {
             </p>
             <p>{{ __('Boxes 6 and 7 count every sale and purchase coded to a VAT rate — standard, reduced, zero-rated or exempt — at its value before VAT, in whole pounds. Lines with no tax code are treated as outside the scope of VAT and left out.') }}</p>
             <p>{{ __('Boxes 2, 8 and 9 only apply to Northern Ireland businesses trading goods with the EU and are shown as zero; adjust them when you file if they apply to you.') }}</p>
-            <p data-test="vat-return-mtd">{{ __('MIZAN does not submit VAT returns. Copy these figures into Making Tax Digital–compatible software to file, and check them against it — special schemes (flat rate, cash accounting, reverse charge) are not worked out here.') }}</p>
+            <p data-test="vat-return-mtd">{{ __('MEZAN does not submit VAT returns. Copy these figures into Making Tax Digital–compatible software to file, and check them against it — special schemes (flat rate, cash accounting, reverse charge) are not worked out here.') }}</p>
             <p>
                 {{ __('To review the transactions behind Boxes 1 and 4, leave some off, or record adjustments and file, start a tax return for the period.') }}
                 <flux:link :href="route('tax-returns.index', $company)" wire:navigate>{{ __('Tax returns') }}</flux:link>

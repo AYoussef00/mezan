@@ -17,12 +17,6 @@ use App\Actions\MasterData\SaveFund;
 use App\Actions\MasterData\SaveLocation;
 use App\Actions\MasterData\SaveMembershipLevel;
 use App\Actions\Membership\SaveMember;
-use App\Actions\Payroll\EnsurePayrollAccounts;
-use App\Actions\Payroll\IssuePayrollCheques;
-use App\Actions\Payroll\SaveEmployeePayrollProfile;
-use App\Actions\Payroll\SavePayrollSchedule;
-use App\Actions\Payroll\SavePayRun;
-use App\Actions\Payroll\SaveTimeOffPolicy;
 use App\Actions\Purchasing\SaveBill;
 use App\Actions\Purchasing\SaveBillPayment;
 use App\Actions\Purchasing\SavePurchaseOrder;
@@ -55,18 +49,15 @@ use App\Models\Contact;
 use App\Models\Item;
 use App\Models\TaxCode;
 use App\Models\User;
-use App\Models\WorkersCompSetting;
 use App\Services\Charity\DonationReceiptIssuer;
 use App\Services\Fundraising\DonationPoster;
 use App\Services\Fundraising\GrantPoster;
-use App\Services\Payroll\CalculatePayRun;
 use App\Services\Posting\BillPaymentPoster;
 use App\Services\Posting\BillPoster;
 use App\Services\Posting\ChequePoster;
 use App\Services\Posting\CreditMemoPoster;
 use App\Services\Posting\InvoicePoster;
 use App\Services\Posting\JournalPoster;
-use App\Services\Posting\PayRunPoster;
 use App\Services\Posting\ReceiptPoster;
 use App\Services\Posting\StockAdjustmentPoster;
 use App\Services\Posting\TransferPoster;
@@ -89,7 +80,7 @@ use Illuminate\Support\Facades\Auth;
  * credit memos, receipts, vendors, bills, payments, estimates, orders,
  * recurring templates, journal entries, banking (transfers, reconciliation,
  * and paused statement-import states), inventory, fixed assets,
- * multi-currency, and Canadian payroll including a Quebec employee.
+ * multi-currency, and sample employees.
  */
 class DemoCompanySeeder extends Seeder
 {
@@ -498,7 +489,7 @@ class DemoCompanySeeder extends Seeder
         ]);
 
         // ───────────────────────── Employees ───────────────────────────────────
-        $jordan = Contact::factory()->create([
+        Contact::factory()->create([
             'company_id' => $company->id,
             'display_name' => 'Jordan Avery',
             'first_name' => 'Jordan',
@@ -508,9 +499,7 @@ class DemoCompanySeeder extends Seeder
             'is_employee' => true,
         ]);
 
-        // A Quebec-based employee so the Revenu Québec remittance and RL-1 slip
-        // screenshots have real Quebec deductions (QPP/QPIP/Quebec tax) to show.
-        $camille = Contact::factory()->create([
+        Contact::factory()->create([
             'company_id' => $company->id,
             'display_name' => 'Camille Tremblay',
             'first_name' => 'Camille',
@@ -519,87 +508,6 @@ class DemoCompanySeeder extends Seeder
             'email' => 'camille@demo.example',
             'is_employee' => true,
         ]);
-
-        // ───────────────────────── Payroll (Canadian, incl. Quebec) ────────────
-        // Turn payroll on, create the system payroll accounts, and set the Quebec
-        // employer levies so the Quebec payroll docs screenshot real numbers.
-        $company->update([
-            'features_payroll' => true,
-            'qhsf_rate_bp' => 193,   // QHSF 1.93% of Quebec gross pay
-            'cnesst_rate_bp' => 150, // CNESST 1.50% of Quebec insurable earnings
-            'wsdrf_applicable' => false,
-        ]);
-        app(EnsurePayrollAccounts::class)->handle($company);
-
-        $schedule = app(SavePayrollSchedule::class)->handle([
-            'name' => 'Bi-weekly',
-            'frequency' => 'biweekly',
-            'anchor_period_end_date' => now()->toDateString(),
-            'default_pay_offset_days' => 5,
-            'is_active' => true,
-        ]);
-
-        // Time-off policy presets: sick accrues per pay period (capped + carryover);
-        // personal is granted as an annual lump at the start of the year.
-        $sickPolicy = app(SaveTimeOffPolicy::class)->handle([
-            'name' => 'Sick leave', 'code' => 'sick', 'category' => 'sick', 'unit' => 'hours',
-            'accrual_method' => 'per_pay_period', 'rate_hours' => 1.5,
-            'annual_cap_hours' => 40, 'carryover_max_hours' => 40, 'paid' => true, 'is_default' => true,
-        ]);
-        app(SaveTimeOffPolicy::class)->handle([
-            'name' => 'Personal days', 'code' => 'personal', 'category' => 'personal', 'unit' => 'hours',
-            'accrual_method' => 'beginning_of_year', 'rate_hours' => 24,
-            'annual_cap_hours' => 24, 'carryover_max_hours' => 0, 'paid' => true,
-        ]);
-
-        // Ontario WSIB assessment rate, so the rest-of-Canada employee accrues
-        // workers' comp (Quebec stays on CNESST).
-        WorkersCompSetting::create(['province' => 'ON', 'rate_bp' => 137, 'is_active' => true]);
-
-        $payrollProfile = fn (Contact $employee, string $province, int $salaryCents, int $provincialClaimCents, array $timeOff = []): array => [
-            'contact_id' => $employee->id,
-            'sin' => '000000000',
-            'date_of_birth' => '1988-05-20',
-            'hire_date' => now()->subYears(3)->toDateString(),
-            'province_of_employment' => $province,
-            'pay_basis' => 'salary',
-            'annual_salary_cents' => $salaryCents,
-            'payroll_schedule_id' => $schedule->id,
-            'td1_federal_claim_cents' => 1612900,
-            'td1_federal_code' => '1',
-            'td1_provincial_claim_cents' => $provincialClaimCents,
-            'td1_provincial_code' => '1',
-            'cpp_exempt' => false,
-            'ei_exempt' => false,
-            'qpip_exempt' => false,
-            'additional_tax_per_period_cents' => 0,
-            'vacation_policy' => 'accrue',
-            'vacation_rate_bp' => 400,
-            'is_active' => true,
-            'time_off_policies' => $timeOff,
-        ];
-
-        app(SaveEmployeePayrollProfile::class)->handle($payrollProfile($jordan, 'ON', 7800000, 1274700, [
-            ['time_off_policy_id' => $sickPolicy->id, 'opening_balance' => 16],
-        ]));
-        app(SaveEmployeePayrollProfile::class)->handle($payrollProfile($camille, 'QC', 6500000, 1819000));
-
-        // One posted pay run covering both employees, with cheques written, so the
-        // pay-run, PD7A, and Revenu Québec report screenshots have data.
-        $payRun = app(SavePayRun::class)->handle([
-            'payroll_schedule_id' => $schedule->id,
-            'period_start_date' => now()->subDays(13)->toDateString(),
-            'period_end_date' => now()->toDateString(),
-            'pay_date' => now()->toDateString(),
-            'bank_account_id' => $bank->id,
-            'lines' => [
-                ['contact_id' => $jordan->id, 'hours_worked' => null],
-                ['contact_id' => $camille->id, 'hours_worked' => null],
-            ],
-        ]);
-        app(CalculatePayRun::class)->calculate($payRun);
-        app(PayRunPoster::class)->post($payRun->fresh());
-        app(IssuePayrollCheques::class)->handle($payRun->fresh(), 5001, $bank->id);
 
         // ───────────────────────── Bank statement import (review states) ───────
         // The import flow is interactive, so rather than drive a file upload we

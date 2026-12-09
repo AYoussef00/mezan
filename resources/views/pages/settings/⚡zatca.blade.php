@@ -189,7 +189,7 @@ new #[Title('ZATCA e-invoicing')] class extends Component {
 
     <x-pages::settings.layout
         :heading="__('ZATCA e-invoicing')"
-        :subheading="__('Connect your own Fatoora credentials in MIZAN. Simplified (B2C) invoices are reported after posting; standard (B2B) invoices are cleared before delivery once signing is ready.')"
+        :subheading="__('Connect your own Fatoora credentials in MEZAN. Simplified (B2C) invoices are reported after posting; standard (B2B) invoices are cleared before delivery once signing is ready.')"
         contentClass="max-w-3xl"
     >
         <div class="space-y-8" data-test="zatca-settings">
@@ -229,7 +229,7 @@ new #[Title('ZATCA e-invoicing')] class extends Component {
             <div class="rounded-lg border border-border p-4 space-y-4">
                 <flux:heading size="sm">{{ __('Self-serve onboarding') }}</flux:heading>
                 <flux:text class="text-sm text-muted-foreground">
-                    {{ __('1) Generate a CSR in MIZAN. 2) In the Fatoora portal, create an OTP for this EGS unit. 3) Paste the OTP below to request a compliance CSID. Keep the certificate with the CSID for XAdES signing.') }}
+                    {{ __('1) Generate a CSR in MEZAN. 2) In the Fatoora portal, create an OTP for this EGS unit. 3) Paste the OTP below to request a compliance CSID. Keep the certificate with the CSID for XAdES signing.') }}
                 </flux:text>
 
                 <div class="flex flex-wrap gap-3">

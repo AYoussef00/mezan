@@ -65,6 +65,8 @@ enum SecurityEvent: string
     case UserDisabled = 'user_disabled';
     case UserEnabled = 'user_enabled';
     case UserUpdatedByAdmin = 'user_updated_by_admin';
+    case UserImpersonationStarted = 'user_impersonation_started';
+    case UserImpersonationStopped = 'user_impersonation_stopped';
 
     // Company lifecycle from the site admin portal. SecurityLog::company_id is
     // derived from the acting admin's current company, which is not the target

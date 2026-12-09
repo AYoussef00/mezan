@@ -29,8 +29,6 @@ Schedule::command('reminders:send')->dailyAt('07:30')->withoutOverlapping()->onO
     ->onFailure(SchedulerFailureAlert::for('reminders:send'));
 // Grant beginning-of-year / anniversary time-off lumps and roll balances over at
 // the cycle boundary. Idempotent per cycle, so a daily run is safe.
-Schedule::command('payroll:accrue-time-off')->dailyAt('01:00')->withoutOverlapping()->onOneServer()
-    ->onFailure(SchedulerFailureAlert::for('payroll:accrue-time-off'));
 Schedule::command('rates:fetch')->dailyAt('06:00')->withoutOverlapping()
     ->onFailure(SchedulerFailureAlert::for('rates:fetch'));
 // Runs well after the fetch so a missed/failed 06:00 run trips the ~26h threshold

@@ -1,4 +1,4 @@
-# Google Search Console Setup — MIZAN
+# Google Search Console Setup — MEZAN
 
 This guide prepares the live domain for Search Console. **Do not claim verification or sitemap submission unless you have access to the production DNS / GSC property.**
 
@@ -6,7 +6,7 @@ This guide prepares the live domain for Search Console. **Do not claim verificat
 
 ## 1. Choose property type
 
-**Recommended:** Domain property (`mizan.sa` or your production host) via DNS TXT record.
+**Recommended:** Domain property (`mezan.sa` or your production host) via DNS TXT record.
 
 Alternative: URL-prefix property (`https://www.example.com/`) if DNS verification is unavailable.
 
@@ -96,7 +96,7 @@ SEO_OG_IMAGE=/path/to/1200x630.jpg
 
 Update CSP allowlists in `SecurityHeaders` before enforcing CSP with third-party tags.
 
-Events already prepared in marketing JS (via `dataLayer` / `mizanTrack`):
+Events already prepared in marketing JS (via `dataLayer` / `mezanTrack`):
 
 - `form_start`
 - `form_submit`

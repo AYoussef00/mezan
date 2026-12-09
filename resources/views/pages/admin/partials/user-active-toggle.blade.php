@@ -8,7 +8,7 @@
 @endphp
 
 <div
-    class="mizan-user-active-toggle inline-flex items-center gap-2"
+    class="mezan-user-active-toggle inline-flex items-center gap-2"
     wire:key="user-active-toggle-{{ $user->id }}-{{ $isActive ? 'on' : 'off' }}"
     title="{{ $isSelf ? __('You cannot disable your own account.') : ($isActive ? __('Account is active') : __('Account is disabled')) }}"
 >

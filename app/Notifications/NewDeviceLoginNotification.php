@@ -36,7 +36,7 @@ class NewDeviceLoginNotification extends Notification implements ShouldQueue
     public function toMail(object $notifiable): MailMessage
     {
         return (new MailMessage)
-            ->subject('New sign-in to your MIZAN account')
+            ->subject('New sign-in to your MEZAN account')
             ->greeting('New device sign-in')
             ->line('Your account was just signed in to from a device we have not seen before.')
             ->line('Device: '.UserAgentSummary::label($this->userAgent))

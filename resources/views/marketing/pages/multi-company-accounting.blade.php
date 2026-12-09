@@ -8,7 +8,7 @@
         <p class="mt-6 text-lg leading-9 text-muted-foreground">
             لما تدير أكثر من شركة أو فرع، تشتت الحسابات بين أنظمة مختلفة يزيد الضغط ويضعف وضوح الصورة. ميزان يدعم إدارة أكثر من منشأة ضمن بيئة موحدة.
         </p>
-        <a href="{{ $registerUrl }}" data-mizan-cta="multi_company_hero" class="mt-8 inline-flex h-12 items-center justify-center rounded-lg bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-glow">اطلب تفعيل حسابك</a>
+        <a href="{{ $registerUrl }}" data-mezan-cta="multi_company_hero" class="mt-8 inline-flex h-12 items-center justify-center rounded-lg bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-glow">اطلب تفعيل حسابك</a>
     </div>
 </section>
 

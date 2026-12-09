@@ -30,3 +30,4 @@ CLAUDE.md
 # Passport OAuth signing keys — never commit; generate per-environment with `php artisan passport:keys`
 /storage/oauth-private.key
 /storage/oauth-public.key
+docs/manuals/accountant-guide/node_modules/

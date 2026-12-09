@@ -464,9 +464,9 @@ new #[Title('Dashboard')] class extends Component {
     {{-- KPI cards --}}
     <div class="mb-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
         {{-- Cash on hand → cash-on-hand report --}}
-        <a href="{{ route('reports.cash-on-hand', ['company' => $company->slug]) }}" wire:navigate class="mizan-kpi-card">
+        <a href="{{ route('reports.cash-on-hand', ['company' => $company->slug]) }}" wire:navigate class="mezan-kpi-card">
             <p class="text-sm text-muted-foreground">{{ __('Cash on hand') }}</p>
-            <p class="mizan-kpi-card__value mt-1.5 text-2xl font-semibold tabular-nums">{{ $this->formatWhole($this->cashOnHand['cents']) }}</p>
+            <p class="mezan-kpi-card__value mt-1.5 text-2xl font-semibold tabular-nums">{{ $this->formatWhole($this->cashOnHand['cents']) }}</p>
             @php $cashPct = $this->cashOnHand['changePct']; @endphp
             @if ($cashPct !== null)
                 <p class="mt-1 text-xs {{ $cashPct >= 0 ? 'text-emerald-600 dark:text-emerald-500' : 'text-red-600 dark:text-red-500' }}">
@@ -479,18 +479,18 @@ new #[Title('Dashboard')] class extends Component {
         </a>
 
         {{-- Accounts receivable → open invoices list --}}
-        <a href="{{ route('reports.open-invoices', ['company' => $company->slug]) }}" wire:navigate class="mizan-kpi-card">
+        <a href="{{ route('reports.open-invoices', ['company' => $company->slug]) }}" wire:navigate class="mezan-kpi-card">
             <p class="text-sm text-muted-foreground">{{ __('Accounts receivable') }}</p>
-            <p class="mizan-kpi-card__value mt-1.5 text-2xl font-semibold tabular-nums">{{ $this->formatWhole($this->accountsReceivable['cents']) }}</p>
+            <p class="mezan-kpi-card__value mt-1.5 text-2xl font-semibold tabular-nums">{{ $this->formatWhole($this->accountsReceivable['cents']) }}</p>
             <p class="mt-1 text-xs text-muted-foreground">
                 {{ trans_choice(':count open invoice|:count open invoices', $this->accountsReceivable['count'], ['count' => $this->accountsReceivable['count']]) }}
             </p>
         </a>
 
         {{-- Accounts payable → AP aging --}}
-        <a href="{{ route('reports.ap-aging', ['company' => $company->slug]) }}" wire:navigate class="mizan-kpi-card">
+        <a href="{{ route('reports.ap-aging', ['company' => $company->slug]) }}" wire:navigate class="mezan-kpi-card">
             <p class="text-sm text-muted-foreground">{{ __('Accounts payable') }}</p>
-            <p class="mizan-kpi-card__value mt-1.5 text-2xl font-semibold tabular-nums">{{ $this->formatWhole($this->accountsPayable['cents']) }}</p>
+            <p class="mezan-kpi-card__value mt-1.5 text-2xl font-semibold tabular-nums">{{ $this->formatWhole($this->accountsPayable['cents']) }}</p>
             @if ($this->accountsPayable['dueThisWeek'] > 0)
                 <p class="mt-1 text-xs text-red-600 dark:text-red-500">
                     {{ trans_choice(':count due this week|:count due this week', $this->accountsPayable['dueThisWeek'], ['count' => $this->accountsPayable['dueThisWeek']]) }}
@@ -501,9 +501,9 @@ new #[Title('Dashboard')] class extends Component {
         </a>
 
         {{-- Net income MTD → income statement --}}
-        <a href="{{ route('reports.income-statement', ['company' => $company->slug]) }}" wire:navigate class="mizan-kpi-card">
+        <a href="{{ route('reports.income-statement', ['company' => $company->slug]) }}" wire:navigate class="mezan-kpi-card">
             <p class="text-sm text-muted-foreground">{{ __('Net income (MTD)') }}</p>
-            <p class="mizan-kpi-card__value mt-1.5 text-2xl font-semibold tabular-nums">{{ $this->formatWhole($this->netIncomeMtd['cents']) }}</p>
+            <p class="mezan-kpi-card__value mt-1.5 text-2xl font-semibold tabular-nums">{{ $this->formatWhole($this->netIncomeMtd['cents']) }}</p>
             @php $niPct = $this->netIncomeMtd['changePct']; @endphp
             @if ($niPct !== null)
                 <p class="mt-1 text-xs {{ $niPct >= 0 ? 'text-emerald-600 dark:text-emerald-500' : 'text-red-600 dark:text-red-500' }}">
@@ -551,8 +551,8 @@ new #[Title('Dashboard')] class extends Component {
     @endif
 
     {{-- Recent transactions --}}
-    <div class="mizan-panel">
-        <div class="mizan-panel__header">
+    <div class="mezan-panel">
+        <div class="mezan-panel__header">
             <p class="text-sm font-semibold">{{ __('Recent transactions') }}</p>
         </div>
         <div class="p-4">

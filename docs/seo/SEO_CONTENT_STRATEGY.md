@@ -1,4 +1,4 @@
-# MIZAN Content Strategy — Topical Authority
+# MEZAN Content Strategy — Topical Authority
 
 **Goal:** Earn organic visibility for Saudi accounting/business-management queries with useful Arabic content — not doorway pages.
 
@@ -39,7 +39,7 @@
 |------------|--------|---------------------|----------|
 | كيف تستعد المنشأة لمراجعة بيانات ضريبة القيمة المضافة؟ | Informational | `/blog/prepare-vat-data-review` | `/vat-management` |
 
-**Rules for Cluster D:** Cite ZATCA / official Saudi sources for regulatory claims. Never claim MIZAN is ZATCA-certified or Phase-2 compliant unless verified for marketing. Prefer “تنظيم البيانات داخل السجلات” framing.
+**Rules for Cluster D:** Cite ZATCA / official Saudi sources for regulatory claims. Never claim MEZAN is ZATCA-certified or Phase-2 compliant unless verified for marketing. Prefer “تنظيم البيانات داخل السجلات” framing.
 
 ### Cluster E — Risk awareness
 
@@ -69,7 +69,7 @@ Ship **one high-quality article at a time**. Measure Search Console queries befo
 - [ ] No fabricated case studies
 - [ ] Publication date; updated date only after substantive edits
 - [ ] Author byline when a real person is available
-- [ ] Internal links to 1–3 relevant MIZAN pages
+- [ ] Internal links to 1–3 relevant MEZAN pages
 - [ ] Natural CTA to `/#register` (not every paragraph)
 - [ ] FAQ block only when it helps users (and matches visible content for FAQ schema)
 

@@ -13,9 +13,9 @@
 @endphp
 
 @if ($variant === 'globe')
-    <details {{ $attributes->class('mizan-lang-switch relative') }} data-test="language-switcher">
+    <details {{ $attributes->class('mezan-lang-switch relative') }} data-test="language-switcher">
         <summary
-            class="mizan-lang-switch__button inline-flex size-10 cursor-pointer list-none items-center justify-center rounded-lg border border-border bg-card text-foreground shadow-sm transition hover:border-primary/40 hover:text-primary [&::-webkit-details-marker]:hidden"
+            class="mezan-lang-switch__button inline-flex size-10 cursor-pointer list-none items-center justify-center rounded-lg border border-border bg-card text-foreground shadow-sm transition hover:border-primary/40 hover:text-primary [&::-webkit-details-marker]:hidden"
             aria-label="{{ __('Language') }}: {{ $currentLabel }}"
         >
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="size-5" aria-hidden="true">

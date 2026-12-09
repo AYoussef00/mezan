@@ -57,9 +57,9 @@
     @vite(['resources/css/marketing.css', 'resources/js/marketing.js'])
 
     <style>
-        [data-mizan-nav-toggle] [data-icon-close] { display: none; }
-        [data-mizan-nav-toggle][aria-expanded="true"] [data-icon-menu] { display: none; }
-        [data-mizan-nav-toggle][aria-expanded="true"] [data-icon-close] { display: grid; }
+        [data-mezan-nav-toggle] [data-icon-close] { display: none; }
+        [data-mezan-nav-toggle][aria-expanded="true"] [data-icon-menu] { display: none; }
+        [data-mezan-nav-toggle][aria-expanded="true"] [data-icon-close] { display: grid; }
     </style>
 </head>
 <body class="min-h-screen overflow-x-clip bg-background antialiased">
@@ -67,7 +67,7 @@
         <noscript><iframe src="https://www.googletagmanager.com/ns.html?id={{ config('seo.google_tag_manager_id') }}" height="0" width="0" style="display:none;visibility:hidden" title="GTM"></iframe></noscript>
     @endif
     <header
-        data-mizan-nav
+        data-mezan-nav
         class="fixed inset-x-0 top-0 z-50 border-b border-transparent bg-transparent transition duration-300 data-[open=true]:border-border data-[open=true]:bg-background/85 data-[open=true]:backdrop-blur-lg data-[scrolled=true]:border-border data-[scrolled=true]:bg-background/85 data-[scrolled=true]:backdrop-blur-lg"
     >
         <div class="mx-auto flex h-18 max-w-7xl items-center justify-between gap-4 px-5 py-3 lg:relative lg:px-8">
@@ -83,7 +83,7 @@
 
             <div class="hidden items-center gap-3 lg:flex">
                 <a href="{{ $loginUrl }}" class="px-3 text-sm font-semibold text-navy transition hover:text-primary">{{ __('marketing.log_in') }}</a>
-                <a href="{{ $registerUrl }}" data-mizan-cta="header_request_account" class="group inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-glow transition duration-300 hover:-translate-y-0.5 hover:bg-primary/90">
+                <a href="{{ $registerUrl }}" data-mezan-cta="header_request_account" class="group inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-glow transition duration-300 hover:-translate-y-0.5 hover:bg-primary/90">
                     {{ __('marketing.request_account') }}
                     @include('marketing.partials.icon', ['name' => $ctaArrow, 'class' => $ctaArrowMotion])
                 </a>
@@ -92,7 +92,7 @@
 
             <button
                 type="button"
-                data-mizan-nav-toggle
+                data-mezan-nav-toggle
                 class="grid size-10 place-items-center rounded-lg border border-border bg-card lg:hidden"
                 aria-label="{{ __('marketing.open_menu') }}"
                 aria-expanded="false"
@@ -106,7 +106,7 @@
             </button>
         </div>
 
-        <div data-mizan-nav-panel class="border-t border-border bg-background px-5 pb-6 pt-2 lg:hidden" hidden>
+        <div data-mezan-nav-panel class="border-t border-border bg-background px-5 pb-6 pt-2 lg:hidden" hidden>
             @foreach ($navLinks as $link)
                 <a href="{{ $link['href'] }}" class="block border-b border-border/60 py-4 font-display text-lg text-navy">{{ $link['label'] }}</a>
             @endforeach
@@ -130,9 +130,9 @@
             <div class="absolute -left-40 top-20 size-[520px] rounded-full bg-mint blur-3xl" aria-hidden="true"></div>
 
             <div class="relative mx-auto grid max-w-7xl items-center gap-14 px-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:px-8">
-                <div class="mizan-fade-up">
+                <div class="mezan-fade-up">
                     <p class="inline-flex items-center gap-2 text-xs font-semibold tracking-wide text-primary">
-                        <span class="size-1.5 rotate-45 bg-gold" aria-hidden="true"></span>
+                        <span class="mezan-accent-dot size-1.5 rotate-45 bg-gold" aria-hidden="true"></span>
                         {{ __('marketing.hero.eyebrow') }}
                     </p>
                     <h1 class="mt-5 text-4xl font-bold leading-[1.35] text-navy sm:text-5xl lg:text-[3.35rem] lg:leading-[1.3]">
@@ -141,7 +141,7 @@
                         <span class="relative text-primary">
                             {{ __('marketing.hero.title_line2') }}
                             <svg viewBox="0 0 100 8" class="absolute -bottom-2 {{ $underlineAnchor }} h-2 w-full" preserveAspectRatio="none" aria-hidden="true">
-                                <path d="M2 6 Q50 0 98 5" class="stroke-gold" stroke-width="2.5" fill="none" stroke-linecap="round"></path>
+                                <path d="M2 6 Q50 0 98 5" class="mezan-underline-draw stroke-gold" stroke-width="2.5" fill="none" stroke-linecap="round"></path>
                             </svg>
                         </span>
                     </h1>
@@ -149,21 +149,21 @@
                         {{ __('marketing.hero.lede') }}
                     </p>
                     <div class="mt-9 flex flex-col gap-3 sm:flex-row">
-                        <a href="{{ $registerUrl }}" data-mizan-cta="hero_request_account" class="group inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-glow transition duration-300 hover:-translate-y-0.5 hover:bg-primary/90">
+                        <a href="{{ $registerUrl }}" data-mezan-cta="hero_request_account" class="group inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-glow transition duration-300 hover:-translate-y-0.5 hover:bg-primary/90">
                             {{ __('marketing.request_activation') }}
                             @include('marketing.partials.icon', ['name' => $ctaArrow, 'class' => $ctaArrowMotion])
                         </a>
-                        <a href="#features" data-mizan-cta="hero_learn_more" class="inline-flex h-12 items-center justify-center rounded-lg border bg-card px-6 text-sm font-semibold text-navy transition hover:border-primary/40 hover:text-primary">{{ __('marketing.learn_mizan') }}</a>
+                        <a href="#features" data-mezan-cta="hero_learn_more" class="inline-flex h-12 items-center justify-center rounded-lg border bg-card px-6 text-sm font-semibold text-navy transition hover:border-primary/40 hover:text-primary">{{ __('marketing.learn_mezan') }}</a>
                     </div>
                     <div class="mt-8 flex items-center gap-3 text-sm text-muted-foreground">
-                        <span class="grid size-8 place-items-center rounded-full bg-mint">
+                        <span class="mezan-icon-pad mezan-icon-pad--glow grid size-8 place-items-center rounded-full bg-mint">
                             @include('marketing.partials.icon', ['name' => 'shield-check', 'class' => 'size-4 text-primary'])
                         </span>
                         {{ __('marketing.hero.trust') }}
                     </div>
                 </div>
 
-                <div id="register" class="relative mizan-fade-up-slow scroll-mt-28">
+                <div id="register" class="relative mezan-fade-up-slow scroll-mt-28">
                     <div class="overflow-hidden rounded-xl border bg-card shadow-float">
                         <div class="flex items-center gap-3 border-b bg-muted/70 px-3 py-2" dir="ltr">
                             <div class="flex gap-1.5">
@@ -178,17 +178,17 @@
                             <div class="absolute -left-10 top-8 size-36 rounded-full bg-mint/70 blur-2xl" aria-hidden="true"></div>
                             <div class="absolute -right-8 bottom-6 size-28 rounded-full bg-gold/20 blur-2xl" aria-hidden="true"></div>
 
-                            <div data-mizan-contact-success class="relative flex min-h-[340px] flex-col items-center justify-center text-center" hidden>
+                            <div data-mezan-contact-success class="relative flex min-h-[340px] flex-col items-center justify-center text-center" hidden>
                                 <span class="grid size-16 place-items-center rounded-full bg-mint text-primary">
                                     @include('marketing.partials.icon', ['name' => 'check-circle', 'class' => 'size-8'])
                                 </span>
                                 <h3 class="mt-6 text-2xl font-bold text-navy">{{ __('marketing.form.success_title') }}</h3>
                                 <p class="mt-3 max-w-sm leading-8 text-muted-foreground">{{ __('marketing.form.success_body') }}</p>
-                                <button type="button" data-mizan-contact-reset class="mt-6 text-sm font-semibold text-primary underline-offset-4 hover:underline">{{ __('marketing.form.success_reset') }}</button>
+                                <button type="button" data-mezan-contact-reset class="mt-6 text-sm font-semibold text-primary underline-offset-4 hover:underline">{{ __('marketing.form.success_reset') }}</button>
                             </div>
 
                             <form
-                                data-mizan-contact
+                                data-mezan-contact
                                 class="relative space-y-3.5"
                                 novalidate
                                 data-msg-name="{{ __('marketing.form.error_name') }}"
@@ -286,7 +286,7 @@
         {{-- Values / Solutions --}}
         <section id="solutions" class="border-y border-border bg-card py-20">
             <div class="mx-auto max-w-7xl px-5 lg:px-8">
-                <div class="mizan-reveal mx-auto max-w-2xl text-center" data-mizan-reveal>
+                <div class="mezan-reveal mx-auto max-w-2xl text-center" data-mezan-reveal>
                     <h2 class="text-3xl font-bold text-navy sm:text-4xl">{{ __('marketing.values.title') }}</h2>
                     <p class="mt-4 text-lg leading-8 text-muted-foreground">{{ __('marketing.values.lede') }}</p>
                 </div>
@@ -300,8 +300,8 @@
                         ];
                     @endphp
                     @foreach ($values as $i => $value)
-                        <div class="mizan-reveal group h-full bg-card p-8 transition hover:bg-ivory" data-mizan-reveal @if ($i) data-delay="{{ $i * 90 }}" @endif>
-                            <span class="grid size-12 place-items-center rounded-lg border border-gold/40 bg-ivory text-primary transition group-hover:bg-primary group-hover:text-primary-foreground">
+                        <div class="mezan-reveal group h-full bg-card p-8 transition hover:bg-ivory" data-mezan-reveal @if ($i) data-delay="{{ $i * 90 }}" @endif>
+                            <span class="mezan-icon-pad mezan-icon-pad--live grid size-12 place-items-center rounded-lg border border-gold/40 bg-ivory text-primary transition group-hover:bg-primary group-hover:text-primary-foreground">
                                 @include('marketing.partials.icon', ['name' => $value['icon'], 'class' => 'size-5'])
                             </span>
                             <h3 class="mt-6 text-lg font-bold text-navy">{{ $value['title'] }}</h3>
@@ -315,9 +315,9 @@
         {{-- Features --}}
         <section id="features" class="py-24">
             <div class="mx-auto max-w-7xl px-5 lg:px-8">
-                <div class="mizan-reveal max-w-2xl" data-mizan-reveal>
+                <div class="mezan-reveal max-w-2xl" data-mezan-reveal>
                     <p class="inline-flex items-center gap-2 text-xs font-semibold tracking-wide text-primary">
-                        <span class="size-1.5 rotate-45 bg-gold" aria-hidden="true"></span>
+                        <span class="mezan-accent-dot size-1.5 rotate-45 bg-gold" aria-hidden="true"></span>
                         {{ __('marketing.features.eyebrow') }}
                     </p>
                     <h2 class="mt-4 text-3xl font-bold leading-snug text-navy sm:text-4xl">{{ __('marketing.features.title') }}</h2>
@@ -325,11 +325,11 @@
                 </div>
 
                 <div class="mt-14 grid gap-5 md:grid-cols-2 lg:grid-cols-6">
-                    <div class="mizan-reveal lg:col-span-4 lg:row-span-2" data-mizan-reveal>
+                    <div class="mezan-reveal lg:col-span-4 lg:row-span-2" data-mezan-reveal>
                         <div class="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-navy bg-brand-gradient p-7 text-navy-foreground shadow-soft transition duration-300 hover:-translate-y-1 hover:shadow-float">
                             <div class="pattern-geo-light absolute inset-0" aria-hidden="true"></div>
                             <div class="relative">
-                                <span class="grid size-11 place-items-center rounded-lg bg-navy-foreground/10 text-gold">
+                                <span class="mezan-icon-pad mezan-icon-pad--live grid size-11 place-items-center rounded-lg bg-navy-foreground/10 text-gold">
                                     @include('marketing.partials.icon', ['name' => 'calculator', 'class' => 'size-5'])
                                 </span>
                                 <p class="mt-5 text-xs font-semibold tracking-wide text-gold">{{ __('marketing.features.accounting_eyebrow') }}</p>
@@ -357,9 +357,9 @@
                         </div>
                     </div>
 
-                    <div class="mizan-reveal lg:col-span-2" data-mizan-reveal data-delay="80">
+                    <div class="mezan-reveal lg:col-span-2" data-mezan-reveal data-delay="80">
                         <div class="group flex h-full flex-col rounded-2xl border bg-card p-7 shadow-soft transition duration-300 hover:-translate-y-1 hover:border-primary/30 hover:shadow-float">
-                            <span class="grid size-11 place-items-center rounded-lg bg-mint text-primary">
+                            <span class="mezan-icon-pad mezan-icon-pad--live grid size-11 place-items-center rounded-lg bg-mint text-primary">
                                 @include('marketing.partials.icon', ['name' => 'file-text', 'class' => 'size-5'])
                             </span>
                             <p class="mt-5 text-xs font-semibold tracking-wide text-primary">{{ __('marketing.features.invoicing_eyebrow') }}</p>
@@ -376,9 +376,9 @@
                         </div>
                     </div>
 
-                    <div class="mizan-reveal lg:col-span-2" data-mizan-reveal data-delay="140">
+                    <div class="mezan-reveal lg:col-span-2" data-mezan-reveal data-delay="140">
                         <div class="group flex h-full flex-col rounded-2xl border bg-card p-7 shadow-soft transition duration-300 hover:-translate-y-1 hover:border-primary/30 hover:shadow-float">
-                            <span class="grid size-11 place-items-center rounded-lg bg-mint text-primary">
+                            <span class="mezan-icon-pad mezan-icon-pad--live grid size-11 place-items-center rounded-lg bg-mint text-primary">
                                 @include('marketing.partials.icon', ['name' => 'trending-up', 'class' => 'size-5'])
                             </span>
                             <p class="mt-5 text-xs font-semibold tracking-wide text-primary">{{ __('marketing.features.sales_eyebrow') }}</p>
@@ -394,9 +394,9 @@
                         </div>
                     </div>
 
-                    <div class="mizan-reveal lg:col-span-2" data-mizan-reveal>
+                    <div class="mezan-reveal lg:col-span-2" data-mezan-reveal>
                         <div class="group flex h-full flex-col rounded-2xl border bg-card p-7 shadow-soft transition duration-300 hover:-translate-y-1 hover:border-primary/30 hover:shadow-float">
-                            <span class="grid size-11 place-items-center rounded-lg bg-mint text-primary">
+                            <span class="mezan-icon-pad mezan-icon-pad--live grid size-11 place-items-center rounded-lg bg-mint text-primary">
                                 @include('marketing.partials.icon', ['name' => 'shopping-bag', 'class' => 'size-5'])
                             </span>
                             <p class="mt-5 text-xs font-semibold tracking-wide text-primary">{{ __('marketing.features.purchases_eyebrow') }}</p>
@@ -415,9 +415,9 @@
                         </div>
                     </div>
 
-                    <div class="mizan-reveal lg:col-span-2" data-mizan-reveal data-delay="80">
+                    <div class="mezan-reveal lg:col-span-2" data-mezan-reveal data-delay="80">
                         <div class="group flex h-full flex-col rounded-2xl border bg-card p-7 shadow-soft transition duration-300 hover:-translate-y-1 hover:border-primary/30 hover:shadow-float">
-                            <span class="grid size-11 place-items-center rounded-lg bg-mint text-primary">
+                            <span class="mezan-icon-pad mezan-icon-pad--live grid size-11 place-items-center rounded-lg bg-mint text-primary">
                                 @include('marketing.partials.icon', ['name' => 'pie-chart', 'class' => 'size-5'])
                             </span>
                             <p class="mt-5 text-xs font-semibold tracking-wide text-primary">{{ __('marketing.features.reports_eyebrow') }}</p>
@@ -431,9 +431,9 @@
                         </div>
                     </div>
 
-                    <div class="mizan-reveal md:col-span-2 lg:col-span-2" data-mizan-reveal data-delay="140">
+                    <div class="mezan-reveal md:col-span-2 lg:col-span-2" data-mezan-reveal data-delay="140">
                         <div class="group flex h-full flex-col rounded-2xl border bg-card p-7 shadow-soft transition duration-300 hover:-translate-y-1 hover:border-primary/30 hover:shadow-float">
-                            <span class="grid size-11 place-items-center rounded-lg bg-mint text-primary">
+                            <span class="mezan-icon-pad mezan-icon-pad--live grid size-11 place-items-center rounded-lg bg-mint text-primary">
                                 @include('marketing.partials.icon', ['name' => 'percent', 'class' => 'size-5'])
                             </span>
                             <p class="mt-5 text-xs font-semibold tracking-wide text-primary">{{ __('marketing.features.tax_eyebrow') }}</p>
@@ -456,12 +456,12 @@
         </section>
 
         {{-- Showcase --}}
-        <section class="relative overflow-hidden bg-navy py-24 text-navy-foreground" data-mizan-showcase>
+        <section class="relative overflow-hidden bg-navy py-24 text-navy-foreground" data-mezan-showcase>
             <div class="pattern-geo-light absolute inset-0 mask-[linear-gradient(to_bottom,black,transparent)]" aria-hidden="true"></div>
             <div class="relative mx-auto max-w-6xl px-5 lg:px-8">
-                <div class="mizan-reveal mx-auto max-w-2xl text-center" data-mizan-reveal>
+                <div class="mezan-reveal mx-auto max-w-2xl text-center" data-mezan-reveal>
                     <p class="inline-flex items-center gap-2 text-xs font-semibold tracking-wide text-gold">
-                        <span class="size-1.5 rotate-45 bg-gold" aria-hidden="true"></span>
+                        <span class="mezan-accent-dot size-1.5 rotate-45 bg-gold" aria-hidden="true"></span>
                         {{ __('marketing.showcase.eyebrow') }}
                     </p>
                     <h2 class="mt-4 text-3xl font-bold leading-snug sm:text-4xl">{{ __('marketing.showcase.title') }}</h2>
@@ -472,12 +472,12 @@
                     @php
                         // Demo-only product shots for marketing display (not live tenant data).
                         $showcaseTabs = [
-                            ['label' => __('marketing.showcase.dashboard'), 'url' => 'app.mizan.sa/dashboard', 'image' => 'dashboard.png', 'alt' => __('marketing.showcase.alt_dashboard')],
-                            ['label' => __('marketing.showcase.journal'), 'url' => 'app.mizan.sa/journal', 'image' => 'journal.png', 'alt' => __('marketing.showcase.alt_journal')],
-                            ['label' => __('marketing.showcase.invoices'), 'url' => 'app.mizan.sa/invoices', 'image' => 'invoices.png', 'alt' => __('marketing.showcase.alt_invoices')],
-                            ['label' => __('marketing.showcase.customers'), 'url' => 'app.mizan.sa/customers', 'image' => 'customers.png', 'alt' => __('marketing.showcase.alt_customers')],
-                            ['label' => __('marketing.showcase.purchases'), 'url' => 'app.mizan.sa/purchases', 'image' => 'purchases.png', 'alt' => __('marketing.showcase.alt_purchases')],
-                            ['label' => __('marketing.showcase.reports'), 'url' => 'app.mizan.sa/reports', 'image' => 'reports.png', 'alt' => __('marketing.showcase.alt_reports')],
+                            ['label' => __('marketing.showcase.dashboard'), 'url' => 'app.mezan.sa/dashboard', 'image' => 'dashboard.png', 'alt' => __('marketing.showcase.alt_dashboard')],
+                            ['label' => __('marketing.showcase.journal'), 'url' => 'app.mezan.sa/journal', 'image' => 'journal.png', 'alt' => __('marketing.showcase.alt_journal')],
+                            ['label' => __('marketing.showcase.invoices'), 'url' => 'app.mezan.sa/invoices', 'image' => 'invoices.png', 'alt' => __('marketing.showcase.alt_invoices')],
+                            ['label' => __('marketing.showcase.customers'), 'url' => 'app.mezan.sa/customers', 'image' => 'customers.png', 'alt' => __('marketing.showcase.alt_customers')],
+                            ['label' => __('marketing.showcase.purchases'), 'url' => 'app.mezan.sa/purchases', 'image' => 'purchases.png', 'alt' => __('marketing.showcase.alt_purchases')],
+                            ['label' => __('marketing.showcase.reports'), 'url' => 'app.mezan.sa/reports', 'image' => 'reports.png', 'alt' => __('marketing.showcase.alt_reports')],
                         ];
                     @endphp
                     @foreach ($showcaseTabs as $i => $tab)
@@ -492,7 +492,7 @@
                     @endforeach
                 </div>
 
-                <div class="mizan-reveal mt-8 text-foreground" data-mizan-reveal>
+                <div class="mezan-reveal mt-8 text-foreground" data-mezan-reveal>
                     <div class="overflow-hidden rounded-xl border border-border bg-card shadow-float">
                         <div class="flex items-center gap-3 border-b bg-muted/70 px-3 py-2" dir="ltr">
                             <div class="flex gap-1.5">
@@ -500,7 +500,7 @@
                                 <i class="size-2.5 rounded-full bg-border" aria-hidden="true"></i>
                                 <i class="size-2.5 rounded-full bg-border" aria-hidden="true"></i>
                             </div>
-                            <div data-showcase-url class="mx-auto rounded-md bg-card px-6 py-0.5 text-[10px] text-muted-foreground">app.mizan.sa/dashboard</div>
+                            <div data-showcase-url class="mx-auto rounded-md bg-card px-6 py-0.5 text-[10px] text-muted-foreground">app.mezan.sa/dashboard</div>
                         </div>
                         @foreach ($showcaseTabs as $i => $tab)
                             <div data-showcase-panel class="bg-ivory" @if ($i > 0) hidden @endif>
@@ -526,9 +526,9 @@
         {{-- How --}}
         <section id="how" class="py-24">
             <div class="mx-auto max-w-6xl px-5 lg:px-8">
-                <div class="mizan-reveal text-center" data-mizan-reveal>
+                <div class="mezan-reveal text-center" data-mezan-reveal>
                     <p class="inline-flex items-center gap-2 text-xs font-semibold tracking-wide text-primary">
-                        <span class="size-1.5 rotate-45 bg-gold" aria-hidden="true"></span>
+                        <span class="mezan-accent-dot size-1.5 rotate-45 bg-gold" aria-hidden="true"></span>
                         {{ __('marketing.how.eyebrow') }}
                     </p>
                     <h2 class="mt-4 text-3xl font-bold text-navy sm:text-4xl">{{ __('marketing.how.title') }}</h2>
@@ -545,8 +545,8 @@
                         ];
                     @endphp
                     @foreach ($steps as $i => $step)
-                        <div class="mizan-reveal relative flex gap-5 md:flex-col md:items-center md:text-center" data-mizan-reveal @if ($i) data-delay="{{ $i * 150 }}" @endif>
-                            <span class="relative z-10 grid size-16 shrink-0 rotate-45 place-items-center rounded-xl border-2 border-primary bg-background shadow-soft">
+                        <div class="mezan-reveal relative flex gap-5 md:flex-col md:items-center md:text-center" data-mezan-reveal @if ($i) data-delay="{{ $i * 150 }}" @endif>
+                            <span class="mezan-step-mark relative z-10 grid size-16 shrink-0 rotate-45 place-items-center rounded-xl border-2 border-primary bg-background shadow-soft">
                                 <span class="-rotate-45 font-display text-lg font-bold text-primary">{{ $step['n'] }}</span>
                             </span>
                             <div class="md:mt-6">
@@ -564,9 +564,9 @@
             <div class="mx-auto max-w-7xl px-5 lg:px-8">
                 <div class="relative grid gap-12 overflow-hidden rounded-3xl border border-border bg-mint/60 p-8 sm:p-12 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:p-16">
                     <div class="pattern-geo absolute inset-0 opacity-70" aria-hidden="true"></div>
-                    <div class="mizan-reveal relative" data-mizan-reveal>
+                    <div class="mezan-reveal relative" data-mezan-reveal>
                         <p class="inline-flex items-center gap-2 text-xs font-semibold tracking-wide text-primary">
-                            <span class="size-1.5 rotate-45 bg-gold" aria-hidden="true"></span>
+                            <span class="mezan-accent-dot size-1.5 rotate-45 bg-gold" aria-hidden="true"></span>
                             {{ __('marketing.saudi.eyebrow') }}
                         </p>
                         <h2 class="mt-4 text-3xl font-bold leading-snug text-navy sm:text-4xl">{{ __('marketing.saudi.title') }}</h2>
@@ -587,9 +587,9 @@
                             ];
                         @endphp
                         @foreach ($saudiItems as $i => $item)
-                            <div class="mizan-reveal {{ $item['wide'] ? 'sm:col-span-2' : '' }}" data-mizan-reveal @if ($i) data-delay="{{ $i * 70 }}" @endif>
-                                <div class="flex h-full gap-4 rounded-xl border border-border bg-card p-5 transition hover:border-primary/40 hover:shadow-soft">
-                                    <span class="grid size-10 shrink-0 place-items-center rounded-lg bg-navy text-gold">
+                            <div class="mezan-reveal {{ $item['wide'] ? 'sm:col-span-2' : '' }}" data-mezan-reveal @if ($i) data-delay="{{ $i * 70 }}" @endif>
+                                <div class="group flex h-full gap-4 rounded-xl border border-border bg-card p-5 transition hover:border-primary/40 hover:shadow-soft">
+                                    <span class="mezan-icon-pad mezan-icon-pad--live grid size-10 shrink-0 place-items-center rounded-lg bg-navy text-gold">
                                         @include('marketing.partials.icon', ['name' => $item['icon'], 'class' => 'size-5'])
                                     </span>
                                     <div class="min-w-0">
@@ -612,7 +612,7 @@
                     <path d="M100 10v100M30 35h140M60 110h80" class="stroke-gold" stroke-width="2" fill="none"></path>
                     <path d="M15 70a15 15 0 0 0 30 0L30 35zM155 70a15 15 0 0 0 30 0L170 35z" class="fill-gold"></path>
                 </svg>
-                <div class="mizan-reveal relative mx-auto max-w-3xl" data-mizan-reveal>
+                <div class="mezan-reveal relative mx-auto max-w-3xl" data-mezan-reveal>
                     <h2 class="text-3xl font-bold leading-snug sm:text-5xl sm:leading-tight">{{ __('marketing.cta.title') }}</h2>
                     <p class="mx-auto mt-6 max-w-xl text-lg leading-9 text-navy-foreground/80">{{ __('marketing.cta.lede') }}</p>
                     <a href="{{ $registerUrl }}" class="group mt-9 inline-flex h-14 items-center justify-center gap-2 rounded-lg bg-gold px-9 text-base font-semibold text-navy transition duration-300 hover:-translate-y-0.5 hover:bg-gold/90">
@@ -627,9 +627,9 @@
         {{-- FAQ --}}
         <section id="faq" class="py-20">
             <div class="mx-auto max-w-3xl px-5 lg:px-8">
-                <div class="mizan-reveal text-center" data-mizan-reveal>
+                <div class="mezan-reveal text-center" data-mezan-reveal>
                     <p class="inline-flex items-center gap-2 text-xs font-semibold tracking-wide text-primary">
-                        <span class="size-1.5 rotate-45 bg-gold" aria-hidden="true"></span>
+                        <span class="mezan-accent-dot size-1.5 rotate-45 bg-gold" aria-hidden="true"></span>
                         {{ __('marketing.faq.eyebrow') }}
                     </p>
                     <h2 class="mt-4 text-3xl font-bold text-navy sm:text-4xl">{{ __('marketing.faq.title') }}</h2>
@@ -652,7 +652,7 @@
         {{-- Contact --}}
         <section id="contact" class="py-20">
             <div class="mx-auto max-w-6xl px-5 lg:px-8">
-                <div class="mizan-reveal grid overflow-hidden rounded-2xl border border-border bg-card shadow-float lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]" data-mizan-reveal>
+                <div class="mezan-reveal grid overflow-hidden rounded-2xl border border-border bg-card shadow-float lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]" data-mezan-reveal>
                     <div class="p-8 sm:p-12">
                         <p class="inline-flex items-center gap-2 text-xs font-semibold tracking-wide text-primary">
                             <span class="size-1.5 rotate-45 bg-gold" aria-hidden="true"></span>
@@ -685,7 +685,7 @@
                                     </span>
                                     <div>
                                         <p class="text-xs text-navy-foreground/60">{{ __('marketing.contact.email') }}</p>
-                                        <span dir="ltr">hello@mizan.sa</span>
+                                        <span dir="ltr">hello@mezan.sa</span>
                                     </div>
                                 </li>
                                 <li class="flex items-center gap-3">
@@ -737,7 +737,7 @@
             <div>
                 <h3 class="text-sm font-semibold text-gold">{{ __('marketing.footer.contact') }}</h3>
                 <ul class="mt-5 space-y-3 text-sm text-navy-foreground/70">
-                    <li dir="ltr" class="text-start">hello@mizan.sa</li>
+                    <li dir="ltr" class="text-start">hello@mezan.sa</li>
                     <li dir="ltr" class="text-start">920000000</li>
                     <li>{{ __('marketing.contact.city') }}</li>
                 </ul>

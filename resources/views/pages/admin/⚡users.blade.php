@@ -1,11 +1,16 @@
 <?php
 
 use App\Actions\Users\BillProvisionedSubscription;
+use App\Actions\Users\ImpersonateUser;
 use App\Concerns\ProfileValidationRules;
+use App\Enums\Section;
 use App\Enums\SecurityEvent;
 use App\Enums\SubscriptionBillingCycle;
+use App\Models\Company;
+use App\Models\Membership;
 use App\Models\SubscriptionPlan;
 use App\Models\User;
+use App\Support\Auth\Impersonation;
 use App\Support\Locales;
 use App\Services\Audit\SecurityLogRecorder;
 use App\Services\Security\AccessRevoker;
@@ -61,6 +66,20 @@ new #[Title('Site Admin — Users')] class extends Component {
     public bool $issue_invoice = true;
 
     public string $disableReason = '';
+
+    /** User whose company sidebar sections are being edited. */
+    #[Locked]
+    public ?int $sidebarUserId = null;
+
+    public string $sidebarUserName = '';
+
+    public string $sidebarCompanyId = '';
+
+    /** Empty = unrestricted (role defaults). Otherwise Section values. */
+    public bool $sidebarRestrict = false;
+
+    /** @var list<string> */
+    public array $sidebarSections = [];
 
     public function mount(): void
     {
@@ -208,6 +227,126 @@ new #[Title('Site Admin — Users')] class extends Component {
                 ? __('User updated. Sales invoice :invoice was posted.', ['invoice' => $invoiceNo])
                 : __('User updated.'),
         );
+    }
+
+    public function loginAs(int $userId, ImpersonateUser $impersonator)
+    {
+        $target = $this->authorizedUser($userId);
+        abort_if(Impersonation::isActive(), 403);
+        abort_if($target->site_admin, 403);
+        abort_if($target->isDisabled(), 403);
+        abort_if(auth()->id() === $target->id, 403);
+        abort_unless($target->companies()->exists(), 403);
+
+        $impersonator->start(auth()->user(), $target);
+
+        $company = $target->fresh()->currentCompany ?? $target->companies()->orderBy('name')->first();
+
+        return $this->redirect(route('dashboard', ['company' => $company->slug]), navigate: false);
+    }
+
+    /**
+     * Open the site-admin sidebar section editor for a user across their companies.
+     */
+    public function openSidebarAccess(int $userId): void
+    {
+        $user = $this->authorizedUser($userId);
+
+        $this->resetValidation();
+        $this->sidebarUserId = $user->id;
+        $this->sidebarUserName = $user->name;
+        $this->sidebarCompanyId = '';
+        $this->sidebarRestrict = false;
+        $this->sidebarSections = [];
+
+        $first = $user->companies()->orderBy('name')->first();
+        if ($first !== null) {
+            $this->sidebarCompanyId = (string) $first->id;
+            $this->loadSidebarMembershipState($user, $first);
+        }
+
+        Flux::modal('user-sidebar-access')->show();
+    }
+
+    public function updatedSidebarCompanyId(string $value): void
+    {
+        if ($this->sidebarUserId === null || $value === '') {
+            $this->sidebarRestrict = false;
+            $this->sidebarSections = [];
+
+            return;
+        }
+
+        $user = User::findOrFail($this->sidebarUserId);
+        $company = Company::findOrFail((int) $value);
+        abort_unless($user->belongsToCompany($company), 404);
+
+        $this->loadSidebarMembershipState($user, $company);
+    }
+
+    public function saveSidebarAccess(SecurityLogRecorder $recorder): void
+    {
+        abort_unless(auth()->user()?->site_admin, 404);
+        abort_unless($this->sidebarUserId !== null, 404);
+
+        $validated = $this->validate([
+            'sidebarCompanyId' => ['required', 'integer', Rule::exists('companies', 'id')],
+            'sidebarRestrict' => ['boolean'],
+            'sidebarSections' => ['array'],
+            'sidebarSections.*' => [Rule::in(Section::values())],
+        ]);
+
+        if ($validated['sidebarRestrict'] && ($validated['sidebarSections'] ?? []) === []) {
+            $this->addError('sidebarSections', __('Select at least one section, or turn off the restriction.'));
+
+            return;
+        }
+
+        $user = User::findOrFail($this->sidebarUserId);
+        $company = Company::findOrFail((int) $validated['sidebarCompanyId']);
+        abort_unless($user->belongsToCompany($company), 404);
+
+        $membership = Membership::query()
+            ->where('company_id', $company->id)
+            ->where('user_id', $user->id)
+            ->firstOrFail();
+
+        $previous = $membership->allowed_sections;
+        $next = $validated['sidebarRestrict']
+            ? array_values(array_unique($validated['sidebarSections']))
+            : null;
+
+        $membership->forceFill(['allowed_sections' => $next])->save();
+
+        $recorder->record(SecurityEvent::UserUpdatedByAdmin, $user, metadata: [
+            'action' => 'sidebar_sections_updated',
+            'actor' => auth()->user()?->email,
+            'company_id' => $company->id,
+            'from_allowed_sections' => $previous,
+            'to_allowed_sections' => $next,
+        ]);
+
+        Flux::modal('user-sidebar-access')->close();
+        Flux::toast(variant: 'success', text: __('Sidebar access updated for :name.', ['name' => $user->name]));
+    }
+
+    private function loadSidebarMembershipState(User $user, Company $company): void
+    {
+        $membership = Membership::query()
+            ->where('company_id', $company->id)
+            ->where('user_id', $user->id)
+            ->first();
+
+        if ($membership === null) {
+            $this->sidebarRestrict = false;
+            $this->sidebarSections = [];
+
+            return;
+        }
+
+        $this->sidebarRestrict = $membership->allowed_sections !== null;
+        $this->sidebarSections = $membership->allowed_sections
+            ?? array_map(fn (Section $s) => $s->value, Section::cases());
     }
 
     /* @chisel-email-verification */
@@ -397,6 +536,35 @@ new #[Title('Site Admin — Users')] class extends Component {
             ->orderBy('sort_order')
             ->orderBy('name')
             ->get();
+    }
+
+    /**
+     * Companies the sidebar-access user belongs to.
+     *
+     * @return list<array{id: int, name: string}>
+     */
+    #[Computed]
+    public function sidebarCompanies(): array
+    {
+        if ($this->sidebarUserId === null) {
+            return [];
+        }
+
+        return User::find($this->sidebarUserId)
+            ?->companies()
+            ->orderBy('name')
+            ->get(['companies.id', 'companies.name'])
+            ->map(fn (Company $c) => ['id' => $c->id, 'name' => $c->name])
+            ->all() ?? [];
+    }
+
+    /**
+     * @return list<Section>
+     */
+    #[Computed]
+    public function sectionOptions(): array
+    {
+        return Section::cases();
     }
 
     #[Computed]
@@ -621,6 +789,59 @@ new #[Title('Site Admin — Users')] class extends Component {
                     <flux:button variant="filled">{{ __('Cancel') }}</flux:button>
                 </flux:modal.close>
                 <flux:button variant="primary" type="submit" data-test="user-save">{{ __('Save') }}</flux:button>
+            </div>
+        </form>
+    </flux:modal>
+
+    <flux:modal name="user-sidebar-access" class="max-w-lg">
+        <form wire:submit="saveSidebarAccess" class="space-y-6" data-test="user-sidebar-form">
+            <div>
+                <flux:heading size="lg">{{ __('Sidebar access') }}</flux:heading>
+                <flux:subheading>{{ $sidebarUserName }}</flux:subheading>
+            </div>
+
+            @if ($this->sidebarCompanies === [])
+                <flux:text class="text-sm text-muted-foreground">{{ __('This user does not belong to any company yet.') }}</flux:text>
+            @else
+                <flux:select wire:model.live="sidebarCompanyId" :label="__('Company')" data-test="sidebar-company">
+                    @foreach ($this->sidebarCompanies as $company)
+                        <flux:select.option value="{{ $company['id'] }}">{{ $company['name'] }}</flux:select.option>
+                    @endforeach
+                </flux:select>
+
+                <flux:switch
+                    wire:model.live="sidebarRestrict"
+                    :label="__('Limit sidebar sections')"
+                    :description="__('When on, only the checked sections appear for this user in the selected company — including Owners.')"
+                    data-test="sidebar-restrict"
+                />
+
+                @if ($sidebarRestrict)
+                    <flux:fieldset>
+                        <flux:legend>{{ __('Visible sections') }}</flux:legend>
+                        <flux:description>{{ __('Unchecked sections are hidden from the sidebar and blocked by access control.') }}</flux:description>
+                        <div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            @foreach ($this->sectionOptions as $section)
+                                <flux:checkbox
+                                    wire:model="sidebarSections"
+                                    value="{{ $section->value }}"
+                                    :label="$section->label()"
+                                    data-test="sidebar-section-{{ $section->value }}"
+                                />
+                            @endforeach
+                        </div>
+                        <flux:error name="sidebarSections" />
+                    </flux:fieldset>
+                @endif
+            @endif
+
+            <div class="flex justify-end gap-2">
+                <flux:modal.close>
+                    <flux:button variant="filled">{{ __('Cancel') }}</flux:button>
+                </flux:modal.close>
+                @if ($this->sidebarCompanies !== [])
+                    <flux:button variant="primary" type="submit" data-test="sidebar-save">{{ __('Save') }}</flux:button>
+                @endif
             </div>
         </form>
     </flux:modal>

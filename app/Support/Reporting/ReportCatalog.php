@@ -2,7 +2,6 @@
 
 namespace App\Support\Reporting;
 
-use App\Enums\Country;
 use App\Enums\JurisdictionCapability;
 use App\Enums\Section;
 use App\Models\Company;
@@ -15,8 +14,7 @@ use App\Support\SiteSettings;
  *
  * Each report entry is keyed by its route name and carries display metadata
  * plus a resolved URL. Visibility mirrors the gating that previously lived in
- * the sidebar (US-only 1099, owner-only audit log, payroll behind the same
- * usesPayroll + Payroll-section gate the sidebar uses).
+ * the sidebar (US-only 1099, owner-only audit log, and jurisdiction gates).
  *
  * Only param-less routes belong here. Contact Statement is intentionally
  * excluded because it requires a {contact} and is reached per-contact.
@@ -34,7 +32,6 @@ class ReportCatalog
      */
     public static function for(Company $company, User $user): array
     {
-        $isCanada = $company->jurisdiction === Country::Canada;
         $isOwner = $user->ownsCompany($company);
         $hasInventory = (bool) $company->features_inventory;
         $hasPurchaseOrders = (bool) $company->features_purchase_orders;
@@ -43,12 +40,8 @@ class ReportCatalog
         $hasMembership = $company->tracksMembership();
         $hasFundraising = $company->tracksFundraising();
         $tracksFunds = $company->tracksFunds();
-        $hasPayrollReports = $company->usesPayroll()
-            && SiteSettings::sectionEnabled(Section::Payroll)
-            && $user->canAccessSection($company, Section::Payroll);
-
         return collect(self::definitions())
-            ->map(function (array $category) use ($company, $isOwner, $hasInventory, $hasPurchaseOrders, $isNonProfit, $isCharity, $hasMembership, $hasFundraising, $tracksFunds, $hasPayrollReports): array {
+            ->map(function (array $category) use ($company, $isOwner, $hasInventory, $hasPurchaseOrders, $isNonProfit, $isCharity, $hasMembership, $hasFundraising, $tracksFunds): array {
                 $category['reports'] = collect($category['reports'])
                     ->filter(fn (array $report): bool => match ($report['key']) {
                         'reports.form-1099' => $company->supports(JurisdictionCapability::Form1099),
@@ -65,7 +58,6 @@ class ReportCatalog
                         'reports.membership-roster', 'reports.membership-revenue-by-level' => $hasMembership,
                         'reports.donations-by-donor', 'reports.grants-summary' => $hasFundraising,
                         'reports.donations-by-fund' => $hasFundraising && $tracksFunds,
-                        'payroll.reports.register', 'payroll.reports.pd7a', 'payroll.reports.revenu-quebec', 'payroll.reports.workers-comp', 'payroll.reports.remittances', 'payroll.reports.t4', 'payroll.reports.t4a', 'payroll.reports.rl1', 'payroll.reports.roe', 'payroll.reports.verification' => $hasPayrollReports,
                         default => true,
                     })
                     ->map(fn (array $report): array => self::resolve($report, $company))
@@ -205,21 +197,6 @@ class ReportCatalog
                 'reports' => [
                     ['key' => 'reports.inventory-stock-status', 'label' => __('Stock Status'), 'description' => __('On-hand quantities and reorder flags for inventory items.'), 'icon' => 'archive-box', 'route' => 'reports.inventory-stock-status', 'companyScoped' => true],
                     ['key' => 'reports.inventory-valuation', 'label' => __('Inventory Valuation'), 'description' => __('Current inventory value from remaining FIFO cost layers.'), 'icon' => 'cube', 'route' => 'reports.inventory-valuation', 'companyScoped' => true],
-                ],
-            ],
-            [
-                'label' => __('Employees & Payroll'),
-                'reports' => [
-                    ['key' => 'payroll.reports.register', 'label' => __('Payroll Register'), 'description' => __('Gross-to-net detail per employee for posted pay runs over a period.'), 'icon' => 'table-cells', 'route' => 'payroll.reports.register', 'companyScoped' => true],
-                    ['key' => 'payroll.reports.pd7a', 'label' => __('PD7A Remittance'), 'description' => __('Federal source deductions and employer contributions to remit to the CRA.'), 'icon' => 'document-chart-bar', 'route' => 'payroll.reports.pd7a', 'companyScoped' => true],
-                    ['key' => 'payroll.reports.revenu-quebec', 'label' => __('Revenu Québec Remittance'), 'description' => __('Quebec source deductions and employer contributions to remit.'), 'icon' => 'document-chart-bar', 'route' => 'payroll.reports.revenu-quebec', 'companyScoped' => true],
-                    ['key' => 'payroll.reports.workers-comp', 'label' => __('Workers\' Comp'), 'description' => __('Workers\' compensation assessable earnings and premiums by province.'), 'icon' => 'shield-check', 'route' => 'payroll.reports.workers-comp', 'companyScoped' => true],
-                    ['key' => 'payroll.reports.remittances', 'label' => __('Remittance History'), 'description' => __('Recorded payroll remittances with their periods and payments.'), 'icon' => 'clipboard-document-check', 'route' => 'payroll.reports.remittances', 'companyScoped' => true],
-                    ['key' => 'payroll.reports.t4', 'label' => __('T4 Slips'), 'description' => __('Year-end employment income and deductions, one slip per employee.'), 'icon' => 'document-text', 'route' => 'payroll.reports.t4', 'companyScoped' => true],
-                    ['key' => 'payroll.reports.t4a', 'label' => __('T4A Slips'), 'description' => __('Year-end fees-for-services slips for contractors flagged for T4A.'), 'icon' => 'document-text', 'route' => 'payroll.reports.t4a', 'companyScoped' => true],
-                    ['key' => 'payroll.reports.rl1', 'label' => __('RL-1 Slips'), 'description' => __('Year-end Quebec employment income slips for Quebec employees.'), 'icon' => 'document-text', 'route' => 'payroll.reports.rl1', 'companyScoped' => true],
-                    ['key' => 'payroll.reports.roe', 'label' => __('Record of Employment'), 'description' => __('ROE generation for employees with an interruption of earnings.'), 'icon' => 'document-arrow-down', 'route' => 'payroll.reports.roe', 'companyScoped' => true],
-                    ['key' => 'payroll.reports.verification', 'label' => __('Calculation Check'), 'description' => __('Recompute posted pay runs against current CRA formulas to verify amounts.'), 'icon' => 'check-badge', 'route' => 'payroll.reports.verification', 'companyScoped' => true],
                 ],
             ],
             [

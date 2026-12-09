@@ -87,7 +87,7 @@ class InvoiceSharedNotification extends Notification implements ShouldQueue
         }
 
         // Custom markdown view so the email reads as the company's, not the
-        // platform's: no "MIZAN" header, no "Regards, MIZAN" sign-off.
+        // platform's: no "MEZAN" header, no "Regards, MEZAN" sign-off.
         return $mail
             ->markdown('emails.invoice-shared', [
                 'companyName' => $companyName,

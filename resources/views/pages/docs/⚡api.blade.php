@@ -309,8 +309,8 @@ X-Api-Key: YOUR_API_KEY</code></pre>
         <p><strong>{{ __('To connect with OAuth:') }}</strong></p>
         <ol class="list-decimal ps-6 space-y-1">
             <li>{{ __('In your MCP client, add a server pointing at the URL below, substituting your organization\'s slug for {company-slug}. The slug is the first segment of the organization\'s web address — demo for Demo Company Inc.') }}</li>
-            <li>{{ __('Select Authorize. The client opens a browser window on the MIZAN sign-in page.') }}</li>
-            <li>{{ __('Sign in with your normal MIZAN account.') }}</li>
+            <li>{{ __('Select Authorize. The client opens a browser window on the MEZAN sign-in page.') }}</li>
+            <li>{{ __('Sign in with your normal MEZAN account.') }}</li>
             <li>{{ __('Approve the consent screen. It is titled Authorize followed by the client\'s name, says the application will be able to "Use available MCP functionality", and shows the email you are signed in as — select Authorize, or Cancel to back out. It does not list the organization or the tools; the organization comes from the slug in the URL, and every tool call is still checked against your membership.') }}</li>
         </ol>
 
@@ -362,7 +362,7 @@ X-Api-Key: YOUR_API_KEY</code></pre>
             {{ __('Agentic writes are protected by two independent switches, and both must be on. If either is off, every propose and confirm call is politely refused with a message saying which switch is missing.') }}
         </flux:text>
         <ul class="list-disc ps-6 space-y-1">
-            <li>{{ __('The operator switch — the MCP_WRITE_ENABLED environment variable, set by whoever runs your MIZAN server. It is off by default and fails closed. If you run MIZAN yourself, set MCP_WRITE_ENABLED=true in the server\'s environment. It is documented with the other environment variables in the README, the operations manual that') }} <a class="underline" href="{{ route('docs.self-hosting') }}" wire:navigate>{{ __('Self-hosting & upgrades') }}</a> {{ __('points you to.') }}</li>
+            <li>{{ __('The operator switch — the MCP_WRITE_ENABLED environment variable, set by whoever runs your MEZAN server. It is off by default and fails closed. If you run MEZAN yourself, set MCP_WRITE_ENABLED=true in the server\'s environment. It is documented with the other environment variables in the README, the operations manual that') }} <a class="underline" href="{{ route('docs.self-hosting') }}" wire:navigate>{{ __('Self-hosting & upgrades') }}</a> {{ __('points you to.') }}</li>
             <li>{{ __('The organization switch — open Settings → Organizations, select your organization, and find the AI assistant writes (MCP) box. Turn on Allow AI assistant writes; it saves as soon as you flip it. The switch applies to this organization only and is also off by default, so an operator flipping the server switch does not silently turn writing on for every organization. Until the operator switch is on, this one is disabled with a note saying so.') }}</li>
         </ul>
 

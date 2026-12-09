@@ -7,7 +7,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { marked } from '/tmp/package/lib/marked.esm.js';
+import { marked } from 'marked';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const mdPath = join(__dirname, 'دليل-المحاسب-ميزان.md');
@@ -333,21 +333,22 @@ pre code {
 
 <section class="cover">
   <div>
-    <div class="cover-brand">MIZAN · ميزان</div>
+    <div class="cover-brand">MEZAN · ميزان</div>
     <h1>دليل المحاسب</h1>
     <p class="subtitle">
-      شرح عملي لكل قسم في النظام — من أول إعداد للمؤسسة حتى رحلات البيع والمشتريات
-      والبنوك والتقارير والفوترة الإلكترونية — بخطوات واضحة يفهمها أي محاسب جديد.
+      شرح عملي شامل للمحاسبة في النظام — من إعداد المؤسسة وعلاقات المستندات حتى البيع
+      والشراء والبنوك والضريبة والتقارير وإقفال الشهر — بخطوات يفهمها أي محاسب جديد.
+      (بدون وحدة الموارد البشرية والرواتب.)
     </p>
     <div class="cover-meta">
       <div class="cover-chip">بيع · شراء · بنوك · قيود</div>
-      <div class="cover-chip">تقارير وإقفال شهري</div>
+      <div class="cover-chip">تقارير · ضريبة · إقفال</div>
       <div class="cover-chip">ZATCA للسعودية</div>
     </div>
   </div>
   <div class="cover-foot">
     <div>مرجع داخلي للمستخدمين</div>
-    <div>نوفمبر 2026</div>
+    <div>ديسمبر 2026</div>
   </div>
 </section>
 

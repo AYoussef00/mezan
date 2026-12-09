@@ -141,30 +141,6 @@ new #[Title('Documentation — Employees')] class extends Component {}; ?>
             {{ __('A posted reimbursement should not simply be deleted — that would leave a gap in your numbered REIM records. To cancel one, void it: the app reverses the ledger entry and keeps the voided reimbursement on file for your audit trail. Only drafts that were never posted can be deleted outright.') }}
         </x-docs.callout>
 
-        {{-- ───────────────────────── Payroll ───────────────────────── --}}
-        <flux:heading size="lg" class="mt-8">{{ __('Put an employee on payroll') }}</flux:heading>
-        <flux:text>
-            {{ __('The same employee records feed payroll. To start paying someone, open Payroll → Employee setup and complete their payroll profile — province of employment, pay basis and rate, TD1 claim amounts, and vacation handling. Payroll appears only when it is turned on for your organization.') }}
-        </flux:text>
-        <flux:text>
-            {{ __('Pay runs, CPP/EI deductions, remittances, and T4 / RL-1 slips all live in the Payroll area. See the ') }}<a class="underline" href="{{ route('docs.payroll') }}" wire:navigate>{{ __('Payroll guide') }}</a>{{ __(' for the full walkthrough.') }}
-        </flux:text>
-
-        {{-- ───────────────────────── Time off ───────────────────────── --}}
-        <flux:heading size="lg" class="mt-8">{{ __('Time off and the staff calendar') }}</flux:heading>
-        <flux:text>
-            {{ __('Open Payroll → Staff calendar to see who is away at a glance; its Time-off requests button opens the list of requests where you approve or deny leave. Time-off policies, which set how each kind of leave accrues, are a setup screen under Settings → Payroll → Time-off policies. Each employee’s vacation and accrual balances tie back to the same employee record you set up here. The ') }}<a class="underline" href="{{ route('docs.payroll') }}" wire:navigate>{{ __('Payroll guide') }}</a>{{ __(' covers them in detail.') }}
-        </flux:text>
-
-        {{-- ───────────────────────── Self-service portal ───────────────────────── --}}
-        <flux:heading size="lg" class="mt-8">{{ __('The employee self-service portal') }}</flux:heading>
-        <flux:text>
-            {{ __('Each organization has an employee self-service portal — a separate, employee-facing site where your team can see their own pay statements, year-to-date totals, vacation balances, and tax slips, request time off, log hours, and update their own address and TD1 amounts, without ever seeing your books or anyone else’s records.') }}
-        </flux:text>
-        <flux:text>
-            {{ __('To invite someone, give them an email address here, save their payroll profile under Payroll → Employee setup, and select Send portal invite at the top of that profile — the button appears once the profile has been saved, and the invite only goes out to an active employee with an active profile. Signing in is passwordless by default. The ') }}<a class="underline" href="{{ route('docs.employee-portal') }}" wire:navigate>{{ __('Employee portal guide') }}</a>{{ __(' covers inviting, signing in, and everything an employee can do there.') }}
-        </flux:text>
-
         {{-- ───────────────────────── Sales-rep attribution ───────────────────────── --}}
         <flux:heading size="lg" class="mt-8">{{ __('Sales-rep attribution') }}</flux:heading>
         <flux:text>
@@ -206,7 +182,6 @@ new #[Title('Documentation — Employees')] class extends Component {}; ?>
             <li>{{ __('Sales by Rep — revenue per sales rep over a period, with a drill-down into each rep’s invoices and credit memos by revenue account.') }}</li>
             <li>{{ __('Contact statement (customer) — every transaction on a customer’s account, with a Rep column on the staff view.') }}</li>
             <li>{{ __('Balance Sheet and General Ledger — the Employee Reimbursements Payable account (2300) is the total still owed to staff, and the ledger shows every reimbursement and payment behind it.') }}</li>
-            <li>{{ __('Payroll Register, T4 Slips, RL-1 Slips, and Record of Employment — per-employee payroll reporting, covered in the Payroll guide.') }}</li>
         </ul>
     </x-pages::docs.layout>
 </section>

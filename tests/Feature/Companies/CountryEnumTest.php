@@ -115,8 +115,8 @@ test('fromHost maps national TLDs to their countries and everything else to the 
     expect(Country::fromHost('lineledger.co.uk'))->toBe(Country::UnitedKingdom);
     expect(Country::fromHost('books.lineledger.uk'))->toBe(Country::UnitedKingdom);
 
-    expect(Country::fromHost('books.mizan.sa'))->toBe(Country::SaudiArabia);
-    expect(Country::fromHost('mizan.com.sa'))->toBe(Country::SaudiArabia);
+    expect(Country::fromHost('books.mezan.sa'))->toBe(Country::SaudiArabia);
+    expect(Country::fromHost('mezan.com.sa'))->toBe(Country::SaudiArabia);
 
     expect(Country::fromHost('books.lineledger.com'))->toBe(Country::UnitedStates);
     expect(Country::fromHost('localhost'))->toBe(Country::UnitedStates);

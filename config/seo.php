@@ -21,7 +21,7 @@ return [
     'og_locale' => 'ar_SA',
     'robots' => 'index,follow,max-image-preview:large',
 
-    'contact_email' => env('SEO_CONTACT_EMAIL', 'hello@mizan.sa'),
+    'contact_email' => env('SEO_CONTACT_EMAIL', 'hello@mezan.sa'),
     'contact_phone' => env('SEO_CONTACT_PHONE', '920000000'),
     'contact_locality' => 'الرياض',
     'contact_country' => 'SA',

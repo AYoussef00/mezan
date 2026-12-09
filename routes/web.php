@@ -12,32 +12,29 @@ use App\Http\Controllers\EditLockController;
 use App\Http\Controllers\Estimates\PrintEstimateController;
 use App\Http\Controllers\Health\ExchangeRateHealthController;
 use App\Http\Controllers\HomeController;
-use App\Http\Controllers\InterestRequestController;
-use App\Http\Controllers\MarketingLandingController;
-use App\Http\Controllers\RobotsController;
-use App\Http\Controllers\SitemapController;
 use App\Http\Controllers\Inbound\InboundEmailController;
+use App\Http\Controllers\InterestRequestController;
 use App\Http\Controllers\Invoices\PrintCreditMemoController;
 use App\Http\Controllers\Invoices\PrintInvoiceController;
 use App\Http\Controllers\Invoices\PrintReceiptController;
 use App\Http\Controllers\Invoices\PrintSalesReceiptController;
+use App\Http\Controllers\MarketingLandingController;
 use App\Http\Controllers\Migration\MigrationTemplateController;
 use App\Http\Controllers\OpeningBalances\OpeningBalanceTemplateController;
-use App\Http\Controllers\Payroll\PrintPayrollChequeController;
-use App\Http\Controllers\Payroll\PrintPayStubController;
-use App\Http\Controllers\Portal\EmployeePortalDocumentController;
-use App\Http\Controllers\Portal\EmployeePortalSessionController;
 use App\Http\Controllers\Portal\PortalDocumentController;
 use App\Http\Controllers\Portal\SessionController as PortalSessionController;
 use App\Http\Controllers\Purchasing\PrintPurchaseOrderController;
 use App\Http\Controllers\Purchasing\PrintVendorCreditController;
 use App\Http\Controllers\Reports\PrintReportController;
 use App\Http\Controllers\Reports\StatutoryAccountsPdfController;
+use App\Http\Controllers\RobotsController;
 use App\Http\Controllers\SalesOrders\PrintSalesOrderController;
 use App\Http\Controllers\Security\CspReportController;
 use App\Http\Controllers\Settings\ListImportTemplateController;
+use App\Http\Controllers\SitemapController;
 use App\Http\Controllers\Stripe\ConnectController;
 use App\Http\Controllers\Stripe\WebhookController as StripeWebhookController;
+use App\Http\Controllers\Auth\StopImpersonationController;
 use App\Http\Controllers\SwitchCompanyController;
 use App\Http\Controllers\VerificationDownloadController;
 use App\Http\Middleware\EnforceTwoFactor;
@@ -122,6 +119,10 @@ Route::middleware(['auth'])->group(function () {
     // Subscription renew gate — reachable while EnsureSubscriptionActive holds
     // expired accounts off the rest of the app.
     Route::livewire('subscription/expired', 'pages::subscription.expired')->name('subscription.expired');
+
+    // Leave a site-admin login-as session even if the impersonated account is
+    // subscription-expired or has no company yet.
+    Route::post('impersonation/stop', StopImpersonationController::class)->name('impersonation.stop');
 });
 
 // Edit-lock leases (resources/js/edit-lock.js): the open edit page's heartbeat
@@ -298,31 +299,8 @@ Route::prefix('{company}')
         Route::livewire('reimbursements/{bill}/edit', 'pages::reimbursements.form')->name('reimbursements.edit');
         Route::get('reimbursements/{bill}/print', PrintBillController::class)->name('reimbursements.print');
 
-        // Payroll
-        Route::livewire('payroll', 'pages::payroll.index')->name('payroll.index');
-        Route::livewire('payroll/employees', 'pages::payroll.employees.index')->name('payroll.employees.index');
-        Route::livewire('payroll/employees/{contact}/setup', 'pages::payroll.employees.form')->name('payroll.employees.setup');
-        Route::livewire('payroll-schedules', 'pages::payroll.schedules.index')->name('payroll-schedules.index');
-        Route::livewire('time-off-policies', 'pages::payroll.time-off-policies.index')->name('time-off-policies.index');
-        Route::livewire('time-off-requests', 'pages::payroll.time-off-requests.index')->name('time-off-requests.index');
-        Route::livewire('payroll/staff-calendar', 'pages::payroll.staff-calendar')->name('payroll.staff-calendar');
-        Route::livewire('time-entries', 'pages::payroll.time-entries.index')->name('time-entries.index');
-        Route::livewire('pay-runs', 'pages::payroll.pay-runs.index')->name('pay-runs.index');
-        Route::livewire('pay-runs/create', 'pages::payroll.pay-runs.form')->name('pay-runs.create');
-        Route::livewire('pay-runs/{payRun}', 'pages::payroll.pay-runs.show')->name('pay-runs.show');
-        Route::livewire('pay-runs/{payRun}/edit', 'pages::payroll.pay-runs.form')->name('pay-runs.edit');
-        Route::get('payroll-cheques/{payrollCheque}/print', PrintPayrollChequeController::class)->name('payroll-cheques.print');
-        Route::get('pay-runs/lines/{payRunLine}/stub', PrintPayStubController::class)->name('payroll.pay-stub.preview');
-        Route::livewire('payroll/reports/register', 'pages::payroll.reports.register')->name('payroll.reports.register');
-        Route::livewire('payroll/reports/pd7a', 'pages::payroll.reports.pd7a')->name('payroll.reports.pd7a');
-        Route::livewire('payroll/reports/revenu-quebec', 'pages::payroll.reports.revenu-quebec')->name('payroll.reports.revenu-quebec');
-        Route::livewire('payroll/reports/workers-comp', 'pages::payroll.reports.workers-comp')->name('payroll.reports.workers-comp');
-        Route::livewire('payroll/reports/remittances', 'pages::payroll.reports.remittances')->name('payroll.reports.remittances');
-        Route::livewire('payroll/reports/t4', 'pages::payroll.reports.t4')->name('payroll.reports.t4');
-        Route::livewire('payroll/reports/t4a', 'pages::payroll.reports.t4a')->name('payroll.reports.t4a');
-        Route::livewire('payroll/reports/rl1', 'pages::payroll.reports.rl1')->name('payroll.reports.rl1');
-        Route::livewire('payroll/reports/roe', 'pages::payroll.reports.roe')->name('payroll.reports.roe');
-        Route::livewire('payroll/reports/verification', 'pages::payroll.reports.verification')->name('payroll.reports.verification');
+        // HR (bounded module — feature-flagged via features_hr; includes Saudi payroll)
+        require __DIR__.'/hr.php';
 
         // Banking
         Route::livewire('cheques', 'pages::cheques.index')->name('cheques.index');
@@ -544,7 +522,6 @@ Route::prefix('{company}')
         // Per-company settings
         Route::livewire('settings/inventory', 'pages::settings.inventory')->name('settings.inventory');
         Route::livewire('settings/invoices', 'pages::settings.invoices')->name('settings.invoices');
-        Route::livewire('settings/payroll', 'pages::settings.payroll')->name('settings.payroll');
         Route::livewire('settings/tax-and-filing', 'pages::settings.tax-and-filing')->name('settings.tax-and-filing');
         Route::livewire('settings/zatca', 'pages::settings.zatca')->name('settings.zatca');
         Route::livewire('settings/currencies', 'pages::settings.currencies')->name('settings.currencies');
@@ -608,43 +585,6 @@ Route::prefix('pay/{company}')
             Route::get('statement/pdf', [PortalDocumentController::class, 'statement'])->name('portal.statement.pdf');
 
             Route::post('logout', [PortalSessionController::class, 'destroy'])->name('portal.logout');
-        });
-    });
-
-/*
-|--------------------------------------------------------------------------
-| Employee self-service portal ("my-pay")
-|--------------------------------------------------------------------------
-|
-| Employee-facing surface scoped to a single company. Reuses the passwordless
-| `customer` guard (its provider is Contact, and employees are Contacts), so
-| portal.company binds the company and portal.audience:employee asserts the
-| signed-in contact is an employee. No banking / EFT is ever collected here.
-*/
-Route::prefix('my-pay/{company}')
-    ->middleware('portal.company')
-    ->group(function () {
-        Route::livewire('login', 'pages::employee-portal.login')->name('employee-portal.login');
-        Route::get('login/{token}', [EmployeePortalSessionController::class, 'consume'])
-            ->where('token', '[A-Za-z0-9]+')
-            ->name('employee-portal.login.consume');
-
-        Route::middleware(['auth:customer', 'portal.audience:employee'])->group(function () {
-            Route::livewire('/', 'pages::employee-portal.dashboard')->name('employee-portal.dashboard');
-            Route::livewire('info', 'pages::employee-portal.edit-info')->name('employee-portal.edit-info');
-            Route::livewire('time', 'pages::employee-portal.time')->name('employee-portal.time');
-            Route::livewire('time-off', 'pages::employee-portal.time-off')->name('employee-portal.time-off');
-
-            Route::get('pay-statements/{payRunLine}/pdf', [EmployeePortalDocumentController::class, 'payStub'])
-                ->name('employee-portal.pay-stub.pdf');
-            Route::get('t4/{year}/pdf', [EmployeePortalDocumentController::class, 't4'])
-                ->where('year', '[0-9]{4}')
-                ->name('employee-portal.t4.pdf');
-            Route::get('rl1/{year}/pdf', [EmployeePortalDocumentController::class, 'rl1'])
-                ->where('year', '[0-9]{4}')
-                ->name('employee-portal.rl1.pdf');
-
-            Route::post('logout', [EmployeePortalSessionController::class, 'destroy'])->name('employee-portal.logout');
         });
     });
 

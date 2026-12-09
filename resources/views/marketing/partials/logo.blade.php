@@ -2,4 +2,4 @@
     $light = $light ?? false;
 @endphp
 
-<x-brand-wordmark :light="$light" class="mizan-wordmark--header" />
+<x-brand-wordmark :light="$light" class="mezan-wordmark--header" />

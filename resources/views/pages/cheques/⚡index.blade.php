@@ -2,7 +2,6 @@
 
 use App\Models\Cheque;
 use App\Models\Company;
-use App\Models\PayrollCheque;
 use App\Support\Contacts\ContactLinkResolver;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
@@ -49,40 +48,10 @@ new #[Title('Cheques')] class extends Component {
                 'amount_cents' => $c->amount_cents,
                 'status' => $c->status->value,
                 'href' => route('cheques.show', ['company' => $this->company->slug, 'cheque' => $c->id]),
-                // Only hand-written cheques can be copied; a payroll cheque is
-                // produced by its pay run, so there is nothing to re-issue here.
                 'duplicate_href' => route('cheques.create', ['company' => $this->company->slug, 'from' => $c->id]),
-                'pay_run_no' => null,
-                'pay_run_href' => null,
             ]);
 
-        $payroll = $this->company->usesPayroll()
-            ? PayrollCheque::query()
-                ->with('bankAccount', 'payRun:id,run_no')
-                ->when($this->search !== '', fn ($q) => $q->where(function ($q) {
-                    $q->where('cheque_no', 'like', '%'.$this->search.'%')
-                        ->orWhere('payee_name', 'like', '%'.$this->search.'%');
-                }))
-                ->get()
-                ->map(fn ($c) => [
-                    'sort_key' => $c->cheque_date->toDateString().'_'.str_pad((string) $c->id, 10, '0', STR_PAD_LEFT),
-                    'type' => 'payroll',
-                    'cheque_no' => $c->cheque_no,
-                    'cheque_date' => $c->cheque_date->toDateString(),
-                    'payee_name' => $c->payee_name,
-                    // Payroll cheques link to their pay run, not the employee.
-                    'payee_url' => null,
-                    'bank_name' => $c->bankAccount?->displayName(),
-                    'amount_cents' => $c->amount_cents,
-                    'status' => $c->status->value,
-                    'href' => route('pay-runs.show', ['company' => $this->company->slug, 'payRun' => $c->pay_run_id]),
-                    'duplicate_href' => null,
-                    'pay_run_no' => $c->payRun?->run_no,
-                    'pay_run_href' => route('pay-runs.show', ['company' => $this->company->slug, 'payRun' => $c->pay_run_id]),
-                ])
-            : collect();
-
-        $merged = $expense->concat($payroll)->sortByDesc('sort_key')->values();
+        $merged = $expense->sortByDesc('sort_key')->values();
 
         $perPage = 25;
         $page = max(1, (int) request()->get('page', 1));
@@ -102,7 +71,7 @@ new #[Title('Cheques')] class extends Component {
     <div class="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
             <flux:heading size="xl" level="1">{{ $j->cheque('plural') }}</flux:heading>
-            <flux:subheading>{{ __('Expense and payroll :plural. For bill payments, use Bill payments.', ['plural' => mb_strtolower($j->cheque('plural'))]) }}</flux:subheading>
+            <flux:subheading>{{ __('Expense :plural. For bill payments, use Bill payments.', ['plural' => mb_strtolower($j->cheque('plural'))]) }}</flux:subheading>
         </div>
 
         <flux:button variant="primary" icon="plus" :href="route('cheques.create', ['company' => $company->slug])" wire:navigate data-test="new-cheque-button">
@@ -121,9 +90,6 @@ new #[Title('Cheques')] class extends Component {
                 <div class="flex items-center justify-between gap-2">
                     <div class="flex items-center gap-2">
                         <span class="font-mono font-medium">{{ $cheque['cheque_no'] }}</span>
-                        @if ($cheque['type'] === 'payroll')
-                            <flux:badge size="sm" color="blue">{{ __('Payroll') }}</flux:badge>
-                        @endif
                     </div>
                     @switch($cheque['status'])
                         @case('draft') <flux:badge size="sm" color="amber">{{ __('Draft') }}</flux:badge> @break
@@ -132,10 +98,7 @@ new #[Title('Cheques')] class extends Component {
                     @endswitch
                 </div>
                 <div class="mt-1 text-sm text-muted-foreground">{{ $cheque['payee_name'] }}</div>
-                <div class="mt-1 text-xs text-muted-foreground">
-                    {{ $cheque['bank_name'] }}
-                    @if ($cheque['pay_run_no']) · {{ $cheque['pay_run_no'] }} @endif
-                </div>
+                <div class="mt-1 text-xs text-muted-foreground">{{ $cheque['bank_name'] }}</div>
                 <div class="mt-3 flex items-end justify-between gap-2">
                     <div class="text-xs text-muted-foreground">{{ $cheque['cheque_date'] }}</div>
                     <div class="font-mono font-semibold">{{ number_format($cheque['amount_cents'] / 100, 2) }}</div>
@@ -154,9 +117,6 @@ new #[Title('Cheques')] class extends Component {
                     <th class="px-4 py-2 text-left">{{ __('Date') }}</th>
                     <th class="px-4 py-2 text-left">{{ $j->chequeLabel('number') }}</th>
                     <th class="px-4 py-2 text-left">{{ __('Payee') }}</th>
-                    @if ($company->usesPayroll())
-                        <th class="px-4 py-2 text-left">{{ __('Pay run') }}</th>
-                    @endif
                     <th class="px-4 py-2 text-left">{{ __('Bank') }}</th>
                     <th class="px-4 py-2 text-right">{{ __('Amount') }}</th>
                     <th class="px-4 py-2">{{ __('Status') }}</th>
@@ -177,13 +137,6 @@ new #[Title('Cheques')] class extends Component {
                                 {{ $cheque['payee_name'] }}
                             @endif
                         </td>
-                        @if ($company->usesPayroll())
-                            <td class="px-4 py-2 text-muted-foreground">
-                                @if ($cheque['pay_run_href'])
-                                    <a href="{{ $cheque['pay_run_href'] }}" wire:navigate class="underline">{{ $cheque['pay_run_no'] }}</a>
-                                @endif
-                            </td>
-                        @endif
                         <td class="px-4 py-2 text-muted-foreground">{{ $cheque['bank_name'] }}</td>
                         <td class="px-4 py-2 text-right font-mono">{{ number_format($cheque['amount_cents'] / 100, 2) }}</td>
                         <td class="px-4 py-2">
@@ -209,7 +162,7 @@ new #[Title('Cheques')] class extends Component {
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="{{ $company->usesPayroll() ? 8 : 7 }}" class="px-4 py-8 text-center text-muted-foreground">{{ __('No :plural yet.', ['plural' => mb_strtolower($j->cheque('plural'))]) }}</td></tr>
+                    <tr><td colspan="7" class="px-4 py-8 text-center text-muted-foreground">{{ __('No :plural yet.', ['plural' => mb_strtolower($j->cheque('plural'))]) }}</td></tr>
                 @endforelse
             </tbody>
         </table>

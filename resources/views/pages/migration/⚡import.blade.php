@@ -555,7 +555,7 @@ new #[Title('Import from QuickBooks')] class extends Component {
     @unless ($this->embedded)
         <flux:heading size="xl" level="1">{{ __('Import from QuickBooks') }}</flux:heading>
         <flux:text class="mb-4">
-            {{ __('Bring your QuickBooks company into MIZAN. Choose how much you want to import below.') }}
+            {{ __('Bring your QuickBooks company into MEZAN. Choose how much you want to import below.') }}
         </flux:text>
 
         {{-- Mode switch --}}

@@ -8,7 +8,7 @@
             <div class="flex w-full max-w-sm flex-col gap-2">
                 <a href="{{ route('home') }}" class="flex flex-col items-center gap-2 font-medium" wire:navigate>
                     <x-app-logo-icon class="text-[1.3rem]" />
-                    <span class="sr-only">{{ config('app.name', 'MIZAN') }}</span>
+                    <span class="sr-only">{{ config('app.name', 'MEZAN') }}</span>
                 </a>
                 <div class="flex flex-col gap-6">
                     {{ $slot }}

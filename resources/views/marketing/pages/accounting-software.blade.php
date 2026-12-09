@@ -10,7 +10,7 @@
             إدارة المنشأة تحتاج أرقاماً واضحة قبل أي قرار. ميزان نظام محاسبي سحابي يجمع حسابات منشأتك وفواتيرها وعملياتها المالية في مكان واحد، عشان تشوف وش لك ووش عليك بدون تشتت بين ملفات وأنظمة مختلفة.
         </p>
         <div class="mt-8 flex flex-col gap-3 sm:flex-row">
-            <a href="{{ $registerUrl }}" data-mizan-cta="accounting_software_hero" class="inline-flex h-12 items-center justify-center rounded-lg bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-glow">اطلب تفعيل حسابك</a>
+            <a href="{{ $registerUrl }}" data-mezan-cta="accounting_software_hero" class="inline-flex h-12 items-center justify-center rounded-lg bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-glow">اطلب تفعيل حسابك</a>
             <a href="{{ route('home') }}#features" class="inline-flex h-12 items-center justify-center rounded-lg border bg-card px-6 text-sm font-semibold text-navy">تعرّف على إمكانيات ميزان</a>
         </div>
     </div>

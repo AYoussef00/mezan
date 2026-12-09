@@ -6,7 +6,7 @@ it('encodes and decodes the five required ZATCA TLV tags', function () {
     $encoder = new TlvQrEncoder;
 
     $payload = $encoder->encode([
-        'seller_name' => 'MIZAN Trading',
+        'seller_name' => 'MEZAN Trading',
         'vat_number' => '300000000000003',
         'timestamp' => '2026-11-28T20:00:00Z',
         'invoice_total' => '115.00',
@@ -17,7 +17,7 @@ it('encodes and decodes the five required ZATCA TLV tags', function () {
 
     $tags = $encoder->decode($payload);
 
-    expect($tags[1])->toBe('MIZAN Trading')
+    expect($tags[1])->toBe('MEZAN Trading')
         ->and($tags[2])->toBe('300000000000003')
         ->and($tags[3])->toBe('2026-11-28T20:00:00Z')
         ->and($tags[4])->toBe('115.00')
@@ -30,7 +30,7 @@ it('includes invoice hash as tag 6 when provided', function () {
     $hash = base64_encode(hash('sha256', 'xml', true));
 
     $tags = $encoder->decode($encoder->encode([
-        'seller_name' => 'MIZAN',
+        'seller_name' => 'MEZAN',
         'vat_number' => '300000000000003',
         'timestamp' => '2026-11-28T20:00:00Z',
         'invoice_total' => '100.00',

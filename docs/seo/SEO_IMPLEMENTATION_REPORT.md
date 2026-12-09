@@ -1,4 +1,4 @@
-# MIZAN SEO Implementation Report
+# MEZAN SEO Implementation Report
 
 **Date:** 2026-11-29  
 **Architecture note:** Marketing is **Blade SSR**, not React/Inertia. No Inertia SSR was added (not applicable).
@@ -15,7 +15,7 @@
 - Dynamic `GET /robots.txt` (`RobotsController`) with absolute Sitemap URL
 - Dynamic `GET /sitemap.xml` (`SitemapController`) — public marketing URLs only
 - JSON-LD graph: Organization, WebSite, SoftwareApplication, WebPage, FAQPage (homepage)
-- Analytics stubs: `mizanTrack` + optional GA4/GTM when env IDs are set (no invented IDs)
+- Analytics stubs: `mezanTrack` + optional GA4/GTM when env IDs are set (no invented IDs)
 
 ### On-page / homepage
 - SEO title & description aligned to Saudi commercial intent

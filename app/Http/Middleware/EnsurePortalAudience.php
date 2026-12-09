@@ -2,8 +2,6 @@
 
 namespace App\Http\Middleware;
 
-use App\Enums\JurisdictionCapability;
-use App\Models\Company;
 use App\Models\Contact;
 use Closure;
 use Illuminate\Http\Request;
@@ -16,7 +14,7 @@ use Symfony\Component\HttpFoundation\Response;
  * asserts the signed-in contact actually belongs to the requested audience:
  *
  *   portal.audience:customer  → $contact->is_customer
- *   portal.audience:employee  → $contact->is_employee  (+ company supports payroll)
+ *   portal.audience:employee  → $contact->is_employee
  *
  * A contact flagged as both passes both gates (and may use both portals). This
  * keeps an employee-only contact out of the customer portal and a customer-only
@@ -42,17 +40,6 @@ class EnsurePortalAudience
         };
 
         abort_unless($allowed, 403);
-
-        // The employee portal exposes payroll artifacts, so it exists only for a
-        // company whose jurisdiction supports payroll (a US company has none).
-        if ($audience === 'employee') {
-            $company = app('current_company');
-
-            abort_unless(
-                $company instanceof Company && $company->supports(JurisdictionCapability::Payroll),
-                404,
-            );
-        }
 
         return $next($request);
     }

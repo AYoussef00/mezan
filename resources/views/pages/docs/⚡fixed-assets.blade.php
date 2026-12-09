@@ -8,10 +8,10 @@ new #[Title('Documentation — Fixed assets')] class extends Component {}; ?>
 <section class="w-full p-6">
     <x-pages::docs.layout
         :heading="__('Fixed assets')"
-        :subheading="__('Keep a register of the equipment, vehicles, and property your business owns, and let MIZAN depreciate it for you.')"
+        :subheading="__('Keep a register of the equipment, vehicles, and property your business owns, and let MEZAN depreciate it for you.')"
     >
         <flux:text>
-            {{ __('The Fixed assets register is where you record the long-lived things your business owns — equipment, vehicles, furniture, buildings. Each record keeps the cost, the in-service date, the depreciation details, and the accounts the asset uses, all in one place and separate from your day-to-day expenses. Once an asset is set up, MIZAN can draft its monthly depreciation for you. The examples below use our sample business, Demo Company Inc., and its Delivery Van.') }}
+            {{ __('The Fixed assets register is where you record the long-lived things your business owns — equipment, vehicles, furniture, buildings. Each record keeps the cost, the in-service date, the depreciation details, and the accounts the asset uses, all in one place and separate from your day-to-day expenses. Once an asset is set up, MEZAN can draft its monthly depreciation for you. The examples below use our sample business, Demo Company Inc., and its Delivery Van.') }}
         </flux:text>
 
         <flux:text>
@@ -50,17 +50,17 @@ new #[Title('Documentation — Fixed assets')] class extends Component {}; ?>
         <x-docs.figure
             src="{{ asset('docs/screenshots/fixed-assets/create.png') }}"
             alt="{{ __('The New asset form with Identification, Acquisition, GL accounts, Details, Depreciation, and Status sections, the Auto-generate monthly depreciation switch, and a Notes box above the Save asset button') }}"
-            caption="{{ __('The New asset form. Turn on “Auto-generate monthly depreciation” to have MIZAN draft the entries for you; the switch stays greyed out until the in-service date, useful life, and both depreciation accounts are set.') }}"
+            caption="{{ __('The New asset form. Turn on “Auto-generate monthly depreciation” to have MEZAN draft the entries for you; the switch stays greyed out until the in-service date, useful life, and both depreciation accounts are set.') }}"
         />
 
         <x-docs.callout type="tip">
-            {{ __('Choose a Category and MIZAN fills in the three accounts and a default useful life for you, so every vehicle or every computer is booked consistently. It only fills fields that are still empty, so anything you typed first stays put, and you can still override any field on the individual asset. Categories are set up under Settings → Lists → Asset categories — see Capital cost allowance below for the CCA class they can carry.') }}
+            {{ __('Choose a Category and MEZAN fills in the three accounts and a default useful life for you, so every vehicle or every computer is booked consistently. It only fills fields that are still empty, so anything you typed first stays put, and you can still override any field on the individual asset. Categories are set up under Settings → Lists → Asset categories — see Capital cost allowance below for the CCA class they can carry.') }}
         </x-docs.callout>
 
         {{-- ──────────────── Create an asset from a purchase ──────────────── --}}
         <flux:heading size="lg" class="mt-8">{{ __('Create an asset from a purchase') }}</flux:heading>
         <flux:text>
-            {{ __('When you buy an asset, you usually record the purchase first — as a bill, a cheque, or a journal entry — and code the line to a fixed-asset account. MIZAN can turn that line straight into an asset record so you do not retype the details.') }}
+            {{ __('When you buy an asset, you usually record the purchase first — as a bill, a cheque, or a journal entry — and code the line to a fixed-asset account. MEZAN can turn that line straight into an asset record so you do not retype the details.') }}
         </flux:text>
 
         <p><strong>{{ __('To create an asset from a purchase:') }}</strong></p>
@@ -83,7 +83,7 @@ new #[Title('Documentation — Fixed assets')] class extends Component {}; ?>
         {{-- ──────────────── Load an existing asset register ──────────────── --}}
         <flux:heading size="lg" class="mt-8">{{ __('Load an existing asset register') }}</flux:heading>
         <flux:text>
-            {{ __('If you are moving to MIZAN with assets you already own, you do not have to key each one in. An Owner can load the whole register — cost and accumulated depreciation to date, one asset per row — from a CSV file in the Opening balances workspace. It is the same importer the QuickBooks migration wizard uses, run on its own, so it also works for an organization that was created without an import and needs its history backfilled.') }}
+            {{ __('If you are moving to MEZAN with assets you already own, you do not have to key each one in. An Owner can load the whole register — cost and accumulated depreciation to date, one asset per row — from a CSV file in the Opening balances workspace. It is the same importer the QuickBooks migration wizard uses, run on its own, so it also works for an organization that was created without an import and needs its history backfilled.') }}
         </flux:text>
 
         <p><strong>{{ __('To import your asset register:') }}</strong></p>
@@ -106,7 +106,7 @@ new #[Title('Documentation — Fixed assets')] class extends Component {}; ?>
         </x-docs.callout>
 
         <x-docs.callout type="warning" heading="{{ __('Imported depreciation shows on the balance sheet, not on the asset card') }}">
-            {{ __('The Balance Sheet carries an imported asset at its correct net book value. The asset’s own Depreciation card, however, counts only depreciation entries MIZAN generated and you posted, so an imported asset shows Accumulated (as generated) 0.00 and a Net book value equal to its full cost. Before you turn on automatic depreciation for an imported asset, select Finalize & lock on the Opening balances page (or set a closing date at the conversion date): months ending on or before that date are then marked Locked and skipped, and MIZAN drafts only the months after your conversion. Without a lock it would draft every month back to the In-service date — depreciation the import has already recorded. Import CSV is unavailable while the workspace is finalized; select Un-finalize to load more.') }}
+            {{ __('The Balance Sheet carries an imported asset at its correct net book value. The asset’s own Depreciation card, however, counts only depreciation entries MEZAN generated and you posted, so an imported asset shows Accumulated (as generated) 0.00 and a Net book value equal to its full cost. Before you turn on automatic depreciation for an imported asset, select Finalize & lock on the Opening balances page (or set a closing date at the conversion date): months ending on or before that date are then marked Locked and skipped, and MEZAN drafts only the months after your conversion. Without a lock it would draft every month back to the In-service date — depreciation the import has already recorded. Import CSV is unavailable while the workspace is finalized; select Un-finalize to load more.') }}
         </x-docs.callout>
 
         <flux:text>
@@ -136,7 +136,7 @@ new #[Title('Documentation — Fixed assets')] class extends Component {}; ?>
         {{-- ──────────────────────── Automatic depreciation ──────────────────────── --}}
         <flux:heading size="lg" class="mt-8">{{ __('Automatic depreciation') }}</flux:heading>
         <flux:text>
-            {{ __('MIZAN can keep an asset depreciating on its own using the straight-line method: it spreads the depreciable base — the cost minus the salvage value — evenly across the useful life you entered. It follows a full-month convention: month one is the calendar month that contains the In-service date, with no proration by day, so an asset placed in service on the 28th still takes a whole month. Each night, MIZAN looks for months that have fully ended and drafts the depreciation entry for you, so you no longer have to remember it.') }}
+            {{ __('MEZAN can keep an asset depreciating on its own using the straight-line method: it spreads the depreciable base — the cost minus the salvage value — evenly across the useful life you entered. It follows a full-month convention: month one is the calendar month that contains the In-service date, with no proration by day, so an asset placed in service on the 28th still takes a whole month. Each night, MEZAN looks for months that have fully ended and drafts the depreciation entry for you, so you no longer have to remember it.') }}
         </flux:text>
 
         <p><strong>{{ __('To turn on automatic depreciation:') }}</strong></p>
@@ -153,10 +153,10 @@ new #[Title('Documentation — Fixed assets')] class extends Component {}; ?>
 
         <ul class="list-disc ps-6 space-y-1">
             <li>{{ __('Pending — a future month, or one whose draft has not been generated yet.') }}</li>
-            <li>{{ __('Draft — MIZAN has generated the journal entry; review and post it to record the depreciation.') }}</li>
+            <li>{{ __('Draft — MEZAN has generated the journal entry; review and post it to record the depreciation.') }}</li>
             <li>{{ __('Posted — the entry is posted; this month now counts toward accumulated depreciation and net book value.') }}</li>
             <li>{{ __('Voided — you voided the entry; that month is left as recorded and is not regenerated.') }}</li>
-            <li>{{ __('Locked — record manually — the month ends inside a closed period, so MIZAN will not touch it. Record it by hand instead.') }}</li>
+            <li>{{ __('Locked — record manually — the month ends inside a closed period, so MEZAN will not touch it. Record it by hand instead.') }}</li>
         </ul>
 
         <x-docs.figure
@@ -166,11 +166,11 @@ new #[Title('Documentation — Fixed assets')] class extends Component {}; ?>
         />
 
         <x-docs.callout type="note" heading="{{ __('What automatic depreciation does to your books') }}">
-            {{ __('MIZAN never posts depreciation behind your back. It creates one draft journal entry per month that debits the depreciation expense account and credits the accumulated depreciation account for the month’s amount — bundling every due asset onto the same entry, each line memoed with the asset’s number and name. Nothing reaches your reports until you open that draft and post it. Until then, the asset’s accumulated total and net book value reflect only the months you have already posted.') }}
+            {{ __('MEZAN never posts depreciation behind your back. It creates one draft journal entry per month that debits the depreciation expense account and credits the accumulated depreciation account for the month’s amount — bundling every due asset onto the same entry, each line memoed with the asset’s number and name. Nothing reaches your reports until you open that draft and post it. Until then, the asset’s accumulated total and net book value reflect only the months you have already posted.') }}
         </x-docs.callout>
 
         <x-docs.callout type="tip">
-            {{ __('Find the drafts under Accounting → Journal — each is dated the last day of the month and memoed “Monthly depreciation —” followed by the month, for example “Monthly depreciation — August 2026.” Open one, select Edit to check the amounts, then select Post entry. If you void a posted entry, the month stays Voided and is never regenerated. A draft journal entry has no Delete action in the app; if one is deleted through the API, MIZAN drafts its months again the next night.') }}
+            {{ __('Find the drafts under Accounting → Journal — each is dated the last day of the month and memoed “Monthly depreciation —” followed by the month, for example “Monthly depreciation — August 2026.” Open one, select Edit to check the amounts, then select Post entry. If you void a posted entry, the month stays Voided and is never regenerated. A draft journal entry has no Delete action in the app; if one is deleted through the API, MEZAN drafts its months again the next night.') }}
         </x-docs.callout>
 
         <x-docs.callout type="note" heading="{{ __('When a month is skipped') }}">
@@ -200,7 +200,7 @@ new #[Title('Documentation — Fixed assets')] class extends Component {}; ?>
         {{-- ──────────────────── Capital cost allowance ──────────────────── --}}
         <flux:heading size="lg" class="mt-8">{{ __('Capital cost allowance (Canada)') }}</flux:heading>
         <flux:text>
-            {{ __('Book depreciation is what you record above. Capital cost allowance (CCA) is the deduction the CRA allows instead, calculated by class at a fixed rate. For a Canadian organization, MIZAN links the two through asset categories: each category can carry a CCA class, and the T2125 report reads your register to fill in the year’s additions for each class.') }}
+            {{ __('Book depreciation is what you record above. Capital cost allowance (CCA) is the deduction the CRA allows instead, calculated by class at a fixed rate. For a Canadian organization, MEZAN links the two through asset categories: each category can carry a CCA class, and the T2125 report reads your register to fill in the year’s additions for each class.') }}
         </flux:text>
 
         <p><strong>{{ __('To set up CCA classes:') }}</strong></p>
@@ -243,7 +243,7 @@ new #[Title('Documentation — Fixed assets')] class extends Component {}; ?>
         {{-- ──────────────────────── Archive and delete ──────────────────────── --}}
         <flux:heading size="lg" class="mt-8">{{ __('Archive or delete an asset') }}</flux:heading>
         <flux:text>
-            {{ __('Use the Actions menu on an asset’s detail page to Archive it, or turn off the Active switch on its edit form — the two do the same thing. An archived asset drops out of the register unless you turn on “Show inactive,” and MIZAN stops drafting its depreciation while it is archived, but its history stays intact, which is the right choice for an asset you no longer track. Restore brings it back and resumes any months still uncovered. Delete takes the asset out of the app for good — it no longer appears in the register, even with “Show inactive” on, and the app warns that it cannot be undone through the UI — so reach for it only when you created an asset by mistake. A deleted asset’s Asset # stays taken, and saving another asset with that number fails, so give any replacement a new number.') }}
+            {{ __('Use the Actions menu on an asset’s detail page to Archive it, or turn off the Active switch on its edit form — the two do the same thing. An archived asset drops out of the register unless you turn on “Show inactive,” and MEZAN stops drafting its depreciation while it is archived, but its history stays intact, which is the right choice for an asset you no longer track. Restore brings it back and resumes any months still uncovered. Delete takes the asset out of the app for good — it no longer appears in the register, even with “Show inactive” on, and the app warns that it cannot be undone through the UI — so reach for it only when you created an asset by mistake. A deleted asset’s Asset # stays taken, and saving another asset with that number fails, so give any replacement a new number.') }}
         </flux:text>
 
         {{-- ──────────────────────── Related areas ──────────────────────── --}}

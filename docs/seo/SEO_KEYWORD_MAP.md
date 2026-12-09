@@ -1,4 +1,4 @@
-# MIZAN Keyword Map — Saudi Accounting SaaS
+# MEZAN Keyword Map — Saudi Accounting SaaS
 
 **Market:** Saudi Arabia (Arabic-first)  
 **Metrics note:** Search volumes, KD, CPC, and competitor traffic are **unverified**. Seed keywords only — validate in Google Keyword Planner / Search Console after property verification.

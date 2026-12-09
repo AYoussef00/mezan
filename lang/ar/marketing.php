@@ -18,7 +18,7 @@ return [
     'request_account' => 'ابدأ تجربتك المجانية',
     'start_trial' => 'ابدأ تجربتك المجانية',
     'request_activation' => 'اطلب تفعيل حسابك',
-    'learn_mizan' => 'تعرّف على mezan',
+    'learn_mezan' => 'تعرّف على mezan',
     'currency_suffix' => 'ر.س',
 
     'hero' => [

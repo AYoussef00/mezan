@@ -8,10 +8,10 @@
     @if (auth()->user()?->escape_goes_back) data-escape-back @endif
     data-escape-back-confirm="{{ __('Leave this page? Changes you haven\'t saved will be lost.') }}"
 >
-        <flux:sidebar sticky collapsible="mobile" class="mizan-sidebar border-e border-sidebar-border bg-sidebar">
+        <flux:sidebar sticky collapsible="mobile" class="mezan-sidebar border-e border-sidebar-border bg-sidebar">
             {{-- Company switcher lives outside flux:sidebar.header — that header is a
                  fixed 40px row and was overlapping the tall switcher with Dashboard. --}}
-            <div class="mizan-sidebar__brand-block shrink-0">
+            <div class="mezan-sidebar__brand-block shrink-0">
                 <livewire:company-switcher />
             </div>
 
@@ -34,8 +34,8 @@
 
                 <livewire:sidebar-nav />
 
-                <div class="mizan-sidebar__management mt-3 pt-3 border-t border-sidebar-border">
-                    <p class="mizan-sidebar__section-label px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider">
+                <div class="mezan-sidebar__management mt-3 pt-3 border-t border-sidebar-border">
+                    <p class="mezan-sidebar__section-label px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider">
                         {{ __('Management') }}
                     </p>
                     <flux:sidebar.group class="grid">

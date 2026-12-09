@@ -364,7 +364,7 @@ new #[Title('Documentation — Banking')] class extends Component {}; ?>
 
         <x-docs.callout type="note" heading="{{ __('What shows in the cheque list') }}">
             {{ __('The Cheques list gathers the cheques you write here alongside any printed payroll cheques, which link back to the pay run that produced them and cannot be duplicated from here. For a payment against a vendor bill, use Bill payments instead — those don’t appear here; see') }}
-            <a class="underline" href="{{ route('docs.vendors') }}" wire:navigate>{{ __('Vendors') }}</a>{{ __('. Cheques that were still outstanding when you switched to MIZAN belong in') }}
+            <a class="underline" href="{{ route('docs.vendors') }}" wire:navigate>{{ __('Vendors') }}</a>{{ __('. Cheques that were still outstanding when you switched to MEZAN belong in') }}
             <a class="underline" href="{{ route('docs.opening-balances') }}" wire:navigate>{{ __('Opening balances') }}</a>{{ __(', so they can clear on your first reconciliation.') }}
         </x-docs.callout>
 

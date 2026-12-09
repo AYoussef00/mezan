@@ -14,6 +14,7 @@ enum Section: string
     case Customers = 'customers';
     case Vendors = 'vendors';
     case Employees = 'employees';
+    case Hr = 'hr';
     case Payroll = 'payroll';
     case Inventory = 'inventory';
     case Accounting = 'accounting';
@@ -34,6 +35,7 @@ enum Section: string
             self::Customers => __('Customers'),
             self::Vendors => __('Vendors'),
             self::Employees => __('Employees'),
+            self::Hr => __('Human Resources'),
             self::Payroll => __('Payroll'),
             self::Inventory => __('Inventory'),
             self::Accounting => __('Accounting'),
@@ -56,6 +58,7 @@ enum Section: string
             self::Customers => __('Customers, estimates, sales orders, invoices, credit memos and receipts.'),
             self::Vendors => __('Vendors, bills and bill payments.'),
             self::Employees => __('Employees and reimbursements.'),
+            self::Hr => __('Human resources: profiles, org structure, contracts, leave, attendance and custody.'),
             self::Payroll => __('Payroll setup, pay runs, payroll cheques and remittance reports.'),
             self::Inventory => __('Stock on hand and inventory adjustments.'),
             self::Accounting => __('Chart of accounts, journal and fixed assets.'),
@@ -103,6 +106,7 @@ enum Section: string
             'donations', 'donation-receipts', 'grants' => [self::Fundraising],
             'recurring' => [self::Customers, self::Vendors],
             'employees', 'reimbursements' => [self::Employees],
+            'hr' => [self::Hr],
             'payroll', 'pay-runs', 'payroll-schedules', 'payroll-cheques', 'time-entries', 'time-off-policies', 'time-off-requests' => [self::Payroll],
             'inventory' => [self::Inventory],
             'accounts', 'journal', 'journal-entry-templates', 'recurring-journal', 'assets', 'opening-balances' => [self::Accounting],

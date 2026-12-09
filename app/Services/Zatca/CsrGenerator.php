@@ -21,13 +21,13 @@ final class CsrGenerator
         }
 
         $serial = $settings->egSSerialNumber() ?: sprintf(
-            '1-MIZAN|2-%s|3-%s',
+            '1-MEZAN|2-%s|3-%s',
             preg_replace('/\s+/', '', $settings->sellerName()) ?: 'Device',
             bin2hex(random_bytes(4)),
         );
 
         $env = $settings->environment();
-        $solution = (string) config('zatca.csr.solution_name', 'MIZAN');
+        $solution = (string) config('zatca.csr.solution_name', 'MEZAN');
         $industry = (string) config('zatca.csr.industry', 'Accounting Software');
 
         // CN = EGS serial, O = seller, OU = VAT branch / org unit, C = SA

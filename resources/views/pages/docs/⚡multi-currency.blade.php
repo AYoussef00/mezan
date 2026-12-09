@@ -173,7 +173,7 @@ new #[Title('Documentation — Multi-currency')] class extends Component {}; ?>
 
         <flux:heading size="md" class="mt-6">{{ __('Opening balances in a foreign currency') }}</flux:heading>
         <flux:text>
-            {{ __('What a foreign customer or vendor already owed when you started using MIZAN is entered in their own currency. In the Opening Balances workspace, the row for a foreign contact carries a currency badge, you type the balance in that currency, and the footer totals everything as “Entered (home currency)”. The opening document locks its exchange rate exactly like a normal invoice or bill. See') }}
+            {{ __('What a foreign customer or vendor already owed when you started using MEZAN is entered in their own currency. In the Opening Balances workspace, the row for a foreign contact carries a currency badge, you type the balance in that currency, and the footer totals everything as “Entered (home currency)”. The opening document locks its exchange rate exactly like a normal invoice or bill. See') }}
             <a class="underline" href="{{ route('docs.opening-balances') }}" wire:navigate>{{ __('Opening balances') }}</a>{{ __('.') }}
         </flux:text>
         <flux:text>

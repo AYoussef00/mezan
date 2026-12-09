@@ -10,7 +10,7 @@ new #[Layout('layouts.onboarding'), Title('Account disabled')] class extends Com
 }; ?>
 
 @php
-    $email = (string) config('seo.contact_email', config('mail.from.address', 'hello@mizan.sa'));
+    $email = (string) config('seo.contact_email', config('mail.from.address', 'hello@mezan.sa'));
     $phone = (string) config('seo.contact_phone', '920000000');
 @endphp
 

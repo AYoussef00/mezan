@@ -33,7 +33,7 @@ class ExchangeRateHealthAlert extends Notification
     {
         $mail = (new MailMessage)
             ->error()
-            ->subject('MIZAN: exchange rates are stale')
+            ->subject('MEZAN: exchange rates are stale')
             ->greeting('Exchange rate fetch may be failing')
             ->line($this->report->reason);
 

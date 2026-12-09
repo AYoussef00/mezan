@@ -30,7 +30,7 @@ class ScheduledTaskFailedAlert extends Notification
     {
         $mail = (new MailMessage)
             ->error()
-            ->subject("MIZAN: scheduled task failed — {$this->command}")
+            ->subject("MEZAN: scheduled task failed — {$this->command}")
             ->greeting('A scheduled task failed')
             ->line("The scheduled command `{$this->command}` did not complete successfully.");
 

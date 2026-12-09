@@ -1,4 +1,4 @@
-# MIZAN SEO Audit — Phase Zero
+# MEZAN SEO Audit — Phase Zero
 
 **Date:** 2026-11-29  
 **Scope:** Public marketing surface (Saudi Arabic SaaS)  

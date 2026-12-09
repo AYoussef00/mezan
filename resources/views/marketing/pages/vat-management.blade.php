@@ -8,7 +8,7 @@
         <p class="mt-6 text-lg leading-9 text-muted-foreground">
             متابعة ضريبة القيمة المضافة تبدأ من سجلات واضحة للمبيعات والمشتريات. ميزان يوفّر أدوات لتنظيم ومتابعة بيانات الضريبة على عملياتك ضمن سجلاتك المالية.
         </p>
-        <a href="{{ $registerUrl }}" data-mizan-cta="vat_hero" class="mt-8 inline-flex h-12 items-center justify-center rounded-lg bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-glow">اطلب تفعيل حسابك</a>
+        <a href="{{ $registerUrl }}" data-mezan-cta="vat_hero" class="mt-8 inline-flex h-12 items-center justify-center rounded-lg bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-glow">اطلب تفعيل حسابك</a>
     </div>
 </section>
 

@@ -1,15 +1,22 @@
 <?php
 
+use App\Actions\Users\ImpersonateUser;
 use App\Actions\Users\ProvisionUser;
+use App\Enums\CompanyRole;
+use App\Enums\Section;
 use App\Enums\SecurityEvent;
 use App\Enums\SubscriptionBillingCycle;
 use App\Models\Company;
+use App\Models\Membership;
 use App\Models\SubscriptionPlan;
 use App\Models\User;
 use App\Services\Audit\SecurityLogRecorder;
+use App\Support\Auth\Impersonation;
 use Flux\Flux;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\Rule;
 use Livewire\Attributes\Computed;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -38,6 +45,18 @@ new #[Title('Users')] class extends Component {
     public string $subscription_ends_at = '';
 
     public string $billing_cycle = 'yearly';
+
+    #[Locked]
+    public ?int $sidebarUserId = null;
+
+    public string $sidebarUserName = '';
+
+    public string $sidebarCompanyId = '';
+
+    public bool $sidebarRestrict = false;
+
+    /** @var list<string> */
+    public array $sidebarSections = [];
 
     public function mount(Company $company): void
     {
@@ -100,6 +119,7 @@ new #[Title('Users')] class extends Component {
         $this->billing_cycle = SubscriptionBillingCycle::Yearly->value;
         $this->subscription_ends_at = now()->addYear()->toDateString();
         $this->resetPage();
+        unset($this->users);
 
         Flux::toast(
             variant: 'success',
@@ -107,6 +127,126 @@ new #[Title('Users')] class extends Component {
                 ? __(':name can sign in now. Sales invoice :invoice was posted.', ['name' => $user->name, 'invoice' => $invoiceNo])
                 : __(':name can sign in now and will land on company setup.', ['name' => $user->name]),
         );
+    }
+
+    public function loginAs(int $userId, ImpersonateUser $impersonator)
+    {
+        abort_unless(Auth::user()?->can('access-site-admin'), 404);
+        abort_if(Impersonation::isActive(), 403);
+
+        $target = $this->companyMember($userId);
+        abort_if($target->isDisabled(), 403);
+        abort_if($target->site_admin, 403);
+        abort_if(Auth::id() === $target->id, 403);
+
+        $impersonator->start(Auth::user(), $target, $this->company);
+
+        return $this->redirect(route('dashboard', ['company' => $this->company->slug]), navigate: false);
+    }
+
+    public function openSidebarAccess(int $userId): void
+    {
+        abort_unless(Auth::user()?->can('access-site-admin'), 404);
+
+        $user = $this->companyMember($userId);
+
+        $this->resetValidation();
+        $this->sidebarUserId = $user->id;
+        $this->sidebarUserName = $user->name;
+        $this->sidebarCompanyId = '';
+        $this->sidebarRestrict = false;
+        $this->sidebarSections = [];
+
+        $first = $user->companies()->orderBy('name')->first();
+        if ($first !== null) {
+            $this->sidebarCompanyId = (string) $first->id;
+            $this->loadSidebarMembershipState($user, $first);
+        }
+
+        Flux::modal('user-sidebar-access')->show();
+    }
+
+    public function updatedSidebarCompanyId(string $value): void
+    {
+        if ($this->sidebarUserId === null || $value === '') {
+            $this->sidebarRestrict = false;
+            $this->sidebarSections = [];
+
+            return;
+        }
+
+        $user = User::findOrFail($this->sidebarUserId);
+        $company = Company::findOrFail((int) $value);
+        abort_unless($user->belongsToCompany($company), 404);
+
+        $this->loadSidebarMembershipState($user, $company);
+    }
+
+    public function saveSidebarAccess(SecurityLogRecorder $recorder): void
+    {
+        abort_unless(Auth::user()?->can('access-site-admin'), 404);
+        abort_unless($this->sidebarUserId !== null, 404);
+
+        $validated = $this->validate([
+            'sidebarCompanyId' => ['required', 'integer', Rule::exists('companies', 'id')],
+            'sidebarRestrict' => ['boolean'],
+            'sidebarSections' => ['array'],
+            'sidebarSections.*' => [Rule::in(Section::values())],
+        ]);
+
+        if ($validated['sidebarRestrict'] && ($validated['sidebarSections'] ?? []) === []) {
+            $this->addError('sidebarSections', __('Select at least one section, or turn off the restriction.'));
+
+            return;
+        }
+
+        $user = User::findOrFail($this->sidebarUserId);
+        $company = Company::findOrFail((int) $validated['sidebarCompanyId']);
+        abort_unless($user->belongsToCompany($company), 404);
+
+        $membership = Membership::query()
+            ->where('company_id', $company->id)
+            ->where('user_id', $user->id)
+            ->firstOrFail();
+
+        $previous = $membership->allowed_sections;
+        $next = $validated['sidebarRestrict']
+            ? array_values(array_unique($validated['sidebarSections']))
+            : null;
+
+        $membership->forceFill(['allowed_sections' => $next])->save();
+
+        $recorder->record(SecurityEvent::UserUpdatedByAdmin, $user, metadata: [
+            'action' => 'sidebar_sections_updated',
+            'actor' => Auth::user()?->email,
+            'company_id' => $company->id,
+            'from_allowed_sections' => $previous,
+            'to_allowed_sections' => $next,
+            'via' => 'company_users_page',
+        ]);
+
+        Flux::modal('user-sidebar-access')->close();
+        unset($this->users);
+        Flux::toast(variant: 'success', text: __('Sidebar access updated for :name.', ['name' => $user->name]));
+    }
+
+    private function loadSidebarMembershipState(User $user, Company $company): void
+    {
+        $membership = Membership::query()
+            ->where('company_id', $company->id)
+            ->where('user_id', $user->id)
+            ->first();
+
+        if ($membership === null) {
+            $this->sidebarRestrict = false;
+            $this->sidebarSections = [];
+
+            return;
+        }
+
+        $this->sidebarRestrict = $membership->allowed_sections !== null;
+        $this->sidebarSections = $membership->allowed_sections
+            ?? array_map(fn (Section $s) => $s->value, Section::cases());
     }
 
     private function syncEndsFromCycle(): void
@@ -131,21 +271,88 @@ new #[Title('Users')] class extends Component {
             ->get();
     }
 
+    /**
+     * Members of this organization only — never other tenants' employees.
+     */
     #[Computed]
     public function users()
     {
         return User::query()
-            ->with(['subscriptionPlan', 'subscriptionInvoice'])
+            ->whereHas('companies', fn ($q) => $q->where('companies.id', $this->company->id))
+            ->with([
+                'subscriptionPlan',
+                'subscriptionInvoice',
+                'companies' => fn ($q) => $q->orderBy('name'),
+                'companyMemberships' => fn ($q) => $q->where('company_id', $this->company->id)->with('company'),
+            ])
             ->withCount('companies')
             ->when($this->search !== '', function ($query) {
                 $term = '%'.$this->search.'%';
                 $query->where(function ($inner) use ($term) {
                     $inner->where('name', 'like', $term)
-                        ->orWhere('email', 'like', $term);
+                        ->orWhere('email', 'like', $term)
+                        ->orWhere('phone', 'like', $term);
                 });
             })
             ->orderByDesc('id')
             ->paginate(25);
+    }
+
+    private function companyMember(int $userId): User
+    {
+        return User::query()
+            ->whereKey($userId)
+            ->whereHas('companies', fn ($q) => $q->where('companies.id', $this->company->id))
+            ->firstOrFail();
+    }
+
+    /**
+     * @return list<array{id: int, name: string}>
+     */
+    #[Computed]
+    public function sidebarCompanies(): array
+    {
+        if ($this->sidebarUserId === null) {
+            return [];
+        }
+
+        return User::find($this->sidebarUserId)
+            ?->companies()
+            ->orderBy('name')
+            ->get(['companies.id', 'companies.name'])
+            ->map(fn (Company $c) => ['id' => $c->id, 'name' => $c->name])
+            ->all() ?? [];
+    }
+
+    /**
+     * @return list<Section>
+     */
+    #[Computed]
+    public function sectionOptions(): array
+    {
+        return Section::cases();
+    }
+
+    /**
+     * @return list<array{company: string, role: string, restricted: bool}>
+     */
+    public function membershipRows(User $user): array
+    {
+        return $user->companyMemberships
+            ->sortBy(fn (Membership $m) => mb_strtolower((string) $m->company?->name))
+            ->values()
+            ->map(function (Membership $membership) {
+                $role = $membership->role instanceof CompanyRole
+                    ? $membership->role
+                    : CompanyRole::tryFrom((string) $membership->role);
+
+                return [
+                    'company' => $membership->company?->name ?? __('Unknown'),
+                    'role' => $role?->label() ?? (string) $membership->role,
+                    'restricted' => $membership->allowed_sections !== null,
+                ];
+            })
+            ->all();
     }
 }; ?>
 
@@ -153,7 +360,7 @@ new #[Title('Users')] class extends Component {
     <div class="mb-6">
         <flux:heading size="xl" level="1" data-test="page-title">{{ __('Users') }}</flux:heading>
         <flux:subheading>
-            {{ __('Create logins for new company owners. When they sign in, they go straight to company setup.') }}
+            {{ __('Members of this organization only. Review roles, subscription type, sidebar access, or sign in as a selected user.') }}
         </flux:subheading>
     </div>
 
@@ -231,48 +438,111 @@ new #[Title('Users')] class extends Component {
         <flux:input
             wire:model.live.debounce.300ms="search"
             :label="__('Search')"
-            placeholder="{{ __('Name or email') }}"
-            class="w-64"
+            placeholder="{{ __('Name, email, phone, or organization') }}"
+            class="w-full max-w-md"
             data-test="users-search"
         />
     </div>
 
     <div class="overflow-x-auto rounded-lg border border-border">
-        <table class="w-full text-sm">
+        <table class="w-full text-sm" data-test="users-table">
             <thead class="bg-muted">
                 <tr>
-                    <th class="px-4 py-2 text-left">{{ __('Name') }}</th>
-                    <th class="px-4 py-2 text-left">{{ __('Username (email)') }}</th>
+                    <th class="px-4 py-2 text-left">{{ __('User') }}</th>
+                    <th class="px-4 py-2 text-left">{{ __('Organizations & roles') }}</th>
                     <th class="px-4 py-2 text-left">{{ __('Status') }}</th>
+                    <th class="px-4 py-2 text-left">{{ __('Customer type') }}</th>
                     <th class="px-4 py-2 text-left">{{ __('Plan') }}</th>
-                    <th class="px-4 py-2 text-left">{{ __('Invoice') }}</th>
-                    <th class="px-4 py-2 text-left">{{ __('Ends') }}</th>
                     <th class="px-4 py-2 text-left">{{ __('Joined') }}</th>
+                    <th class="px-4 py-2 text-right">{{ __('Actions') }}</th>
                 </tr>
             </thead>
             <tbody class="divide-y divide-border">
                 @forelse ($this->users as $user)
-                    <tr data-test="user-row" class="hover:bg-muted/50">
-                        <td class="px-4 py-2 font-medium">
-                            {{ $user->name }}
-                            @if ($user->site_admin)
-                                <flux:badge size="sm" color="purple" class="ms-1">{{ __('Site admin') }}</flux:badge>
+                    @php($memberships = $this->membershipRows($user))
+                    <tr data-test="user-row" data-user-id="{{ $user->id }}" class="hover:bg-muted/50 @if($user->isDisabled()) opacity-60 @endif">
+                        <td class="px-4 py-3 align-top">
+                            <div class="font-medium">
+                                {{ $user->name }}
+                                @if ($user->site_admin)
+                                    <flux:badge size="sm" color="purple" class="ms-1">{{ __('Site admin') }}</flux:badge>
+                                @endif
+                            </div>
+                            <div class="text-muted-foreground">{{ $user->email }}</div>
+                            @if ($user->phone)
+                                <div class="text-xs text-muted-foreground tabular-nums">{{ $user->phone }}</div>
                             @endif
                         </td>
-                        <td class="px-4 py-2">{{ $user->email }}</td>
-                        <td class="px-4 py-2">
-                            @if ($user->subscriptionRequiresRenewal())
+                        <td class="px-4 py-3 align-top" data-test="user-memberships">
+                            @if ($memberships === [])
+                                <flux:badge size="sm" color="amber">{{ __('No organization') }}</flux:badge>
+                            @else
+                                <ul class="space-y-1.5">
+                                    @foreach ($memberships as $row)
+                                        <li class="flex flex-wrap items-center gap-1.5">
+                                            <span class="font-medium">{{ $row['company'] }}</span>
+                                            <flux:badge size="sm" color="zinc">{{ $row['role'] }}</flux:badge>
+                                            @if ($row['restricted'])
+                                                <flux:badge size="sm" color="amber" data-test="sidebar-restricted-badge">{{ __('Sidebar limited') }}</flux:badge>
+                                            @endif
+                                        </li>
+                                    @endforeach
+                                </ul>
+                            @endif
+                        </td>
+                        <td class="px-4 py-3 align-top">
+                            @if ($user->isDisabled())
+                                <flux:badge size="sm" color="red">{{ __('Disabled') }}</flux:badge>
+                            @elseif ($user->subscriptionRequiresRenewal())
                                 <flux:badge size="sm" color="red" data-test="status-expired">{{ __('Expired') }}</flux:badge>
                             @elseif ($user->companies_count === 0)
                                 <flux:badge size="sm" color="amber" data-test="status-pending-setup">{{ __('Pending setup') }}</flux:badge>
                             @else
-                                <flux:badge size="sm" color="green" data-test="status-active">{{ __('Has company') }}</flux:badge>
+                                <flux:badge size="sm" color="green" data-test="status-active">{{ __('Active') }}</flux:badge>
                             @endif
                         </td>
-                        <td class="px-4 py-2 text-muted-foreground">{{ $user->subscriptionPlan?->name ?? '—' }}</td>
-                        <td class="px-4 py-2 text-muted-foreground">{{ $user->subscriptionInvoice?->invoice_no ?? '—' }}</td>
-                        <td class="px-4 py-2 text-muted-foreground">{{ $user->subscription_ends_at?->format('Y-m-d') ?? '—' }}</td>
-                        <td class="px-4 py-2 text-muted-foreground">{{ $user->created_at?->timezone(config('app.timezone'))->format('Y-m-d') }}</td>
+                        <td class="px-4 py-3 align-top" data-test="user-customer-type">
+                            @if ($user->isPayingSubscriber())
+                                <flux:badge size="sm" color="green" data-test="customer-type-paying">{{ __('Paying subscriber') }}</flux:badge>
+                            @elseif ($user->isOnTrial())
+                                <flux:badge size="sm" color="amber" data-test="customer-type-trial">{{ __('Trial customer') }}</flux:badge>
+                            @else
+                                <flux:badge size="sm" color="zinc" data-test="customer-type-neither">{{ __('Neither') }}</flux:badge>
+                            @endif
+                        </td>
+                        <td class="px-4 py-3 align-top text-muted-foreground">
+                            <div>{{ $user->subscriptionPlan?->name ?? '—' }}</div>
+                            <div class="text-xs">{{ $user->subscription_ends_at?->format('Y-m-d') ?? '—' }}</div>
+                            @if ($user->subscriptionInvoice)
+                                <div class="text-xs">{{ $user->subscriptionInvoice->invoice_no }}</div>
+                            @endif
+                        </td>
+                        <td class="px-4 py-3 align-top text-muted-foreground">
+                            {{ $user->created_at?->timezone(config('app.timezone'))->format('Y-m-d') }}
+                        </td>
+                        <td class="px-4 py-3 align-top text-right" data-test="user-actions-cell">
+                            <flux:dropdown align="end">
+                                <flux:button variant="ghost" size="sm" icon="ellipsis-horizontal" data-test="user-actions" />
+
+                                <flux:menu>
+                                    <flux:menu.item
+                                        icon="bars-3"
+                                        wire:click="openSidebarAccess({{ $user->id }})"
+                                        data-test="edit-user-sidebar"
+                                        :disabled="$memberships === []"
+                                    >{{ __('Sidebar access') }}</flux:menu.item>
+
+                                    @if (! $user->site_admin && ! $user->isDisabled() && Auth::id() !== $user->id)
+                                        <flux:menu.item
+                                            icon="arrow-right-start-on-rectangle"
+                                            wire:click="loginAs({{ $user->id }})"
+                                            wire:confirm="{{ __('Sign in as :name? You will see the app exactly as they do for this organization.', ['name' => $user->name]) }}"
+                                            data-test="login-as-user"
+                                        >{{ __('Login as user') }}</flux:menu.item>
+                                    @endif
+                                </flux:menu>
+                            </flux:dropdown>
+                        </td>
                     </tr>
                 @empty
                     <tr>
@@ -286,4 +556,57 @@ new #[Title('Users')] class extends Component {
     <div class="mt-4">
         {{ $this->users->links() }}
     </div>
+
+    <flux:modal name="user-sidebar-access" class="max-w-lg">
+        <form wire:submit="saveSidebarAccess" class="space-y-6" data-test="user-sidebar-form">
+            <div>
+                <flux:heading size="lg">{{ __('Sidebar access') }}</flux:heading>
+                <flux:subheading>{{ $sidebarUserName }}</flux:subheading>
+            </div>
+
+            @if ($this->sidebarCompanies === [])
+                <flux:text class="text-sm text-muted-foreground">{{ __('This user does not belong to any company yet.') }}</flux:text>
+            @else
+                <flux:select wire:model.live="sidebarCompanyId" :label="__('Organization')" data-test="sidebar-company">
+                    @foreach ($this->sidebarCompanies as $org)
+                        <flux:select.option value="{{ $org['id'] }}">{{ $org['name'] }}</flux:select.option>
+                    @endforeach
+                </flux:select>
+
+                <flux:switch
+                    wire:model.live="sidebarRestrict"
+                    :label="__('Limit sidebar sections')"
+                    :description="__('When on, only the checked sections appear for this user in the selected organization.')"
+                    data-test="sidebar-restrict"
+                />
+
+                @if ($sidebarRestrict)
+                    <flux:fieldset>
+                        <flux:legend>{{ __('Visible sections') }}</flux:legend>
+                        <flux:description>{{ __('Unchecked sections are hidden from the sidebar and blocked by access control.') }}</flux:description>
+                        <div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            @foreach ($this->sectionOptions as $section)
+                                <flux:checkbox
+                                    wire:model="sidebarSections"
+                                    value="{{ $section->value }}"
+                                    :label="$section->label()"
+                                    data-test="sidebar-section-{{ $section->value }}"
+                                />
+                            @endforeach
+                        </div>
+                        <flux:error name="sidebarSections" />
+                    </flux:fieldset>
+                @endif
+            @endif
+
+            <div class="flex justify-end gap-2">
+                <flux:modal.close>
+                    <flux:button variant="filled">{{ __('Cancel') }}</flux:button>
+                </flux:modal.close>
+                @if ($this->sidebarCompanies !== [])
+                    <flux:button variant="primary" type="submit" data-test="sidebar-save">{{ __('Save') }}</flux:button>
+                @endif
+            </div>
+        </form>
+    </flux:modal>
 </section>

@@ -78,6 +78,19 @@ it('explains a quote and the financial statements as numbered steps', function (
         ->assertSee('الميزانية العمومية');
 });
 
+it('greets casual Arabic without listing invoices', function () {
+    config(['services.openai.key' => null, 'assistant.min_reply_ms' => 0]);
+
+    $user = User::factory()->create(['locale' => 'ar']);
+    $this->actingAs($user);
+
+    Livewire::test('platform-assistant')
+        ->set('draft', 'هلا حياك')
+        ->call('send')
+        ->assertSee('هلا فيك')
+        ->assertDontSee('شايف أحدث');
+});
+
 it('answers a greeting like a person when no AI key is configured', function () {
     config(['services.openai.key' => null, 'assistant.min_reply_ms' => 0]);
 

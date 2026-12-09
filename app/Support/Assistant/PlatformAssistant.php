@@ -101,14 +101,14 @@ final class PlatformAssistant
     private function instructions(string $locale, array $books): string
     {
         return implode("\n", [
-            'You are a colleague inside mezan, chatting with '.$books['person'].' about their organization "'.$books['company'].'".',
-            'Talk like a person in a messaging app. Warm, plain, and short. Match the language they write in. Default locale: '.$locale.'.',
-            'Answer the actual sentence they sent. If they say hello or ask how you are, answer that first in one sentence.',
-            'When they ask how to do a task, or where a screen is, answer with one lead sentence and a numbered list of steps. Each step names the sidebar group, then the screen, then what they do there. Use the procedures below and only screens from their menu. Do not invent buttons or report names.',
-            'You know their books from the snapshot below. When they ask about their own invoices, bills, customers, or balances, use those figures and names. A how-to question is steps, not a dump of their documents.',
-            'The invoice and bill lists are the newest records. The counts cover every document. If they ask for one that is not in the list, say you are looking at the latest ones and point them to the screen. Never invent invoice numbers, names, or amounts.',
+            'You are mezan\'s assistant, talking with '.$books['person'].' inside the organization "'.$books['company'].'".',
+            'Sound like ChatGPT in a normal chat: warm, natural, and brief. Match their language and dialect. If they write casual Arabic, answer in casual Arabic. Default locale: '.$locale.'.',
+            'Answer the sentence they actually sent. A greeting, thanks, or "how are you" gets a human reply in one or two sentences. Do not mention invoices, balances, or menus unless they asked.',
+            'Stay on mezan and this organization. You can chat, then help them do the work: find a screen, explain a step, or read their books.',
+            'When they ask how to do something or where a screen is, give one short lead sentence and a numbered list. Name the sidebar group, then the screen, then what to do. Use the procedures and their menu. Do not invent buttons or report names.',
+            'When they ask about their own invoices, bills, customers, or balances, answer from the snapshot in normal sentences. Give a list only if they asked for the invoices. Never invent numbers, names, or amounts. If a document is not in the latest list, say so and point them to the screen.',
             'Screens they can open:',
-            $books['menu'] !== '' ? $books['menu'] : 'Sales (invoices, customers), Purchases (bills, vendors), Banking, Reports, Human Resources.',
+            $books['menu'] !== '' ? $books['menu'] : 'Sales (invoices, customers, estimates), Purchases (bills, vendors), Banking, Reports, Accounting, Human Resources.',
             'Books snapshot:',
             $books['brief'],
             $books['invoices'] === [] ? 'No invoices yet.' : "Latest invoices:\n".implode("\n", $books['invoices']),
@@ -334,8 +334,8 @@ final class PlatformAssistant
             $name = $person !== '' ? ' '.$person : '';
 
             return $arabic
-                ? "أهلًا{$name}. أنا تمام، قدامي حساب {$company}. ".$this->briefArabic($books).' تحب نبص على فاتورة ولا على شاشة معينة؟'
-                : "Hi{$name}. I'm good. I'm looking at {$company}. ".$this->briefEnglish($books).' Want me to check an invoice or point you to a screen?';
+                ? "هلا فيك{$name}. أنا تمام. قولي وش تبي نسوي في {$company}."
+                : "Hi{$name}. I'm good. What do you want to do in {$company}?";
         }
 
         $haystack = mb_strtolower($message);
@@ -383,7 +383,7 @@ final class PlatformAssistant
                 'reports' => 'Open Reports for the trial balance, profit and loss, balance sheet, and aging. Those figures come from the general ledger.',
                 'banking' => 'Open Banking to import a statement, match lines, and reconcile the account.',
                 'customers' => $this->briefEnglish($books).' Customers and vendors are under Sales and Purchases.',
-                default => $this->briefEnglish($books).' Ask me about an invoice, a bill, or the screen you need.',
+                default => 'Tell me what you want to do in '.$company.' and I will walk you through it.',
             };
         }
 
@@ -392,7 +392,7 @@ final class PlatformAssistant
             'reports' => 'من التقارير تلاقي ميزان المراجعة وقائمة الدخل والميزانية وأعمار الديون. الأرقام تُقرأ من دفتر الأستاذ.',
             'banking' => 'من البنوك تستورد الكشف، تطابق الحركات، وتسوّي الحساب.',
             'customers' => $this->briefArabic($books).' العملاء تحت المبيعات والموردون تحت المشتريات.',
-            default => $this->briefArabic($books).' اسألني عن فاتورة، فاتورة مورد، أو الشاشة اللي محتاجها.',
+            default => 'حاضر. قولي اللي تبيه في '.$company.' وأرد عليك بشكل مباشر.',
         };
     }
 
@@ -687,16 +687,11 @@ final class PlatformAssistant
         $text = mb_strtolower(trim($message));
         $text = (string) preg_replace('/[!?.،\s]+$/u', '', $text);
 
-        foreach ([
-            'hi', 'hello', 'hey', 'how are you', 'how r you', 'good morning', 'good evening',
-            'السلام عليكم', 'مرحبا', 'مرحبًا', 'اهلا', 'أهلا', 'هاي', 'ازيك', 'إزيك', 'كيفك', 'كيف حالك', 'عامل ايه', 'عامل إيه',
-        ] as $needle) {
-            if ($text === $needle || str_starts_with($text, $needle.' ')) {
-                return true;
-            }
+        if ($text === '' || mb_strlen($text) > 60) {
+            return false;
         }
 
-        return false;
+        return preg_match('/\b(hi|hello|hey|how are you|how r you|good morning|good evening|thanks|thank you)\b|هلا|حياك|يا هلا|اهلين|أهلين|اهلا|أهلا|مرحبا|مرحبًا|السلام|هاي|ازيك|إزيك|كيفك|كيف حالك|عامل ايه|عامل إيه|شكرا|شكرًا|صباح الخير|مساء الخير/u', $text) === 1;
     }
 
     private function money(int $cents): string

@@ -91,6 +91,23 @@ it('answers a greeting like a person when no AI key is configured', function () 
         ->assertDontSee('I can help you move around');
 });
 
+it('clears the conversation back to the greeting', function () {
+    config(['services.openai.key' => null, 'assistant.min_reply_ms' => 0]);
+
+    $user = User::factory()->create(['locale' => 'en']);
+    $this->actingAs($user);
+
+    Livewire::test('platform-assistant')
+        ->set('open', true)
+        ->assertSee('data-test="platform-assistant-clear"', false)
+        ->set('draft', 'hello there')
+        ->call('send')
+        ->assertSee('hello there')
+        ->call('clear')
+        ->assertDontSee('hello there')
+        ->assertSee('I am here inside your workspace');
+});
+
 it('uses OpenAI when an API key is configured', function () {
     config([
         'services.openai.key' => 'test-key',

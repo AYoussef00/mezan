@@ -50,6 +50,14 @@ new class extends Component
         $this->open = false;
     }
 
+    public function clear(): void
+    {
+        $this->draft = '';
+        $this->messages = [$this->entry('assistant', $this->welcome())];
+        $this->remember();
+        $this->open = true;
+    }
+
     public function send(PlatformAssistant $assistant): void
     {
         $user = Auth::user();
@@ -235,19 +243,28 @@ new class extends Component
                     <p id="platform-assistant-title" class="platform-assistant__title">{{ __('mezan assistant') }}</p>
                     <p class="platform-assistant__subtitle">{{ __('Answers stay inside your signed-in workspace.') }}</p>
                 </div>
-                <button type="button" class="platform-assistant__icon-btn" wire:click="close" aria-label="{{ __('Close') }}">
-                    <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                        <path d="M5 5l10 10M15 5L5 15" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
-                    </svg>
-                </button>
+                <div class="platform-assistant__header-actions">
+                    <button type="button" class="platform-assistant__clear" wire:click="clear" data-test="platform-assistant-clear">
+                        {{ __('Clear chat') }}
+                    </button>
+                    <button type="button" class="platform-assistant__icon-btn" wire:click="close" aria-label="{{ __('Close') }}">
+                        <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                            <path d="M5 5l10 10M15 5L5 15" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+                        </svg>
+                    </button>
+                </div>
             </header>
 
             <div
                 class="platform-assistant__thread"
                 dir="{{ \App\Support\Locales::dir() }}"
                 data-test="platform-assistant-thread"
-                x-data="{ count: {{ count($messages) }} }"
-                x-effect="count; $nextTick(() => { $el.scrollTop = $el.scrollHeight })"
+                x-data
+                x-init="
+                    const pin = () => { $el.scrollTop = $el.scrollHeight }
+                    pin()
+                    new MutationObserver(() => pin()).observe($el, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style'] })
+                "
             >
                 @foreach ($this->transcript as $row)
                     @if ($row['type'] === 'day')
@@ -385,11 +402,35 @@ new class extends Component
             box-shadow: 0 18px 48px -24px rgba(11, 20, 26, 0.55);
         }
 
+        .platform-assistant__header-actions {
+            display: flex;
+            align-items: center;
+            gap: 0.2rem;
+            flex: none;
+        }
+
+        .platform-assistant__clear {
+            border: 1px solid rgba(247, 244, 238, 0.28);
+            background: transparent;
+            color: inherit;
+            border-radius: 999px;
+            padding: 0.28rem 0.65rem;
+            font: inherit;
+            font-size: 0.72rem;
+            line-height: 1.2;
+            white-space: nowrap;
+            cursor: pointer;
+        }
+
+        .platform-assistant__clear:hover {
+            background: rgba(247, 244, 238, 0.1);
+        }
+
         .platform-assistant__header {
             display: flex;
             align-items: flex-start;
             justify-content: space-between;
-            gap: 1rem;
+            gap: 0.75rem;
             padding: 0.95rem 1rem;
             border-bottom: 1px solid color-mix(in srgb, var(--foreground, #0a0e24) 8%, transparent);
             background: color-mix(in srgb, var(--mezan-midnight, #151b3d) 96%, white);
@@ -429,7 +470,11 @@ new class extends Component
         .platform-assistant__thread {
             flex: 1 1 auto;
             min-height: 0;
-            overflow: auto;
+            overflow-x: hidden;
+            overflow-y: auto;
+            scrollbar-gutter: stable;
+            scrollbar-width: thin;
+            scrollbar-color: rgba(17, 27, 33, 0.35) transparent;
             display: flex;
             flex-direction: column;
             justify-content: flex-start;
@@ -439,6 +484,15 @@ new class extends Component
             background-color: #efeae2;
             background-image: radial-gradient(rgba(17, 27, 33, 0.035) 0.6px, transparent 0.6px);
             background-size: 12px 12px;
+        }
+
+        .platform-assistant__thread::-webkit-scrollbar {
+            width: 8px;
+        }
+
+        .platform-assistant__thread::-webkit-scrollbar-thumb {
+            background: rgba(17, 27, 33, 0.35);
+            border-radius: 999px;
         }
 
         .platform-assistant__day {

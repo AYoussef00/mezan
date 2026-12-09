@@ -1705,6 +1705,7 @@
     "Classify products & services to group and filter them on sales forms. QuickBooks calls these Categories.": "صنّف المنتجات والخدمات لتجميعها وتصفيتها في نماذج المبيعات. QuickBooks يسميها Categories.",
     "Cleaning & Sanitation": "التنظيف والصرف الصحي",
     "Clear": "مسح",
+    "Clear chat": "مسح المحادثة",
     "Clear payee": "مسح مستفيد الدفع",
     "Clear the caches (php artisan config:cache, route:cache, view:cache), restart the worker, run php artisan integrity:check, then php artisan up.": "Clear the caches (php artisan config:cache, route:cache, view:cache), restart the worker, run php artisan integrity:check, then php artisan up.",
     "Cleared": "مُصفّى",

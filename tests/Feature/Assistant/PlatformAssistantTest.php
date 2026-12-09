@@ -55,6 +55,7 @@ it('answers from the local guide when no AI key is configured', function () {
     Livewire::test('platform-assistant')
         ->set('draft', 'فين الفواتير؟')
         ->call('send')
+        ->call('reply')
         ->assertSee('المبيعات');
 });
 
@@ -67,12 +68,14 @@ it('explains a quote and the financial statements as numbered steps', function (
     Livewire::test('platform-assistant')
         ->set('draft', 'ازاي اعمل عرض سعر؟')
         ->call('send')
+        ->call('reply')
         ->assertSee('1. افتح «مبيعات»')
         ->assertSee('عروض الأسعار');
 
     Livewire::test('platform-assistant')
         ->set('draft', 'فين القوائم المالية؟')
         ->call('send')
+        ->call('reply')
         ->assertSee('التقارير')
         ->assertSee('قائمة الدخل')
         ->assertSee('الميزانية العمومية');
@@ -87,6 +90,7 @@ it('greets casual Arabic without listing invoices', function () {
     Livewire::test('platform-assistant')
         ->set('draft', 'هلا حياك')
         ->call('send')
+        ->call('reply')
         ->assertSee('هلا فيك')
         ->assertDontSee('شايف أحدث');
 });
@@ -100,8 +104,27 @@ it('answers a greeting like a person when no AI key is configured', function () 
     Livewire::test('platform-assistant')
         ->set('draft', 'how are you?')
         ->call('send')
+        ->call('reply')
         ->assertSee("I'm good")
         ->assertDontSee('I can help you move around');
+});
+
+it('answers how many users belong to the company', function () {
+    config(['services.openai.key' => null, 'assistant.min_reply_ms' => 0]);
+
+    $user = User::factory()->create(['locale' => 'ar']);
+    $company = Company::factory()->create(['name' => 'Basmah']);
+    $company->members()->attach($user, ['role' => CompanyRole::Owner->value]);
+    app()->instance('current_company', $company);
+    $this->actingAs($user);
+
+    Livewire::test('platform-assistant')
+        ->set('draft', 'عاوز اعرف كام مستخدم عندي')
+        ->call('send')
+        ->assertSee('عاوز اعرف كام مستخدم عندي')
+        ->assertDontSee('عدد المستخدمين')
+        ->call('reply')
+        ->assertSee('عدد المستخدمين في Basmah هو 1');
 });
 
 it('clears the conversation back to the greeting', function () {
@@ -115,6 +138,7 @@ it('clears the conversation back to the greeting', function () {
         ->assertSee('data-test="platform-assistant-clear"', false)
         ->set('draft', 'hello there')
         ->call('send')
+        ->call('reply')
         ->assertSee('hello there')
         ->call('clear')
         ->assertDontSee('hello there')
@@ -140,5 +164,6 @@ it('uses OpenAI when an API key is configured', function () {
     Livewire::test('platform-assistant')
         ->set('draft', 'وين التقارير؟')
         ->call('send')
+        ->call('reply')
         ->assertSee('افتح شاشة التقارير');
 });

@@ -13,6 +13,8 @@ new class extends Component
 
     public string $draft = '';
 
+    public bool $awaitingReply = false;
+
     /** @var list<array{role: string, content: string, at?: string}> */
     public array $messages = [];
 
@@ -52,13 +54,14 @@ new class extends Component
 
     public function clear(): void
     {
+        $this->awaitingReply = false;
         $this->draft = '';
         $this->messages = [$this->entry('assistant', $this->welcome())];
         $this->remember();
         $this->open = true;
     }
 
-    public function send(PlatformAssistant $assistant): void
+    public function send(string $message = ''): void
     {
         $user = Auth::user();
 
@@ -66,15 +69,15 @@ new class extends Component
             return;
         }
 
-        $message = trim($this->draft);
+        $message = trim($message !== '' ? $message : $this->draft);
 
-        if ($message === '') {
+        if ($message === '' || $this->awaitingReply) {
             return;
         }
 
-        $this->validate([
-            'draft' => ['required', 'string', 'max:1000'],
-        ]);
+        if (mb_strlen($message) > 1000) {
+            return;
+        }
 
         $key = 'platform-assistant:'.$user->id;
 
@@ -85,6 +88,7 @@ new class extends Component
                     ? 'وصلت للحد اللحظي. جرّب مرة ثانية بعد دقيقة.'
                     : 'You have reached the short limit. Try again in a minute.',
             );
+            $this->draft = '';
             $this->remember();
 
             return;
@@ -92,17 +96,38 @@ new class extends Component
 
         RateLimiter::hit($key, 60);
 
-        $history = $this->messages;
         $this->messages[] = $this->entry('user', $message);
+        $this->messages = array_slice($this->messages, -30);
         $this->draft = '';
+        $this->awaitingReply = true;
+        $this->remember();
+        $this->open = true;
+    }
 
+    public function reply(PlatformAssistant $assistant): void
+    {
+        $user = Auth::user();
+
+        if ($user === null || ! $user->assistant_enabled || ! $this->awaitingReply) {
+            return;
+        }
+
+        $this->awaitingReply = false;
+
+        $last = $this->messages[array_key_last($this->messages)] ?? null;
+
+        if (! is_array($last) || ($last['role'] ?? '') !== 'user') {
+            return;
+        }
+
+        $history = array_slice($this->messages, 0, -1);
         $company = app()->bound('current_company')
             ? app('current_company')
             : $user->currentCompany;
 
         $started = microtime(true);
-        $reply = $assistant->reply(
-            $message,
+        $answer = $assistant->reply(
+            (string) $last['content'],
             $history,
             (string) ($user->locale ?: app()->getLocale()),
             $company,
@@ -113,8 +138,7 @@ new class extends Component
             usleep((int) round($wait * 1_000_000));
         }
 
-        $this->messages[] = $this->entry('assistant', $reply);
-
+        $this->messages[] = $this->entry('assistant', $answer);
         $this->messages = array_slice($this->messages, -30);
         $this->remember();
         $this->open = true;
@@ -284,26 +308,44 @@ new class extends Component
                         </div>
                     @endif
                 @endforeach
-                <div class="platform-assistant__row platform-assistant__row--in" wire:loading.flex wire:target="send" data-test="assistant-typing">
+                <div class="platform-assistant__row platform-assistant__row--in" wire:loading.flex wire:target="reply" data-test="assistant-typing">
                     <div class="platform-assistant__bubble platform-assistant__typing" dir="ltr" aria-label="{{ __('Typing') }}">
                         <span class="platform-assistant__dots"><i></i><i></i><i></i></span>
                     </div>
                 </div>
             </div>
 
-            <form class="platform-assistant__composer" wire:submit="send" dir="{{ \App\Support\Locales::dir() }}">
+            <form
+                class="platform-assistant__composer"
+                dir="{{ \App\Support\Locales::dir() }}"
+                x-data="{ busy: false }"
+                x-on:submit.prevent="
+                    if (busy) return
+                    const text = $refs.draft.value.trim()
+                    if (text === '') return
+                    busy = true
+                    $refs.draft.value = ''
+                    try {
+                        await $wire.send(text)
+                        await $wire.reply()
+                    } finally {
+                        busy = false
+                    }
+                "
+            >
                 <label class="sr-only" for="platform-assistant-draft">{{ __('Message') }}</label>
                 <textarea
                     id="platform-assistant-draft"
+                    x-ref="draft"
                     wire:model="draft"
                     rows="1"
                     maxlength="1000"
                     dir="auto"
                     placeholder="{{ __('Ask about a screen or a task') }}"
                     data-test="platform-assistant-input"
-                    wire:keydown.enter.prevent="send"
+                    x-on:keydown.enter.prevent="if (! $event.shiftKey) $el.form.requestSubmit()"
                 ></textarea>
-                <button type="submit" class="platform-assistant__send" wire:loading.attr="disabled" wire:target="send" data-test="platform-assistant-send" aria-label="{{ __('Send') }}">
+                <button type="submit" class="platform-assistant__send" x-bind:disabled="busy" wire:loading.attr="disabled" wire:target="reply" data-test="platform-assistant-send" aria-label="{{ __('Send') }}">
                     <svg viewBox="0 0 24 24" aria-hidden="true">
                         <path d="M3.4 11.2 20.2 4.3c.8-.3 1.6.5 1.3 1.3l-6.9 16.8c-.3.8-1.4.9-1.9.2l-3.6-5.1-5.1-3.6c-.7-.5-.6-1.6.2-1.9Z" fill="currentColor"/>
                     </svg>

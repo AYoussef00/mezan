@@ -135,6 +135,7 @@ final class PlatformAssistant
                 'menu' => '',
                 'invoices' => [],
                 'bills' => [],
+                'userCount' => 0,
             ];
         }
 
@@ -146,6 +147,7 @@ final class PlatformAssistant
         $customers = $this->contactCount($company, 'is_customer');
         $vendors = $this->contactCount($company, 'is_vendor');
         $employees = $this->employeeCount($company);
+        $users = $this->userCount($company);
 
         $countText = $counts === []
             ? 'no invoices yet'
@@ -161,10 +163,12 @@ final class PlatformAssistant
                 'Invoices by status: '.$countText,
                 'Open invoice balance (posted and partial, unpaid portion): '.$openDue.' '.$currency,
                 'Customers: '.$customers.' · Vendors: '.$vendors.($employees !== null ? ' · Employees: '.$employees : ''),
+                'Users who can sign in: '.$users,
             ])),
             'menu' => $this->menu($company, $user),
             'invoices' => $invoices,
             'bills' => $bills,
+            'userCount' => $users,
         ];
     }
 
@@ -274,6 +278,11 @@ final class PlatformAssistant
             ->count();
     }
 
+    private function userCount(Company $company): int
+    {
+        return (int) $company->members()->count();
+    }
+
     private function employeeCount(Company $company): ?int
     {
         try {
@@ -336,8 +345,16 @@ final class PlatformAssistant
             $name = $person !== '' ? ' '.$person : '';
 
             return $arabic
-                ? "هلا فيك{$name}. أنا تمام. قولي وش تبي نسوي في {$company}."
+                ? "هلا فيك. أنا تمام. قولي وش تبي نسوي في {$company}."
                 : "Hi{$name}. I'm good. What do you want to do in {$company}?";
+        }
+
+        if ($this->asksForUserCount($message)) {
+            $count = (int) ($books['userCount'] ?? 0);
+
+            return $arabic
+                ? 'عدد المستخدمين في '.$company.' هو '.$count.'.'
+                : $company.' has '.$count.' signed-in '.($count === 1 ? 'user' : 'users').'.';
         }
 
         $haystack = mb_strtolower($message);
@@ -681,7 +698,17 @@ final class PlatformAssistant
             'Journal: Accounting → Journal. Debits must equal credits, then post.',
             'Banking: Banking → Bank register → import statement → match → reconcile.',
             'HR: Human Resources → employee profiles, contracts, leave, attendance, payroll, custody.',
+            'Users: the signed-in user count in the snapshot answers "how many users".',
         ]);
+    }
+
+    private function asksForUserCount(string $message): bool
+    {
+        $text = mb_strtolower($message);
+        $aboutUsers = preg_match('/مستخدم|يوزر|\busers?\b/u', $text) === 1;
+        $aboutCount = preg_match('/كم|كام|عدد|how many|count/u', $text) === 1;
+
+        return $aboutUsers && $aboutCount;
     }
 
     private function isGreeting(string $message): bool

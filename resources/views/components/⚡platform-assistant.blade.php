@@ -92,12 +92,19 @@ new class extends Component
             ? app('current_company')
             : $user->currentCompany;
 
-        $this->messages[] = $this->entry('assistant', $assistant->reply(
+        $started = microtime(true);
+        $reply = $assistant->reply(
             $message,
             $history,
             (string) ($user->locale ?: app()->getLocale()),
-            $company?->name,
-        ));
+            $company,
+        );
+        $wait = max(0, ((int) config('assistant.min_reply_ms', 1100)) / 1000 - (microtime(true) - $started));
+        if ($wait > 0) {
+            usleep((int) round($wait * 1_000_000));
+        }
+
+        $this->messages[] = $this->entry('assistant', $reply);
 
         $this->messages = array_slice($this->messages, -30);
         $this->remember();
@@ -259,6 +266,11 @@ new class extends Component
                         </div>
                     @endif
                 @endforeach
+                <div class="platform-assistant__row platform-assistant__row--in" wire:loading.flex wire:target="send" data-test="assistant-typing">
+                    <div class="platform-assistant__bubble platform-assistant__typing" dir="ltr" aria-label="{{ __('Typing') }}">
+                        <span class="platform-assistant__dots"><i></i><i></i><i></i></span>
+                    </div>
+                </div>
             </div>
 
             <form class="platform-assistant__composer" wire:submit="send" dir="{{ \App\Support\Locales::dir() }}">
@@ -552,6 +564,39 @@ new class extends Component
         .platform-assistant__bubble[dir="rtl"] .platform-assistant__time {
             float: left;
             margin: 0.15rem 0.45rem 0 0;
+        }
+
+        .platform-assistant__typing {
+            min-width: 3.4rem;
+            padding: 0.55rem 0.75rem;
+        }
+
+        .platform-assistant__dots {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.22rem;
+            height: 0.7rem;
+        }
+
+        .platform-assistant__dots i {
+            width: 0.38rem;
+            height: 0.38rem;
+            border-radius: 999px;
+            background: #667781;
+            animation: platform-assistant-dot 1.1s infinite ease-in-out;
+        }
+
+        .platform-assistant__dots i:nth-child(2) {
+            animation-delay: 0.15s;
+        }
+
+        .platform-assistant__dots i:nth-child(3) {
+            animation-delay: 0.3s;
+        }
+
+        @keyframes platform-assistant-dot {
+            0%, 80%, 100% { opacity: 0.25; transform: translateY(0); }
+            40% { opacity: 1; transform: translateY(-2px); }
         }
 
         .platform-assistant__composer {

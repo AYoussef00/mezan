@@ -47,7 +47,7 @@ it('sits on the right in English and the left in Arabic, with the mezan mark', f
 });
 
 it('answers from the local guide when no AI key is configured', function () {
-    config(['services.anthropic.key' => null]);
+    config(['services.openai.key' => null, 'assistant.min_reply_ms' => 0]);
 
     $user = User::factory()->create(['locale' => 'ar']);
     $this->actingAs($user);
@@ -58,12 +58,16 @@ it('answers from the local guide when no AI key is configured', function () {
         ->assertSee('المبيعات');
 });
 
-it('uses Claude when an API key is configured', function () {
-    config(['services.anthropic.key' => 'test-key', 'services.anthropic.base_url' => 'https://api.anthropic.com']);
+it('uses OpenAI when an API key is configured', function () {
+    config([
+        'services.openai.key' => 'test-key',
+        'services.openai.base_url' => 'https://api.openai.com/v1',
+        'assistant.min_reply_ms' => 0,
+    ]);
 
     Http::fake([
-        'api.anthropic.com/*' => Http::response([
-            'content' => [['type' => 'text', 'text' => 'افتح شاشة التقارير.']],
+        'api.openai.com/*' => Http::response([
+            'choices' => [['message' => ['content' => 'افتح شاشة التقارير.']]],
         ]),
     ]);
 

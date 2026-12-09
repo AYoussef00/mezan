@@ -2,43 +2,49 @@
 
 namespace App\Support\Assistant;
 
+use App\Models\Company;
+use App\Models\Invoice;
+use App\Scopes\CompanyScope;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
- * Signed-in product assistant. Uses Anthropic when a key is configured,
- * and a local guide otherwise so the panel still answers without a key.
+ * Signed-in product assistant. Uses OpenAI when a key is configured, with a
+ * snapshot of the current organization's invoices, and a local guide otherwise.
  */
 final class PlatformAssistant
 {
     /**
      * @param  list<array{role: string, content: string}>  $history
      */
-    public function reply(string $message, array $history, string $locale, ?string $companyName): string
+    public function reply(string $message, array $history, string $locale, ?Company $company): string
     {
-        $key = (string) config('services.anthropic.key');
+        $key = (string) config('services.openai.key');
 
         if ($key !== '') {
-            $remote = $this->askClaude($key, $message, $history, $locale, $companyName);
+            $remote = $this->askOpenAi($key, $message, $history, $locale, $company);
 
             if ($remote !== null) {
                 return $remote;
             }
         }
 
-        return $this->localGuide($message, $locale, $companyName);
+        return $this->localGuide($message, $locale, $company?->name);
     }
 
     /**
      * @param  list<array{role: string, content: string}>  $history
      */
-    private function askClaude(string $key, string $message, array $history, string $locale, ?string $companyName): ?string
+    private function askOpenAi(string $key, string $message, array $history, string $locale, ?Company $company): ?string
     {
-        $messages = [];
+        $messages = [[
+            'role' => 'system',
+            'content' => $this->instructions($locale, $company),
+        ]];
 
         foreach (array_slice($history, -8) as $turn) {
-            if (! in_array($turn['role'], ['user', 'assistant'], true) || $turn['content'] === '') {
+            if (! in_array($turn['role'] ?? '', ['user', 'assistant'], true) || ($turn['content'] ?? '') === '') {
                 continue;
             }
 
@@ -50,28 +56,16 @@ final class PlatformAssistant
 
         $messages[] = ['role' => 'user', 'content' => $message];
 
-        $company = $companyName !== null && $companyName !== ''
-            ? "The signed-in organization is \"{$companyName}\"."
-            : 'No organization is selected.';
-
         try {
-            $response = Http::withHeaders([
-                'x-api-key' => $key,
-                'anthropic-version' => '2023-06-01',
-                'content-type' => 'application/json',
-            ])->timeout(25)->post(rtrim((string) config('services.anthropic.base_url'), '/').'/v1/messages', [
-                'model' => (string) config('insights.ai.model', 'claude-sonnet-4-6'),
-                'max_tokens' => 700,
-                'system' => implode("\n", [
-                    'You are the in-app assistant for mezan, an Arabic-first cloud accounting platform.',
-                    'Help the signed-in user navigate accounting, invoices, bills, banking, reports, and the HR module (employees, contracts, leave, attendance, custody, payroll).',
-                    'Reply in the same language the user writes in. Default locale: '.$locale.'.',
-                    $company,
-                    'Do not invent balances, invoice numbers, or tax figures. If a number is not in the conversation, say you can point them to the screen instead of guessing.',
-                    'Keep answers short, concrete, and professional. No markdown headings.',
-                ]),
-                'messages' => $messages,
-            ]);
+            $response = Http::withToken($key)
+                ->acceptJson()
+                ->timeout(30)
+                ->post(rtrim((string) config('services.openai.base_url'), '/').'/chat/completions', [
+                    'model' => (string) config('services.openai.model', 'gpt-4o-mini'),
+                    'temperature' => 0.7,
+                    'max_tokens' => 700,
+                    'messages' => $messages,
+                ]);
 
             if (! $response->successful()) {
                 Log::warning('Platform assistant request failed.', ['status' => $response->status()]);
@@ -79,7 +73,7 @@ final class PlatformAssistant
                 return null;
             }
 
-            $text = $response->json('content.0.text');
+            $text = $response->json('choices.0.message.content');
 
             return is_string($text) && trim($text) !== '' ? trim($text) : null;
         } catch (Throwable $exception) {
@@ -87,6 +81,83 @@ final class PlatformAssistant
 
             return null;
         }
+    }
+
+    private function instructions(string $locale, ?Company $company): string
+    {
+        $name = $company?->name ?: 'the signed-in organization';
+
+        return implode("\n", [
+            'You are the in-app assistant for mezan, sitting with a colleague who uses the accounting system.',
+            'Talk like a person: warm, plain, and brief. Two to six sentences. No markdown headings, no bullet walls unless they asked for a list.',
+            'Reply in the same language the user writes in. Default locale: '.$locale.'.',
+            'Help them find the screen and explain how mezan works: sales invoices, bills, customers, vendors, banking, reports, and human resources (employees, contracts, leave, attendance, custody, payroll).',
+            'The organization in front of them is "'.$name.'". Use only the snapshot below for numbers, names, and invoice facts.',
+            'If an invoice or figure is not in the snapshot, say you are looking at the latest invoices and point them to Sales for the full list. Never invent invoice numbers, totals, or balances.',
+            'Snapshot:',
+            $this->snapshot($company),
+        ]);
+    }
+
+    private function snapshot(?Company $company): string
+    {
+        if ($company === null) {
+            return 'No organization is selected.';
+        }
+
+        $currency = (string) ($company->currency_code ?: '');
+        $invoices = Invoice::query()
+            ->withoutGlobalScope(CompanyScope::class)
+            ->where('company_id', $company->id)
+            ->with('contact:id,display_name')
+            ->orderByDesc('invoice_date')
+            ->orderByDesc('id')
+            ->limit(25)
+            ->get([
+                'id', 'contact_id', 'invoice_no', 'invoice_date', 'due_date', 'status',
+                'total_cents', 'amount_paid_cents', 'currency_code',
+            ]);
+
+        $counts = Invoice::query()
+            ->withoutGlobalScope(CompanyScope::class)
+            ->where('company_id', $company->id)
+            ->selectRaw('status, count(*) as aggregate')
+            ->groupBy('status')
+            ->pluck('aggregate', 'status');
+
+        $lines = [
+            'Name: '.$company->name,
+            'Home currency: '.($currency !== '' ? $currency : 'unset'),
+            'Invoice counts by status: '.($counts->isEmpty() ? 'none' : $counts->map(fn ($count, $status) => $status.': '.$count)->implode(', ')),
+            'Latest invoices (newest first, up to 25):',
+        ];
+
+        if ($invoices->isEmpty()) {
+            $lines[] = 'This organization has no invoices yet. They are created under Sales.';
+
+            return implode("\n", $lines);
+        }
+
+        foreach ($invoices as $invoice) {
+            $contact = $invoice->contact;
+            $customer = $contact?->display_name ?: 'No customer';
+            $total = number_format(((int) $invoice->total_cents) / 100, 2, '.', '');
+            $paid = number_format(((int) $invoice->amount_paid_cents) / 100, 2, '.', '');
+            $money = $invoice->currency_code ?: $currency;
+            $lines[] = sprintf(
+                '- %s | %s | %s | due %s | %s | total %s %s | paid %s',
+                $invoice->invoice_no ?: '#'.$invoice->id,
+                $customer,
+                optional($invoice->invoice_date)->toDateString() ?: 'no date',
+                optional($invoice->due_date)->toDateString() ?: 'no due date',
+                $invoice->status?->value ?? 'unknown',
+                $total,
+                $money,
+                $paid,
+            );
+        }
+
+        return implode("\n", $lines);
     }
 
     private function localGuide(string $message, string $locale, ?string $companyName): string

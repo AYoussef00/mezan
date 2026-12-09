@@ -83,6 +83,13 @@ return [
         'base_url' => env('ANTHROPIC_BASE_URL', 'https://api.anthropic.com'),
     ],
 
+    // In-app assistant. Without a key the chat falls back to short local guidance.
+    'openai' => [
+        'key' => env('OPENAI_API_KEY'),
+        'model' => env('OPENAI_MODEL', 'gpt-4o-mini'),
+        'base_url' => env('OPENAI_BASE_URL', 'https://api.openai.com/v1'),
+    ],
+
     'stripe' => [
         // Platform-level credentials. Per-company funds flow through Stripe Connect
         // (companies link their own account); we never store a company's secret key.

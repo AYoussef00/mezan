@@ -155,16 +155,24 @@ new class extends Component
                 $previousDay = $day;
             }
 
+            $content = (string) ($message['content'] ?? '');
+
             $rows[] = [
                 'type' => 'message',
                 'role' => (string) ($message['role'] ?? 'assistant'),
-                'content' => (string) ($message['content'] ?? ''),
+                'content' => $content,
+                'dir' => $this->messageDir($content),
                 'time' => $this->timeLabel($at),
                 'iso' => $at ?? '',
             ];
         }
 
         return $rows;
+    }
+
+    private function messageDir(string $content): string
+    {
+        return preg_match('/\p{Arabic}/u', $content) === 1 ? 'rtl' : 'ltr';
     }
 
     private function dayLabel(?string $at): string
@@ -244,7 +252,7 @@ new class extends Component
                             'platform-assistant__row--out' => $row['role'] === 'user',
                             'platform-assistant__row--in' => $row['role'] !== 'user',
                         ])>
-                            <div class="platform-assistant__bubble" dir="auto">
+                            <div class="platform-assistant__bubble" dir="{{ $row['dir'] }}">
                                 <span class="platform-assistant__text">{{ $row['content'] }}</span>
                                 <time class="platform-assistant__time" datetime="{{ $row['iso'] }}">{{ $row['time'] }}</time>
                             </div>
@@ -455,7 +463,7 @@ new class extends Component
             color: #111b21;
             font-size: 0.92rem;
             line-height: 1.35;
-            text-align: start;
+            text-align: left;
             white-space: pre-wrap;
             overflow-wrap: anywhere;
             box-shadow: 0 1px 0.5px rgba(11, 20, 26, 0.13);
@@ -501,8 +509,21 @@ new class extends Component
             clip-path: polygon(100% 0, 0 0, 100% 100%);
         }
 
+        .platform-assistant__bubble[dir="ltr"],
+        .platform-assistant__bubble[dir="ltr"] .platform-assistant__text {
+            direction: ltr;
+            text-align: left;
+        }
+
+        .platform-assistant__bubble[dir="rtl"],
+        .platform-assistant__bubble[dir="rtl"] .platform-assistant__text {
+            direction: rtl;
+            text-align: right;
+        }
+
         .platform-assistant__text {
-            unicode-bidi: plaintext;
+            display: inline;
+            unicode-bidi: isolate;
         }
 
         .platform-assistant__time {

@@ -274,7 +274,7 @@ composer install
 npm install
 cp .env.example .env
 php artisan key:generate
-php artisan migrate --seed     # dev/QA only — seeds a demo site admin (test@example.com / password); refuses to run in production
+php artisan migrate --seed     # dev/QA only — seeds a demo site admin (admin@gmail.com / password123098); refuses to run in production
 php artisan storage:link       # serve uploaded logos / attachments
 composer run dev               # server + queue worker + pail + vite, all in one
 ```

@@ -25,7 +25,7 @@ new #[Title('Documentation — Site administration')] class extends Component {}
         </flux:text>
 
         <flux:text>
-            {{ __('There are only two ways to become one. The very first person to register on a fresh install is made the site admin automatically, so the platform can always be bootstrapped; that first sign-up also ignores the New registrations switch and the sign-up rate limit. After that, an existing site admin grants the flag from the Users page with Make admin (see Grant or revoke site admin below). In the seeded demo, test@example.com / password is already a site admin, so once you enrol that account in two-factor you can explore the portal right after php artisan migrate --seed.') }}
+            {{ __('There are only two ways to become one. The very first person to register on a fresh install is made the site admin automatically, so the platform can always be bootstrapped; that first sign-up also ignores the New registrations switch and the sign-up rate limit. After that, an existing site admin grants the flag from the Users page with Make admin (see Grant or revoke site admin below). In the seeded demo, admin@gmail.com / password123098 is already a site admin, so once you enrol that account in two-factor you can explore the portal right after php artisan migrate --seed.') }}
         </flux:text>
 
         <p><strong>{{ __('To open the Site Admin portal:') }}</strong></p>

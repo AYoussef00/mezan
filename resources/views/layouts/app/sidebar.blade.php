@@ -213,6 +213,10 @@
 
         {{ $slot }}
 
+        @auth
+            <livewire:platform-assistant />
+        @endauth
+
         @persist('toast')
             <flux:toast.group>
                 <flux:toast />

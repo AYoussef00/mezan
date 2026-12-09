@@ -7,8 +7,9 @@ use Database\Seeders\DemoCompanySeeder;
 use Illuminate\Support\Facades\App;
 
 /**
- * Both seeders create a `test@example.com` / `password` platform site admin,
- * so they must refuse to run against a production database (a launch backdoor
+ * AdminUserSeeder creates an `admin@gmail.com` platform site admin, and
+ * DemoCompanySeeder still creates `test@example.com` / `password`. Both
+ * must refuse to run against a production database (a launch backdoor
  * if `migrate --seed` were ever run there). In production the site admin is
  * instead bootstrapped by the first registered user.
  */
@@ -43,7 +44,7 @@ it('seeds the demo site admin outside production', function () {
 
     (new DatabaseSeeder)->run();
 
-    $admin = User::query()->where('email', 'test@example.com')->first();
+    $admin = User::query()->where('email', AdminUserSeeder::EMAIL)->first();
     expect($admin)->not->toBeNull()
         ->and($admin->site_admin)->toBeTrue();
 });

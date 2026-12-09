@@ -11,8 +11,8 @@ use Illuminate\Database\Seeder;
 /**
  * Local/QA platform admin.
  *
- *   Email:    test@example.com
- *   Password: password
+ *   Email:    admin@gmail.com
+ *   Password: password123098
  *
  *   php artisan db:seed --class=AdminUserSeeder
  *
@@ -21,9 +21,9 @@ use Illuminate\Database\Seeder;
  */
 class AdminUserSeeder extends Seeder
 {
-    public const EMAIL = 'test@example.com';
+    public const EMAIL = 'admin@gmail.com';
 
-    public const PASSWORD = 'password';
+    public const PASSWORD = 'password123098';
 
     public function run(): void
     {
@@ -35,7 +35,7 @@ class AdminUserSeeder extends Seeder
 
         $user = User::query()->firstOrNew(['email' => self::EMAIL]);
         $user->fill([
-            'name' => 'Test User',
+            'name' => 'Admin',
             'password' => self::PASSWORD,
             'email_verified_at' => $user->email_verified_at ?? now(),
         ]);

@@ -9531,5 +9531,10 @@
     "“Committed balance” starts from today's book cash — cheques written but not yet cleared are already deducted — and adds open invoices, open bills, and post-dated entries already in the ledger (a post-dated cheque, a future-dated bank charge). Invoices land when they are realistically expected: overdue balances are counted now, and the rest are pushed out by how late your customers typically pay (:delay). Receivables overdue by more than :days days are left out. “With run-rate” adds an estimate of ongoing operations from your recent net operating cash, so it already reflects recurring activity.": "«Committed balance» يبدأ من نقد دفاتر اليوم — الشيكات المكتوبة غير المصفوفة مخصومة — ويضيف فواتير وكمبيالات مفتوحة وقيوداً مؤرّخة مسبقاً في الأستاذ (شيك مؤجّل أو رسوم بنك مستقبلية). الفواتير عند توقعها: المتأخر يُحسب الآن والباقي يُؤجّل بتأخر عملائك المعتاد (:delay). مدينون متأخرون أكثر من :days يوماً يُستبعدون. «With run-rate» يضيف تقدير العمليات الجارية من صافي النقد التشغيلي الأخير فيعكس النشاط المتكرر.",
     "“Opening balance” means three different things in MEZAN, and it pays to land on the right one. The first is the Opening balance (optional) field on the New account dialog — a one-off starting figure for a single bank, loan, or equipment account, described under": "«Opening balance» يعني ثلاثة أمور مختلفة في MEZAN، والصواب اختيار المعنى. الأول حقل Opening balance (optional) في New account dialog — رقم افتتاحي لمرة لبنك أو قرض أو معدات، موضح تحت",
     "“Prior period” compares to the immediately preceding period of the same length — last month, last quarter, last year. “Prior year” compares to the same dates one calendar year earlier. The exact dates are shown in the report subtitle.": "«Prior period» يقارن بالفترة السابقة مباشرة بنفس الطول — الشهر أو الربع أو السنة الماضية. «Prior year» بنفس التواريخ قبل سنة تقويمية. التواريخ الدقيقة في عنوان التقرير الفرعي.",
-    "…": "…"
+    "…": "…",
+    "mezan assistant": "مساعد ميزان",
+    "Answers stay inside your signed-in workspace.": "الإجابات تبقى داخل مساحة عملك بعد تسجيل الدخول.",
+    "Ask about a screen or a task": "اسأل عن شاشة أو مهمة",
+    "Sending": "جارٍ الإرسال",
+    "Assistant": "المساعد"
 }

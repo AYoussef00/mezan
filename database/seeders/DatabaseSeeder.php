@@ -11,9 +11,9 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        // The seeded test user is a site admin with the well-known factory
-        // password ('password'), so this seeder must never touch a production
-        // database — in production the first registered user is granted the role
+        // The seeded admin is a site admin with a known local password, so this
+        // seeder must never touch a production database — in production the
+        // first registered user is granted the role
         // instead (see App\Actions\Fortify\CreateNewUser).
         if (app()->environment('production')) {
             throw new \RuntimeException(

@@ -253,7 +253,7 @@ new class extends Component
                             'platform-assistant__row--in' => $row['role'] !== 'user',
                         ])>
                             <div class="platform-assistant__bubble" dir="{{ $row['dir'] }}">
-                                <span class="platform-assistant__text">{{ $row['content'] }}</span>
+                                <p class="platform-assistant__text" dir="{{ $row['dir'] }}">{{ $row['content'] }}</p>
                                 <time class="platform-assistant__time" datetime="{{ $row['iso'] }}">{{ $row['time'] }}</time>
                             </div>
                         </div>
@@ -271,6 +271,7 @@ new class extends Component
                     dir="auto"
                     placeholder="{{ __('Ask about a screen or a task') }}"
                     data-test="platform-assistant-input"
+                    wire:keydown.enter.prevent="send"
                 ></textarea>
                 <button type="submit" class="platform-assistant__send" wire:loading.attr="disabled" wire:target="send" data-test="platform-assistant-send" aria-label="{{ __('Send') }}">
                     <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -463,7 +464,7 @@ new class extends Component
             color: #111b21;
             font-size: 0.92rem;
             line-height: 1.35;
-            text-align: left;
+            text-align: left !important;
             white-space: pre-wrap;
             overflow-wrap: anywhere;
             box-shadow: 0 1px 0.5px rgba(11, 20, 26, 0.13);
@@ -509,33 +510,38 @@ new class extends Component
             clip-path: polygon(100% 0, 0 0, 100% 100%);
         }
 
-        .platform-assistant__bubble[dir="ltr"],
         .platform-assistant__bubble[dir="ltr"] .platform-assistant__text {
-            direction: ltr;
-            text-align: left;
-        }
-
-        .platform-assistant__bubble[dir="rtl"],
-        .platform-assistant__bubble[dir="rtl"] .platform-assistant__text {
-            direction: rtl;
-            text-align: right;
-        }
-
-        .platform-assistant__text {
-            display: inline;
+            direction: ltr !important;
+            text-align: left !important;
             unicode-bidi: isolate;
         }
 
+        .platform-assistant__bubble[dir="rtl"] .platform-assistant__text {
+            direction: rtl !important;
+            text-align: right !important;
+            unicode-bidi: isolate;
+        }
+
+        .platform-assistant__text {
+            display: block;
+            margin: 0;
+            padding: 0;
+        }
+
         .platform-assistant__time {
-            float: inline-end;
-            margin-inline-start: 0.55rem;
-            margin-top: 0.28rem;
+            display: block;
+            clear: both;
+            float: none;
+            margin: 0.15rem 0 0;
             color: #667781;
             font-size: 0.68rem;
             line-height: 1;
+            text-align: right !important;
             white-space: nowrap;
-            position: relative;
-            top: 0.28rem;
+        }
+
+        .platform-assistant__bubble[dir="rtl"] .platform-assistant__time {
+            text-align: left !important;
         }
 
         .platform-assistant__composer {

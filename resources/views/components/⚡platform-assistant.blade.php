@@ -116,7 +116,11 @@ new class extends Component
 };
 ?>
 
-<div class="platform-assistant" data-test="platform-assistant">
+<div
+    @class(['platform-assistant', 'platform-assistant--rtl' => \App\Support\Locales::isRtl()])
+    data-test="platform-assistant"
+    data-side="{{ \App\Support\Locales::isRtl() ? 'right' : 'left' }}"
+>
     @if ($open)
         <section
             class="platform-assistant__panel"
@@ -126,7 +130,8 @@ new class extends Component
             data-test="platform-assistant-panel"
         >
             <header class="platform-assistant__header">
-                <div>
+                <div class="platform-assistant__brand">
+                    <img src="{{ asset(config('brand.logo_dark')) }}" alt="mezan" class="platform-assistant__wordmark">
                     <p id="platform-assistant-title" class="platform-assistant__title">{{ __('mezan assistant') }}</p>
                     <p class="platform-assistant__subtitle">{{ __('Answers stay inside your signed-in workspace.') }}</p>
                 </div>
@@ -175,10 +180,7 @@ new class extends Component
         data-test="platform-assistant-toggle"
     >
         <span class="platform-assistant__launcher-mark" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none">
-                <path d="M6 16.5V7.8A2.8 2.8 0 0 1 8.8 5h6.4A2.8 2.8 0 0 1 18 7.8v5.4A2.8 2.8 0 0 1 15.2 16H9.2L6 18.4V16.5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
-                <path d="M9 9.5h6M9 12.2h3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
-            </svg>
+            <img src="{{ asset(config('brand.logo_mark')) }}" alt="">
         </span>
         <span>{{ $open ? __('Hide') : __('Assistant') }}</span>
     </button>
@@ -188,12 +190,19 @@ new class extends Component
             position: fixed;
             z-index: 60;
             left: 1.25rem;
+            right: auto;
             bottom: 1.25rem;
             display: flex;
             flex-direction: column;
             align-items: flex-start;
             gap: 0.75rem;
             font-family: inherit;
+        }
+
+        .platform-assistant--rtl {
+            left: auto;
+            right: 1.25rem;
+            align-items: flex-end;
         }
 
         .platform-assistant__launcher {
@@ -216,11 +225,24 @@ new class extends Component
             width: 1.85rem;
             height: 1.85rem;
             border-radius: 999px;
-            background: color-mix(in srgb, var(--mezan-mint, #3ddc97) 88%, white);
-            color: var(--mezan-midnight, #151b3d);
+            background: #f7f4ee;
         }
 
-        .platform-assistant__launcher-mark svg,
+        .platform-assistant__launcher-mark img {
+            width: 0.85rem;
+            height: auto;
+        }
+
+        .platform-assistant__brand {
+            display: grid;
+            gap: 0.15rem;
+        }
+
+        .platform-assistant__wordmark {
+            height: 1.15rem;
+            width: auto;
+        }
+
         .platform-assistant__icon-btn svg {
             width: 1.05rem;
             height: 1.05rem;
@@ -370,13 +392,13 @@ new class extends Component
         @media (max-width: 640px) {
             .platform-assistant {
                 left: 0.75rem;
-                right: 0.75rem;
+                right: auto;
                 bottom: 0.75rem;
-                align-items: stretch;
             }
 
-            .platform-assistant__launcher {
-                align-self: flex-start;
+            .platform-assistant--rtl {
+                left: auto;
+                right: 0.75rem;
             }
         }
     </style>

@@ -125,8 +125,8 @@ new class extends Component
         $locale = Auth::user()?->locale ?: app()->getLocale();
 
         return $locale === 'ar'
-            ? 'أهلًا. أنا هنا داخل حسابك. اسألني عن فاتورة، رصيد، أو الشاشة اللي محتاجها.'
-            : 'Hi. I am here inside your workspace. Ask me about an invoice, a balance, or where to do something.';
+            ? 'أهلًا. أنا معك في الحساب ده. قولي اللي نفسك تعمله، ولو الحاجة محتاجة تفصيلة هسألك قبل ما أمشي في الخطوات.'
+            : 'Hi. I am here in this workspace. Tell me what you want to do, and if I need a detail I will ask before I walk you through it.';
     }
 
     /**

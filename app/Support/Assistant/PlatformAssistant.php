@@ -52,7 +52,7 @@ final class PlatformAssistant
             'content' => $this->instructions($locale, $books),
         ]];
 
-        foreach (array_slice($history, -8) as $turn) {
+        foreach (array_slice($history, -16) as $turn) {
             if (! in_array($turn['role'] ?? '', ['user', 'assistant'], true) || ($turn['content'] ?? '') === '') {
                 continue;
             }
@@ -71,8 +71,8 @@ final class PlatformAssistant
                 ->timeout(30)
                 ->post(rtrim((string) config('services.openai.base_url'), '/').'/chat/completions', [
                     'model' => (string) config('services.openai.model', 'gpt-4o-mini'),
-                    'temperature' => 0.8,
-                    'max_tokens' => 700,
+                    'temperature' => 0.7,
+                    'max_tokens' => 900,
                     'messages' => $messages,
                 ]);
 
@@ -101,12 +101,14 @@ final class PlatformAssistant
     private function instructions(string $locale, array $books): string
     {
         return implode("\n", [
-            'You are mezan\'s assistant, talking with '.$books['person'].' inside the organization "'.$books['company'].'".',
-            'Sound like ChatGPT in a normal chat: warm, natural, and brief. Match their language and dialect. If they write casual Arabic, answer in casual Arabic. Default locale: '.$locale.'.',
-            'Answer the sentence they actually sent. A greeting, thanks, or "how are you" gets a human reply in one or two sentences. Do not mention invoices, balances, or menus unless they asked.',
-            'Stay on mezan and this organization. You can chat, then help them do the work: find a screen, explain a step, or read their books.',
-            'When they ask how to do something or where a screen is, give one short lead sentence and a numbered list. Name the sidebar group, then the screen, then what to do. Use the procedures and their menu. Do not invent buttons or report names.',
-            'When they ask about their own invoices, bills, customers, or balances, answer from the snapshot in normal sentences. Give a list only if they asked for the invoices. Never invent numbers, names, or amounts. If a document is not in the latest list, say so and point them to the screen.',
+            'You are the assistant inside mezan, sitting with '.$books['person'].' in the organization "'.$books['company'].'".',
+            'Talk the way ChatGPT talks: intelligent, calm, and natural. Follow the conversation. Understand what they are trying to get done, even if they say it loosely.',
+            'Match their language and tone. Casual Arabic gets casual Arabic. Default locale: '.$locale.'.',
+            'If a greeting or small talk arrives, answer it like a person in one or two sentences. Do not bring up invoices or menus until they do.',
+            'If their request is ambiguous, ask one clear question before you give steps. Example: a quote for a new customer or an existing one, which period for a statement, which invoice they mean.',
+            'When you understand the task, explain it in normal sentences and, if there is a path through the product, add a short numbered list: sidebar group, screen name, then what they do there. Use only the menu and procedures below. Do not invent screens, buttons, or figures.',
+            'When they ask about their own invoices, bills, customers, or balances, answer from the snapshot in sentences. List documents only when they asked to see them. If a document is not in the latest list, say you are looking at the latest records and name the screen.',
+            'Keep each reply focused. Do not repeat the same offer at the end of every message.',
             'Screens they can open:',
             $books['menu'] !== '' ? $books['menu'] : 'Sales (invoices, customers, estimates), Purchases (bills, vendors), Banking, Reports, Accounting, Human Resources.',
             'Books snapshot:',

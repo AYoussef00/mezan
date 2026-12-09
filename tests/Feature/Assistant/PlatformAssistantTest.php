@@ -118,7 +118,7 @@ it('clears the conversation back to the greeting', function () {
         ->assertSee('hello there')
         ->call('clear')
         ->assertDontSee('hello there')
-        ->assertSee('I am here inside your workspace');
+        ->assertSee('I am here in this workspace');
 });
 
 it('uses OpenAI when an API key is configured', function () {

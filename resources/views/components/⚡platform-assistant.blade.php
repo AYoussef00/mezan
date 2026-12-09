@@ -1,8 +1,10 @@
 <?php
 
 use App\Support\Assistant\PlatformAssistant;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\RateLimiter;
+use Livewire\Attributes\Computed;
 use Livewire\Component;
 
 new class extends Component
@@ -11,7 +13,7 @@ new class extends Component
 
     public string $draft = '';
 
-    /** @var list<array{role: string, content: string}> */
+    /** @var list<array{role: string, content: string, at?: string}> */
     public array $messages = [];
 
     public function mount(): void
@@ -19,11 +21,21 @@ new class extends Component
         $stored = session($this->sessionKey(), []);
         $this->messages = is_array($stored) ? array_values($stored) : [];
 
+        $dirty = false;
+
+        foreach ($this->messages as $index => $message) {
+            if (! isset($message['at']) || $message['at'] === '') {
+                $this->messages[$index]['at'] = $this->stamp();
+                $dirty = true;
+            }
+        }
+
         if ($this->messages === []) {
-            $this->messages = [[
-                'role' => 'assistant',
-                'content' => $this->welcome(),
-            ]];
+            $this->messages = [$this->entry('assistant', $this->welcome())];
+            $dirty = true;
+        }
+
+        if ($dirty) {
             $this->remember();
         }
     }
@@ -59,12 +71,12 @@ new class extends Component
         $key = 'platform-assistant:'.$user->id;
 
         if (RateLimiter::tooManyAttempts($key, 20)) {
-            $this->messages[] = [
-                'role' => 'assistant',
-                'content' => app()->getLocale() === 'ar'
+            $this->messages[] = $this->entry(
+                'assistant',
+                app()->getLocale() === 'ar'
                     ? 'وصلت للحد اللحظي. جرّب مرة ثانية بعد دقيقة.'
                     : 'You have reached the short limit. Try again in a minute.',
-            ];
+            );
             $this->remember();
 
             return;
@@ -73,22 +85,19 @@ new class extends Component
         RateLimiter::hit($key, 60);
 
         $history = $this->messages;
-        $this->messages[] = ['role' => 'user', 'content' => $message];
+        $this->messages[] = $this->entry('user', $message);
         $this->draft = '';
 
         $company = app()->bound('current_company')
             ? app('current_company')
             : $user->currentCompany;
 
-        $this->messages[] = [
-            'role' => 'assistant',
-            'content' => $assistant->reply(
-                $message,
-                $history,
-                (string) ($user->locale ?: app()->getLocale()),
-                $company?->name,
-            ),
-        ];
+        $this->messages[] = $this->entry('assistant', $assistant->reply(
+            $message,
+            $history,
+            (string) ($user->locale ?: app()->getLocale()),
+            $company?->name,
+        ));
 
         $this->messages = array_slice($this->messages, -30);
         $this->remember();
@@ -102,6 +111,81 @@ new class extends Component
         return $locale === 'ar'
             ? 'مرحبًا. اسألني عن الفواتير، التقارير، البنوك، أو الموارد البشرية وأوجّهك للشاشة المناسبة.'
             : 'Hello. Ask me about invoices, reports, banking, or human resources and I will point you to the right screen.';
+    }
+
+    /**
+     * @return array{role: string, content: string, at: string}
+     */
+    private function entry(string $role, string $content): array
+    {
+        return [
+            'role' => $role,
+            'content' => $content,
+            'at' => $this->stamp(),
+        ];
+    }
+
+    private function stamp(): string
+    {
+        return now()->toIso8601String();
+    }
+
+    private function moment(?string $at): Carbon
+    {
+        return $at ? Carbon::parse($at) : now();
+    }
+
+    /**
+     * Rows for the thread: a date chip whenever the day changes, then the message.
+     *
+     * @return list<array{type: string, role?: string, content?: string, time?: string, iso?: string, label?: string}>
+     */
+    #[Computed]
+    public function transcript(): array
+    {
+        $rows = [];
+        $previousDay = null;
+
+        foreach ($this->messages as $message) {
+            $at = isset($message['at']) ? (string) $message['at'] : null;
+            $day = $this->moment($at)->toDateString();
+
+            if ($day !== $previousDay) {
+                $rows[] = ['type' => 'day', 'label' => $this->dayLabel($at)];
+                $previousDay = $day;
+            }
+
+            $rows[] = [
+                'type' => 'message',
+                'role' => (string) ($message['role'] ?? 'assistant'),
+                'content' => (string) ($message['content'] ?? ''),
+                'time' => $this->timeLabel($at),
+                'iso' => $at ?? '',
+            ];
+        }
+
+        return $rows;
+    }
+
+    private function dayLabel(?string $at): string
+    {
+        $moment = $this->moment($at);
+        $arabic = app()->getLocale() === 'ar';
+
+        if ($moment->isToday()) {
+            return $arabic ? 'اليوم' : 'Today';
+        }
+
+        if ($moment->isYesterday()) {
+            return $arabic ? 'أمس' : 'Yesterday';
+        }
+
+        return $moment->locale(app()->getLocale())->isoFormat($arabic ? 'D MMMM YYYY' : 'D MMM YYYY');
+    }
+
+    private function timeLabel(?string $at): string
+    {
+        return $this->moment($at)->locale(app()->getLocale())->isoFormat('h:mm A');
     }
 
     private function sessionKey(): string
@@ -142,31 +226,48 @@ new class extends Component
                 </button>
             </header>
 
-            <div class="platform-assistant__thread" data-test="platform-assistant-thread">
-                @foreach ($messages as $message)
-                    <div @class([
-                        'platform-assistant__bubble',
-                        'platform-assistant__bubble--user' => $message['role'] === 'user',
-                        'platform-assistant__bubble--assistant' => $message['role'] !== 'user',
-                    ])>
-                        {{ $message['content'] }}
-                    </div>
+            <div
+                class="platform-assistant__thread"
+                dir="{{ \App\Support\Locales::dir() }}"
+                data-test="platform-assistant-thread"
+                x-data="{ count: {{ count($messages) }} }"
+                x-effect="count; $nextTick(() => { $el.scrollTop = $el.scrollHeight })"
+            >
+                @foreach ($this->transcript as $row)
+                    @if ($row['type'] === 'day')
+                        <div class="platform-assistant__day">
+                            <span>{{ $row['label'] }}</span>
+                        </div>
+                    @else
+                        <div @class([
+                            'platform-assistant__row',
+                            'platform-assistant__row--out' => $row['role'] === 'user',
+                            'platform-assistant__row--in' => $row['role'] !== 'user',
+                        ])>
+                            <div class="platform-assistant__bubble" dir="auto">
+                                <span class="platform-assistant__text">{{ $row['content'] }}</span>
+                                <time class="platform-assistant__time" datetime="{{ $row['iso'] }}">{{ $row['time'] }}</time>
+                            </div>
+                        </div>
+                    @endif
                 @endforeach
             </div>
 
-            <form class="platform-assistant__composer" wire:submit="send">
+            <form class="platform-assistant__composer" wire:submit="send" dir="{{ \App\Support\Locales::dir() }}">
                 <label class="sr-only" for="platform-assistant-draft">{{ __('Message') }}</label>
                 <textarea
                     id="platform-assistant-draft"
                     wire:model="draft"
-                    rows="2"
+                    rows="1"
                     maxlength="1000"
+                    dir="auto"
                     placeholder="{{ __('Ask about a screen or a task') }}"
                     data-test="platform-assistant-input"
                 ></textarea>
-                <button type="submit" class="platform-assistant__send" wire:loading.attr="disabled" wire:target="send" data-test="platform-assistant-send">
-                    <span wire:loading.remove wire:target="send">{{ __('Send') }}</span>
-                    <span wire:loading wire:target="send">{{ __('Sending') }}</span>
+                <button type="submit" class="platform-assistant__send" wire:loading.attr="disabled" wire:target="send" data-test="platform-assistant-send" aria-label="{{ __('Send') }}">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M3.4 11.2 20.2 4.3c.8-.3 1.6.5 1.3 1.3l-6.9 16.8c-.3.8-1.4.9-1.9.2l-3.6-5.1-5.1-3.6c-.7-.5-.6-1.6.2-1.9Z" fill="currentColor"/>
+                    </svg>
                 </button>
             </form>
         </section>
@@ -251,16 +352,15 @@ new class extends Component
         }
 
         .platform-assistant__panel {
-            width: min(24.5rem, calc(100vw - 2.5rem));
-            height: min(34rem, calc(100vh - 7.5rem));
+            width: min(30rem, calc(100vw - 2rem));
+            height: min(44rem, calc(100vh - 6.25rem));
             display: flex;
             flex-direction: column;
             overflow: hidden;
-            border: 1px solid color-mix(in srgb, var(--foreground, #0a0e24) 10%, transparent);
             border-radius: 1.15rem;
-            background: var(--background, #f7f4ee);
-            color: var(--foreground, #0a0e24);
-            box-shadow: 0 24px 48px -28px color-mix(in srgb, var(--mezan-ink, #0a0e24) 55%, transparent);
+            background: #efeae2;
+            color: #111b21;
+            box-shadow: 0 18px 48px -24px rgba(11, 20, 26, 0.55);
         }
 
         .platform-assistant__header {
@@ -309,69 +409,162 @@ new class extends Component
             overflow: auto;
             display: flex;
             flex-direction: column;
-            gap: 0.65rem;
-            padding: 1rem;
+            gap: 0.35rem;
+            padding: 0.85rem 0.85rem 0.4rem;
+            background-color: #efeae2;
+            background-image: radial-gradient(rgba(17, 27, 33, 0.035) 0.6px, transparent 0.6px);
+            background-size: 12px 12px;
+        }
+
+        .platform-assistant__day {
+            align-self: center;
+            margin: 0.35rem 0 0.15rem;
+        }
+
+        .platform-assistant__day span {
+            display: inline-block;
+            padding: 0.28rem 0.7rem;
+            border-radius: 0.45rem;
+            background: #fff;
+            color: #54656f;
+            font-size: 0.75rem;
+            line-height: 1;
+            box-shadow: 0 1px 0.5px rgba(11, 20, 26, 0.13);
+        }
+
+        .platform-assistant__row {
+            display: flex;
+            max-width: 100%;
+        }
+
+        .platform-assistant__row--in {
+            justify-content: flex-start;
+        }
+
+        .platform-assistant__row--out {
+            justify-content: flex-end;
         }
 
         .platform-assistant__bubble {
-            max-width: 88%;
-            padding: 0.7rem 0.8rem;
-            border-radius: 0.9rem;
-            font-size: 0.875rem;
-            line-height: 1.55;
+            position: relative;
+            width: fit-content;
+            max-width: 82%;
+            margin: 0.1rem 0.35rem;
+            padding: 0.35rem 0.5rem 0.28rem 0.55rem;
+            border-radius: 0.5rem;
+            color: #111b21;
+            font-size: 0.92rem;
+            line-height: 1.35;
+            text-align: start;
             white-space: pre-wrap;
+            overflow-wrap: anywhere;
+            box-shadow: 0 1px 0.5px rgba(11, 20, 26, 0.13);
         }
 
-        .platform-assistant__bubble--assistant {
-            align-self: flex-start;
-            background: color-mix(in srgb, var(--mezan-mint, #3ddc97) 16%, var(--background, #fff));
-            border: 1px solid color-mix(in srgb, var(--mezan-emerald, #12b886) 22%, transparent);
+        .platform-assistant__row--in .platform-assistant__bubble {
+            background: #fff;
         }
 
-        .platform-assistant__bubble--user {
-            align-self: flex-end;
-            background: var(--mezan-midnight, #151b3d);
-            color: #f7f4ee;
+        .platform-assistant__row--out .platform-assistant__bubble {
+            background: #d9fdd3;
+        }
+
+        .platform-assistant__bubble::after {
+            content: "";
+            position: absolute;
+            top: 0;
+            width: 8px;
+            height: 13px;
+        }
+
+        .platform-assistant__thread[dir="ltr"] .platform-assistant__row--in .platform-assistant__bubble::after {
+            left: -6px;
+            background: #fff;
+            clip-path: polygon(100% 0, 0 0, 100% 100%);
+        }
+
+        .platform-assistant__thread[dir="ltr"] .platform-assistant__row--out .platform-assistant__bubble::after {
+            right: -6px;
+            background: #d9fdd3;
+            clip-path: polygon(0 0, 100% 0, 0 100%);
+        }
+
+        .platform-assistant__thread[dir="rtl"] .platform-assistant__row--in .platform-assistant__bubble::after {
+            right: -6px;
+            background: #fff;
+            clip-path: polygon(0 0, 100% 0, 0 100%);
+        }
+
+        .platform-assistant__thread[dir="rtl"] .platform-assistant__row--out .platform-assistant__bubble::after {
+            left: -6px;
+            background: #d9fdd3;
+            clip-path: polygon(100% 0, 0 0, 100% 100%);
+        }
+
+        .platform-assistant__text {
+            unicode-bidi: plaintext;
+        }
+
+        .platform-assistant__time {
+            float: inline-end;
+            margin-inline-start: 0.55rem;
+            margin-top: 0.28rem;
+            color: #667781;
+            font-size: 0.68rem;
+            line-height: 1;
+            white-space: nowrap;
+            position: relative;
+            top: 0.28rem;
         }
 
         .platform-assistant__composer {
-            display: grid;
-            grid-template-columns: 1fr auto;
-            gap: 0.5rem;
-            align-items: end;
-            padding: 0.75rem;
-            border-top: 1px solid color-mix(in srgb, var(--foreground, #0a0e24) 8%, transparent);
+            display: flex;
+            align-items: flex-end;
+            gap: 0.45rem;
+            padding: 0.55rem 0.6rem 0.65rem;
+            background: #f0f2f5;
         }
 
         .platform-assistant__composer textarea {
-            width: 100%;
+            flex: 1;
+            min-height: 2.6rem;
+            max-height: 6.5rem;
             resize: none;
-            border: 1px solid color-mix(in srgb, var(--foreground, #0a0e24) 14%, transparent);
-            border-radius: 0.8rem;
-            background: transparent;
-            color: inherit;
-            padding: 0.65rem 0.75rem;
+            border: 0;
+            border-radius: 1.3rem;
+            background: #fff;
+            color: #111b21;
+            padding: 0.7rem 0.9rem;
             font: inherit;
-            font-size: 0.875rem;
-            line-height: 1.4;
+            font-size: 0.92rem;
+            line-height: 1.35;
+            text-align: start;
         }
 
         .platform-assistant__composer textarea:focus {
-            outline: 2px solid color-mix(in srgb, var(--mezan-emerald, #12b886) 55%, transparent);
-            outline-offset: 1px;
+            outline: none;
         }
 
         .platform-assistant__send {
-            height: 2.5rem;
-            padding: 0 0.9rem;
+            display: grid;
+            place-items: center;
+            flex: none;
+            width: 2.6rem;
+            height: 2.6rem;
             border: 0;
-            border-radius: 0.8rem;
-            background: var(--mezan-emerald, #12b886);
-            color: #06281c;
-            font: inherit;
-            font-size: 0.8125rem;
-            font-weight: 650;
+            border-radius: 999px;
+            background: #00a884;
+            color: #fff;
             cursor: pointer;
+        }
+
+        .platform-assistant__send svg {
+            width: 1.15rem;
+            height: 1.15rem;
+        }
+
+        .platform-assistant__composer[dir="rtl"] .platform-assistant__send svg {
+            transform: scaleX(-1);
         }
 
         .platform-assistant__send:disabled {

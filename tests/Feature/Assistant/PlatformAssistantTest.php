@@ -58,6 +58,19 @@ it('answers from the local guide when no AI key is configured', function () {
         ->assertSee('المبيعات');
 });
 
+it('answers a greeting like a person when no AI key is configured', function () {
+    config(['services.openai.key' => null, 'assistant.min_reply_ms' => 0]);
+
+    $user = User::factory()->create(['locale' => 'en', 'name' => 'Sara']);
+    $this->actingAs($user);
+
+    Livewire::test('platform-assistant')
+        ->set('draft', 'how are you?')
+        ->call('send')
+        ->assertSee("I'm good")
+        ->assertDontSee('I can help you move around');
+});
+
 it('uses OpenAI when an API key is configured', function () {
     config([
         'services.openai.key' => 'test-key',

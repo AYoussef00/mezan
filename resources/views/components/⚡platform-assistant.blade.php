@@ -98,6 +98,7 @@ new class extends Component
             $history,
             (string) ($user->locale ?: app()->getLocale()),
             $company,
+            $user,
         );
         $wait = max(0, ((int) config('assistant.min_reply_ms', 1100)) / 1000 - (microtime(true) - $started));
         if ($wait > 0) {
@@ -116,8 +117,8 @@ new class extends Component
         $locale = Auth::user()?->locale ?: app()->getLocale();
 
         return $locale === 'ar'
-            ? 'مرحبًا. اسألني عن الفواتير، التقارير، البنوك، أو الموارد البشرية وأوجّهك للشاشة المناسبة.'
-            : 'Hello. Ask me about invoices, reports, banking, or human resources and I will point you to the right screen.';
+            ? 'أهلًا. أنا هنا داخل حسابك. اسألني عن فاتورة، رصيد، أو الشاشة اللي محتاجها.'
+            : 'Hi. I am here inside your workspace. Ask me about an invoice, a balance, or where to do something.';
     }
 
     /**

@@ -74,21 +74,21 @@ class InvoicePdfRenderer
     }
 
     /**
-     * The view for the layout the invoice's style prints with; the mono
-     * typewriter layout when there is no style.
+     * The view for the layout the invoice's style prints with; the classic
+     * invoice when there is no style.
      *
      * @param  array<string, mixed>  $data  from {@see data()}
      */
     private function view(array $data): string
     {
-        return ($data['style']->layout ?? InvoiceLayout::Mono)->view();
+        return ($data['style']->layout ?? InvoiceLayout::Classic)->view();
     }
 
     /**
      * The invoice's chosen style, else the company default. The explicit
      * company_id filter matters for queued contexts (e.g. email sending) where
      * the `current_company` global scope is not bound. Null when the company has
-     * no styles — the mono blade then renders.
+     * no styles — the classic blade then renders.
      */
     private function style(Company $company, Invoice $invoice): ?FormStyle
     {

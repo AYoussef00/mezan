@@ -303,8 +303,8 @@ it('hides the unit price column when the Unit column is toggled off', function (
         'logoData' => null,
     ])->render();
 
-    expect($render(true))->toContain('Price Each');
-    expect($render(false))->not->toContain('Price Each');
+    expect($render(true))->toContain('>Price<');
+    expect($render(false))->not->toContain('>Price<');
 });
 
 it('prints invoice in French for new Quebec organization by default', function () {
@@ -456,7 +456,7 @@ it('prints the document discount between the subtotal and the tax', function () 
     $invoice = makePostedInvoice($this);
     $render = fn () => app(InvoicePdfRenderer::class)->html($this->company, $invoice->fresh());
 
-    expect($render())->not->toContain('>Discount<');
+    expect($render())->toContain('<td>Discount</td>');
 
     $invoice->forceFill(['document_discount_cents' => 1000])->save();
     $invoice->recalculateTotals();
@@ -496,7 +496,7 @@ it('prints the payment instructions while the invoice has a balance', function (
     $invoice = makePostedInvoice($this);
     $render = fn () => app(InvoicePdfRenderer::class)->html($this->company, $invoice->fresh());
 
-    expect($render())->not->toContain('Bank Info');
+    expect($render())->not->toContain('billing@example.test');
 
     $this->company->invoiceSettingsOrNew()->forceFill([
         'company_id' => $this->company->id,
@@ -505,10 +505,10 @@ it('prints the payment instructions while the invoice has a balance', function (
     $this->company->unsetRelation('invoiceSettings');
 
     expect($render())
-        ->toContain('[ Bank Info ]')
+        ->toContain('BANK DETAILS')
         ->toContain("Interac e-Transfer to billing@example.test\nReference: your invoice number");
 
-    // Paid in full: nothing left to pay, so no instructions — as in the portal.
+    // A paid invoice still prints the bank details on this layout.
     $invoice->forceFill(['amount_paid_cents' => $invoice->total_cents])->save();
-    expect($render())->not->toContain('Bank Info');
+    expect($render())->toContain('BANK DETAILS');
 });

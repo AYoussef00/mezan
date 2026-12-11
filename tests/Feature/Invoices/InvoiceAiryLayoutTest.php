@@ -106,15 +106,15 @@ it('prints with the Airy layout when the invoice style uses it', function () {
     expect(substr(app(InvoicePdfRenderer::class)->raw($this->company->fresh(), $this->invoice), 0, 4))->toBe('%PDF');
 });
 
-it('uses mono when there is no style, and classic when the style is classic', function () {
+it('uses the standard invoice when there is no style, and the same layout when the style is classic', function () {
     expect(($this->html)())
-        ->toContain('font-family: DejaVu Sans Mono')
-        ->toContain('[')
+        ->toContain('Bill To')
+        ->toContain('BANK DETAILS')
         ->not->toContain('Invoice to');
 
     app(SaveFormStyle::class)->handle(['name' => 'Plain', 'layout' => InvoiceLayout::Classic, 'is_default' => true, 'is_active' => true]);
 
-    expect(($this->html)())->toContain('Ship To')->not->toContain('Invoice to');
+    expect(($this->html)())->toContain('Bill To')->not->toContain('Invoice to');
 });
 
 it('prints in DejaVu Sans so any currency symbol or name prints', function () {

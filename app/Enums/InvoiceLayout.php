@@ -26,7 +26,7 @@ enum InvoiceLayout: string
     public function description(): string
     {
         return match ($this) {
-            self::Classic => __('Boxed header, bill-to and ship-to side by side'),
+            self::Classic => __('Centered invoice title, VAT columns, bank details, and a client acknowledgment'),
             self::Airy => __('Open layout, logo top right, balance due'),
             self::Mono => __('Typewriter layout with bracket labels and clean totals'),
         };

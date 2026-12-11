@@ -113,7 +113,8 @@ it('keeps English invoice dates exactly as on main', function () {
 
     $html = app(InvoicePdfRenderer::class)->html($this->company, $invoice->fresh(['contact']));
 
-    expect($html)->toContain('3/4/2026')
+    expect($html)->toContain('4/March/2026')
+        ->and($html)->toContain('4/April/2026')
         ->and($html)->toContain('2026-04-04');
 });
 

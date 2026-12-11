@@ -3,6 +3,7 @@
 use App\Actions\Contacts\MergeContacts;
 use App\Actions\Sales\PostCustomerOpeningBalance;
 use App\Livewire\Concerns\HoldsEditLock;
+use App\Livewire\Concerns\ImportsCsvList;
 use App\Models\Attachment;
 use App\Models\Company;
 use App\Models\Contact;
@@ -10,12 +11,15 @@ use App\Models\PaymentMethod;
 use App\Models\PaymentTerm;
 use App\Models\TaxCode;
 use App\Services\AttachmentService;
+use App\Services\Contacts\CustomerSpreadsheetImporter;
+use App\Services\Migration\Importers\CompanyCsvImporter;
 use App\Support\Money;
 use Carbon\CarbonImmutable;
 use Flux\Flux;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\File;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
@@ -27,6 +31,7 @@ use Livewire\WithFileUploads;
 
 new #[Title('Customers')] class extends Component {
     use HoldsEditLock;
+    use ImportsCsvList;
     use WithPagination;
     use WithFileUploads;
 
@@ -80,6 +85,16 @@ new #[Title('Customers')] class extends Component {
 
     public string $f_billing_city = '';
 
+    public string $f_billing_district = '';
+
+    public string $f_billing_street_name = '';
+
+    public string $f_billing_additional_street = '';
+
+    public string $f_billing_building_number = '';
+
+    public string $f_billing_additional_number = '';
+
     public string $f_billing_region = '';
 
     public string $f_billing_postal_code = '';
@@ -106,6 +121,12 @@ new #[Title('Customers')] class extends Component {
 
     public string $f_credit_limit = '';
 
+    public ?string $f_credit_days = null;
+
+    public string $f_security_amount = '';
+
+    public ?string $f_discount_limit = null;
+
     public ?string $f_currency_code = null;
 
     public string $f_locale = '';
@@ -113,6 +134,8 @@ new #[Title('Customers')] class extends Component {
     public ?int $f_parent_id = null;
 
     public string $f_tax_number = '';
+
+    public string $f_ccr_number = '';
 
     public string $f_opening_balance = '';
 
@@ -162,6 +185,46 @@ new #[Title('Customers')] class extends Component {
         }
     }
 
+    protected function csvImporter(): CompanyCsvImporter
+    {
+        return app(CustomerSpreadsheetImporter::class);
+    }
+
+    protected function csvImportModalName(): string
+    {
+        return 'customer-import';
+    }
+
+    protected function csvImportLabelPlural(): string
+    {
+        return __('customers');
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function importRules(): array
+    {
+        return [
+            'importFile' => ['required', 'file', File::types(['csv', 'txt', 'xlsx'])->max(8192)],
+        ];
+    }
+
+    /**
+     * Counts every row that will be created, including ones past the preview cap.
+     */
+    #[Computed]
+    public function importCreatableCount(): int
+    {
+        if (array_key_exists('creatable', $this->importSummary)) {
+            return (int) $this->importSummary['creatable'];
+        }
+
+        return collect($this->importPreviewRows ?? [])
+            ->where('action', 'create')
+            ->count();
+    }
+
     public function sortBy(string $field): void
     {
         if (! in_array($field, self::SORT_FIELDS, true)) {
@@ -205,6 +268,11 @@ new #[Title('Customers')] class extends Component {
         $this->f_billing_line1 = $c->billing_line1 ?? '';
         $this->f_billing_line2 = $c->billing_line2 ?? '';
         $this->f_billing_city = $c->billing_city ?? '';
+        $this->f_billing_district = $c->billing_district ?? '';
+        $this->f_billing_street_name = $c->billing_street_name ?? '';
+        $this->f_billing_additional_street = $c->billing_additional_street ?? '';
+        $this->f_billing_building_number = $c->billing_building_number ?? '';
+        $this->f_billing_additional_number = $c->billing_additional_number ?? '';
         $this->f_billing_region = $c->billing_region ?? '';
         $this->f_billing_postal_code = $c->billing_postal_code ?? '';
         $this->f_billing_country = $c->billing_country ?? '';
@@ -218,10 +286,14 @@ new #[Title('Customers')] class extends Component {
         $this->f_default_tax_code_id = $c->default_tax_code_id;
         $this->f_preferred_payment_method_id = $c->preferred_payment_method_id;
         $this->f_credit_limit = $c->credit_limit_cents !== null ? Money::fromCents((int) $c->credit_limit_cents)->toDecimalString() : '';
+        $this->f_credit_days = $c->credit_days !== null ? (string) $c->credit_days : '';
+        $this->f_security_amount = $c->security_amount_cents !== null ? Money::fromCents((int) $c->security_amount_cents)->toDecimalString() : '';
+        $this->f_discount_limit = $c->discount_limit_percent !== null ? (string) $c->discount_limit_percent : '';
         $this->f_currency_code = $c->currency_code;
         $this->f_locale = $c->locale ?? '';
         $this->f_parent_id = $c->parent_id;
         $this->f_tax_number = $c->tax_number ?? '';
+        $this->f_ccr_number = $c->ccr_number ?? '';
         $this->f_opening_balance = '';
         $this->f_opening_balance_date = '';
         $this->f_notes = $c->notes ?? '';
@@ -286,6 +358,14 @@ new #[Title('Customers')] class extends Component {
             return;
         }
 
+        if (trim((string) $this->f_credit_days) === '') {
+            $this->f_credit_days = null;
+        }
+
+        if (trim((string) $this->f_discount_limit) === '') {
+            $this->f_discount_limit = null;
+        }
+
         $rules = [
             'f_display_name' => ['required', 'string', 'max:255'],
             'f_company_name' => ['nullable', 'string', 'max:255'],
@@ -298,6 +378,11 @@ new #[Title('Customers')] class extends Component {
             'f_billing_line1' => ['nullable', 'string', 'max:255'],
             'f_billing_line2' => ['nullable', 'string', 'max:255'],
             'f_billing_city' => ['nullable', 'string', 'max:255'],
+            'f_billing_district' => ['nullable', 'string', 'max:255'],
+            'f_billing_street_name' => ['nullable', 'string', 'max:255'],
+            'f_billing_additional_street' => ['nullable', 'string', 'max:255'],
+            'f_billing_building_number' => ['nullable', 'string', 'max:20'],
+            'f_billing_additional_number' => ['nullable', 'string', 'max:20'],
             'f_billing_region' => ['nullable', 'string', 'max:255'],
             'f_billing_postal_code' => ['nullable', 'string', 'max:255'],
             // contacts.*_country are 2-char ISO code columns; max (not size)
@@ -313,10 +398,14 @@ new #[Title('Customers')] class extends Component {
             'f_default_tax_code_id' => ['nullable', 'integer', Rule::exists('tax_codes', 'id')->where('company_id', $this->company->id)],
             'f_preferred_payment_method_id' => ['nullable', 'integer', Rule::exists('payment_methods', 'id')->where('company_id', $this->company->id)],
             'f_credit_limit' => ['nullable', 'string', new \App\Rules\MoneyString],
+            'f_credit_days' => ['nullable', 'integer', 'min:0', 'max:3650'],
+            'f_security_amount' => ['nullable', 'string', new \App\Rules\MoneyString],
+            'f_discount_limit' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'f_currency_code' => ['nullable', 'string', Rule::in(array_keys(\App\Support\Currency::selectable()))],
             'f_locale' => ['nullable', 'string', Rule::in(array_merge([''], \App\Support\Locales::codes()))],
             'f_parent_id' => ['nullable', 'integer', Rule::exists('contacts', 'id')->where('company_id', $this->company->id)->where('is_customer', true)],
             'f_tax_number' => ['nullable', 'string', 'max:50'],
+            'f_ccr_number' => ['nullable', 'string', 'max:50'],
             'f_notes' => ['nullable', 'string'],
             'f_is_active' => ['boolean'],
             'f_invoice_emails_enabled' => ['boolean'],
@@ -354,6 +443,11 @@ new #[Title('Customers')] class extends Component {
             'billing_line1' => $validated['f_billing_line1'] ?: null,
             'billing_line2' => $validated['f_billing_line2'] ?: null,
             'billing_city' => $validated['f_billing_city'] ?: null,
+            'billing_district' => $validated['f_billing_district'] ?: null,
+            'billing_street_name' => $validated['f_billing_street_name'] ?: null,
+            'billing_additional_street' => $validated['f_billing_additional_street'] ?: null,
+            'billing_building_number' => $validated['f_billing_building_number'] ?: null,
+            'billing_additional_number' => $validated['f_billing_additional_number'] ?: null,
             'billing_region' => $validated['f_billing_region'] ?: null,
             'billing_postal_code' => $validated['f_billing_postal_code'] ?: null,
             'billing_country' => mb_strtoupper($validated['f_billing_country']) ?: null,
@@ -367,7 +461,11 @@ new #[Title('Customers')] class extends Component {
             'default_tax_code_id' => $validated['f_default_tax_code_id'] ?: null,
             'preferred_payment_method_id' => $validated['f_preferred_payment_method_id'] ?: null,
             'credit_limit_cents' => trim($validated['f_credit_limit']) !== '' ? Money::fromString($validated['f_credit_limit'])->cents : null,
+            'credit_days' => $validated['f_credit_days'] !== '' && $validated['f_credit_days'] !== null ? (int) $validated['f_credit_days'] : null,
+            'security_amount_cents' => trim($validated['f_security_amount']) !== '' ? Money::fromString($validated['f_security_amount'])->cents : null,
+            'discount_limit_percent' => $validated['f_discount_limit'] !== '' && $validated['f_discount_limit'] !== null ? $validated['f_discount_limit'] : null,
             'tax_number' => $validated['f_tax_number'] ?: null,
+            'ccr_number' => $validated['f_ccr_number'] ?: null,
             'notes' => $validated['f_notes'] ?: null,
             'is_active' => $validated['f_is_active'],
             'invoice_emails_enabled' => $validated['f_invoice_emails_enabled'],
@@ -574,13 +672,25 @@ new #[Title('Customers')] class extends Component {
         $dir = $this->sortDir === 'desc' ? 'desc' : 'asc';
 
         return Contact::query()
-            ->with('parent:id,display_name')
+            ->with([
+                'parent:id,display_name',
+                'defaultTerms:id,name',
+                'defaultTaxCode:id,code,name',
+                'preferredPaymentMethod:id,name',
+            ])
             ->where('is_customer', true)
             ->when(! $this->showInactive, fn ($q) => $q->where('is_active', true))
             ->when($this->search !== '', fn ($q) => $q->where(function ($q) {
-                $q->where('display_name', 'like', '%'.$this->search.'%')
-                    ->orWhere('company_name', 'like', '%'.$this->search.'%')
-                    ->orWhere('email', 'like', '%'.$this->search.'%');
+                $term = '%'.$this->search.'%';
+                $q->where('display_name', 'like', $term)
+                    ->orWhere('company_name', 'like', $term)
+                    ->orWhere('first_name', 'like', $term)
+                    ->orWhere('last_name', 'like', $term)
+                    ->orWhere('email', 'like', $term)
+                    ->orWhere('phone', 'like', $term)
+                    ->orWhere('mobile', 'like', $term)
+                    ->orWhere('tax_number', 'like', $term)
+                    ->orWhere('ccr_number', 'like', $term);
             }))
             ->orderBy($orderColumn, $dir)
             ->orderBy('display_name')
@@ -658,10 +768,10 @@ new #[Title('Customers')] class extends Component {
         $this->reset([
             'editingId', 'formTab', 'f_display_name', 'f_company_name', 'f_first_name', 'f_last_name', 'f_job_title',
             'f_email', 'f_phone', 'f_mobile',
-            'f_billing_line1', 'f_billing_line2', 'f_billing_city', 'f_billing_region', 'f_billing_postal_code', 'f_billing_country',
+            'f_billing_line1', 'f_billing_line2', 'f_billing_city', 'f_billing_district', 'f_billing_street_name', 'f_billing_additional_street', 'f_billing_building_number', 'f_billing_additional_number', 'f_billing_region', 'f_billing_postal_code', 'f_billing_country',
             'f_shipping_line1', 'f_shipping_line2', 'f_shipping_city', 'f_shipping_region', 'f_shipping_postal_code', 'f_shipping_country',
             'f_default_terms_id', 'f_default_tax_code_id', 'f_preferred_payment_method_id',
-            'f_credit_limit', 'f_currency_code', 'f_locale', 'f_parent_id', 'f_tax_number', 'f_opening_balance', 'f_opening_balance_date',
+            'f_credit_limit', 'f_credit_days', 'f_security_amount', 'f_discount_limit', 'f_currency_code', 'f_locale', 'f_parent_id', 'f_tax_number', 'f_ccr_number', 'f_opening_balance', 'f_opening_balance_date',
             'f_notes', 'f_invoice_emails_enabled', 'f_reminder_emails_enabled', 'newAttachments',
         ]);
         $this->f_is_active = true;
@@ -675,13 +785,18 @@ new #[Title('Customers')] class extends Component {
             <flux:subheading>{{ __('People and companies you invoice.') }}</flux:subheading>
         </div>
 
-        <flux:button variant="primary" icon="plus" wire:click="openCreate" data-test="new-customer-button">
-            {{ __('New customer') }}
-        </flux:button>
+        <div class="flex flex-wrap gap-2">
+            <flux:button icon="arrow-up-tray" wire:click="openImport" data-test="import-customers-button">
+                {{ __('Import') }}
+            </flux:button>
+            <flux:button variant="primary" icon="plus" wire:click="openCreate" data-test="new-customer-button">
+                {{ __('New customer') }}
+            </flux:button>
+        </div>
     </div>
 
     <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
-        <flux:input wire:model.live.debounce.300ms="search" placeholder="{{ __('Search name or email…') }}" icon="magnifying-glass" class="sm:max-w-md" />
+        <flux:input wire:model.live.debounce.300ms="search" placeholder="{{ __('Search name, email, phone, or tax number…') }}" icon="magnifying-glass" class="sm:max-w-md" />
         <flux:switch wire:model.live="showInactive" :label="__('Show inactive')" />
     </div>
 
@@ -689,72 +804,124 @@ new #[Title('Customers')] class extends Component {
     <div class="space-y-3 lg:hidden">
         @forelse ($this->customers as $customer)
             <a href="{{ route('reports.contact-statement', ['company' => $company->slug, 'contact' => $customer->id, 'kind' => 'ar']) }}" class="block rounded-lg border border-border p-4 @if(! $customer->is_active) opacity-50 @endif" data-test="customer-card">
-                <div class="flex items-end justify-between gap-2">
+                <div class="flex items-start justify-between gap-2">
                     <div>
                         <div class="font-medium">{{ $customer->display_name }}</div>
-                        @if ($customer->company_name)
-                            <div class="text-xs text-muted-foreground">{{ $customer->company_name }}</div>
-                        @endif
-                        @if ($customer->email)
-                            <div class="mt-1 text-sm text-muted-foreground">{{ $customer->email }}</div>
-                        @endif
-                        @if ($customer->phone)
-                            <div class="text-sm text-muted-foreground">{{ $customer->phone }}</div>
-                        @endif
                     </div>
                     <div class="text-right font-mono font-semibold">{{ number_format($customer->ar_balance_cents / 100, 2) }}</div>
                 </div>
+                <dl class="mt-3 grid grid-cols-2 gap-x-3 gap-y-1 text-sm text-muted-foreground">
+                    @foreach ([
+                        __('Email') => $customer->email,
+                        __('Work phone') => $customer->phone,
+                        __('Mobile phone') => $customer->mobile,
+                        __('Business / Tax number') => $customer->tax_number,
+                        __('Commercial registration (CRN)') => $customer->ccr_number,
+                        __('City') => $customer->billing_city,
+                        __('District') => $customer->billing_district,
+                        __('Credit limit') => $customer->credit_limit_cents !== null ? number_format($customer->credit_limit_cents / 100, 2) : null,
+                        __('Credit days') => $customer->credit_days,
+                    ] as $label => $value)
+                        @if (filled($value))
+                            <div>
+                                <dt class="text-xs">{{ $label }}</dt>
+                                <dd class="text-foreground">{{ $value }}</dd>
+                            </div>
+                        @endif
+                    @endforeach
+                </dl>
             </a>
         @empty
             <flux:text class="block py-8 text-center text-muted-foreground">{{ __('No customers yet.') }}</flux:text>
         @endforelse
     </div>
 
-    {{-- Desktop: full table --}}
+    {{-- Desktop: full customer record --}}
     <div class="hidden overflow-x-auto rounded-lg border border-border lg:block">
-        <table class="w-full text-sm">
+        <table class="w-max min-w-full text-center text-xs leading-tight">
             <thead class="bg-muted">
                 <tr>
-                    <th class="px-4 py-2 text-left font-medium"><x-sort-header field="name" :current-field="$sortField" :current-dir="$sortDir" :label="__('Name')" /></th>
-                    <th class="px-4 py-2 text-left font-medium">{{ __('Email') }}</th>
-                    <th class="px-4 py-2 text-left font-medium">{{ __('Phone') }}</th>
-                    <th class="px-4 py-2 text-right font-medium">
-                        <span class="inline-flex items-center justify-end gap-1">
-                            <x-sort-header field="open_balance" :current-field="$sortField" :current-dir="$sortDir" :label="__('Open balance')" align="right" />
+                    <th class="sticky start-0 z-10 w-10 whitespace-nowrap bg-muted px-2 py-1 font-medium">#</th>
+                    <th class="sticky start-10 z-10 whitespace-nowrap bg-muted px-2 py-1 font-medium"><x-sort-header field="name" :current-field="$sortField" :current-dir="$sortDir" :label="__('Name')" /></th>
+                    <th class="whitespace-nowrap px-2 py-1 font-medium">{{ __('Account no.') }}</th>
+                    <th class="whitespace-nowrap px-2 py-1 font-medium">{{ __('Account code') }}</th>
+                    <th class="whitespace-nowrap px-2 py-1 font-medium">{{ __('Email') }}</th>
+                    <th class="whitespace-nowrap px-2 py-1 font-medium">{{ __('Work phone') }}</th>
+                    <th class="whitespace-nowrap px-2 py-1 font-medium">{{ __('Mobile phone') }}</th>
+                    <th class="whitespace-nowrap px-2 py-1 font-medium">{{ __('Business / Tax number') }}</th>
+                    <th class="whitespace-nowrap px-2 py-1 font-medium">{{ __('Commercial registration (CRN)') }}</th>
+                    <th class="whitespace-nowrap px-2 py-1 font-medium">{{ __('Address') }}</th>
+                    <th class="whitespace-nowrap px-2 py-1 font-medium">{{ __('Credit limit') }}</th>
+                    <th class="whitespace-nowrap px-2 py-1 font-medium">{{ __('Credit days') }}</th>
+                    <th class="whitespace-nowrap px-2 py-1 font-medium">{{ __('Discount limit') }}</th>
+                    <th class="whitespace-nowrap px-2 py-1 font-medium">{{ __('Security amount') }}</th>
+                    <th class="whitespace-nowrap px-2 py-1 font-medium">{{ __('Payment terms') }}</th>
+                    <th class="whitespace-nowrap px-2 py-1 font-medium">{{ __('Tax code') }}</th>
+                    <th class="whitespace-nowrap px-2 py-1 font-medium">{{ __('Payment method') }}</th>
+                    <th class="whitespace-nowrap px-2 py-1 font-medium">{{ __('Notes') }}</th>
+                    <th class="whitespace-nowrap px-2 py-1 font-medium">
+                        <span class="inline-flex items-center justify-center gap-1">
+                            <x-sort-header field="open_balance" :current-field="$sortField" :current-dir="$sortDir" :label="__('Open balance')" />
                             <flux:tooltip :content="__('The customer\'s Accounts Receivable balance — it ties to the AR Aging report and their statement. On imported books it can differ when journal entries posted straight to A/R haven\'t been matched to invoices yet (use “Close ledger-settled” on the Open Invoices report).')">
                                 <flux:icon name="information-circle" class="size-4 text-muted-foreground" />
                             </flux:tooltip>
                         </span>
                     </th>
-                    <th class="px-4 py-2"></th>
+                    <th class="sticky end-0 z-10 bg-muted px-2 py-1"></th>
                 </tr>
             </thead>
             <tbody class="divide-y divide-border">
                 @forelse ($this->customers as $customer)
+                    @php
+                        $address = implode(', ', array_filter([
+                            $customer->billing_line1,
+                            $customer->billing_line2,
+                            $customer->billing_building_number,
+                            $customer->billing_street_name,
+                            $customer->billing_additional_street,
+                            $customer->billing_district,
+                            $customer->billing_city,
+                            $customer->billing_region,
+                            $customer->billing_postal_code,
+                            $customer->billing_country,
+                        ]));
+                    @endphp
                     <tr data-test="customer-row" class="@if(! $customer->is_active) opacity-50 @endif">
-                        <td class="px-4 py-2">
+                        <td class="sticky start-0 z-10 w-10 whitespace-nowrap bg-white px-2 py-1 tabular-nums dark:bg-zinc-900">{{ ($this->customers->firstItem() ?? 1) + $loop->index }}</td>
+                        <td class="sticky start-10 z-10 whitespace-nowrap bg-white px-2 py-1 dark:bg-zinc-900">
                             <a
                                 href="{{ route('reports.contact-statement', ['company' => $company->slug, 'contact' => $customer->id, 'kind' => 'ar']) }}"
                                 class="hover:underline"
                                 data-test="customer-statement-link"
                             >{{ $customer->display_name }}</a>
-                            @if ($customer->company_name)
-                                <flux:text class="text-xs text-muted-foreground">{{ $customer->company_name }}</flux:text>
-                            @endif
                             @if ($customer->parent)
-                                <flux:text class="text-xs text-muted-foreground">{{ __('Sub-customer of :name', ['name' => $customer->parent->display_name]) }}</flux:text>
+                                <span class="text-muted-foreground"> · {{ $customer->parent->display_name }}</span>
                             @endif
                         </td>
-                        <td class="px-4 py-2 text-muted-foreground">{{ $customer->email }}</td>
-                        <td class="px-4 py-2 text-muted-foreground">{{ $customer->phone }}</td>
-                        <td class="px-4 py-2 text-right font-mono">
+                        <td class="whitespace-nowrap px-2 py-1 text-muted-foreground">{{ $customer->account_no }}</td>
+                        <td class="whitespace-nowrap px-2 py-1 text-muted-foreground">{{ $customer->account_code }}</td>
+                        <td class="whitespace-nowrap px-2 py-1 text-muted-foreground">{{ $customer->email }}</td>
+                        <td class="whitespace-nowrap px-2 py-1 text-muted-foreground">{{ $customer->phone }}</td>
+                        <td class="whitespace-nowrap px-2 py-1 text-muted-foreground">{{ $customer->mobile }}</td>
+                        <td class="whitespace-nowrap px-2 py-1 text-muted-foreground">{{ $customer->tax_number }}</td>
+                        <td class="whitespace-nowrap px-2 py-1 text-muted-foreground">{{ $customer->ccr_number }}</td>
+                        <td class="whitespace-nowrap px-2 py-1 text-muted-foreground">{{ $address }}</td>
+                        <td class="whitespace-nowrap px-2 py-1 font-mono">{{ $customer->credit_limit_cents !== null ? number_format($customer->credit_limit_cents / 100, 2) : '' }}</td>
+                        <td class="whitespace-nowrap px-2 py-1">{{ $customer->credit_days }}</td>
+                        <td class="whitespace-nowrap px-2 py-1">{{ $customer->discount_limit_percent !== null ? rtrim(rtrim(number_format((float) $customer->discount_limit_percent, 2, '.', ''), '0'), '.').'%' : '' }}</td>
+                        <td class="whitespace-nowrap px-2 py-1 font-mono">{{ $customer->security_amount_cents !== null ? number_format($customer->security_amount_cents / 100, 2) : '' }}</td>
+                        <td class="whitespace-nowrap px-2 py-1 text-muted-foreground">{{ $customer->defaultTerms?->name }}</td>
+                        <td class="whitespace-nowrap px-2 py-1 text-muted-foreground">{{ $customer->defaultTaxCode?->code }}</td>
+                        <td class="whitespace-nowrap px-2 py-1 text-muted-foreground">{{ $customer->preferredPaymentMethod?->displayName() }}</td>
+                        <td class="max-w-40 truncate whitespace-nowrap px-2 py-1 text-muted-foreground" title="{{ $customer->notes }}">{{ $customer->notes }}</td>
+                        <td class="whitespace-nowrap px-2 py-1 font-mono">
                             <flux:tooltip :content="__('Generate a statement')">
                                 <a href="{{ route('customers.statement', ['company' => $company->slug, 'contact' => $customer->id]) }}" wire:navigate class="hover:underline" data-test="customer-open-balance">{{ number_format($customer->ar_balance_cents / 100, 2) }}</a>
                             </flux:tooltip>
                         </td>
-                        <td class="px-4 py-2 text-right">
+                        <td class="sticky end-0 z-10 whitespace-nowrap bg-white px-1 py-0 dark:bg-zinc-900">
                             <flux:dropdown align="end">
-                                <flux:button variant="ghost" size="sm" icon="ellipsis-horizontal" data-test="customer-actions-button" />
+                                <flux:button variant="ghost" size="xs" icon="ellipsis-horizontal" data-test="customer-actions-button" />
                                 <flux:menu>
                                     <flux:menu.item icon="pencil" wire:click="openEdit({{ $customer->id }})" data-test="customer-edit">{{ __('Edit') }}</flux:menu.item>
                                     <flux:menu.item icon="document-text" :href="route('customers.statement', ['company' => $company->slug, 'contact' => $customer->id])" wire:navigate data-test="customer-statement-button">
@@ -771,7 +938,7 @@ new #[Title('Customers')] class extends Component {
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="5" class="px-4 py-8 text-center text-muted-foreground">{{ __('No customers yet.') }}</td></tr>
+                    <tr><td colspan="20" class="px-4 py-8 text-center text-muted-foreground">{{ __('No customers yet.') }}</td></tr>
                 @endforelse
             </tbody>
         </table>
@@ -837,6 +1004,11 @@ new #[Title('Customers')] class extends Component {
                         <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
                             <flux:input wire:model="f_billing_line1" :label="__('Address line 1')" data-test="customer-billing-line1" />
                             <flux:input wire:model="f_billing_line2" :label="__('Address line 2')" />
+                            <flux:input wire:model="f_billing_street_name" :label="__('Street name')" data-test="customer-street-name" />
+                            <flux:input wire:model="f_billing_additional_street" :label="__('Additional street')" />
+                            <flux:input wire:model="f_billing_building_number" :label="__('Building number')" />
+                            <flux:input wire:model="f_billing_additional_number" :label="__('Additional number')" />
+                            <flux:input wire:model="f_billing_district" :label="__('District')" data-test="customer-district" />
                             <flux:input wire:model="f_billing_city" :label="__('City')" />
                             <flux:input wire:model="f_billing_region" :label="__('Province / State')" />
                             <flux:input wire:model="f_billing_postal_code" :label="__('Postal / ZIP')" />
@@ -885,6 +1057,9 @@ new #[Title('Customers')] class extends Component {
                         </flux:select>
 
                         <flux:input wire:model="f_credit_limit" :label="__('Credit limit')" :placeholder="__('No limit')" :description="__('Warns when a customer\'s open balance would exceed this.')" data-test="customer-credit-limit" />
+                        <flux:input wire:model="f_credit_days" type="number" min="0" max="3650" :label="__('Credit days')" data-test="customer-credit-days" />
+                        <flux:input wire:model="f_security_amount" :label="__('Security amount')" data-test="customer-security-amount" />
+                        <flux:input wire:model="f_discount_limit" type="number" min="0" max="100" step="0.01" :label="__('Discount limit')" :description="__('Maximum discount percent allowed for this customer.')" data-test="customer-discount-limit" />
 
                         <flux:select wire:model="f_parent_id" :label="__('Sub-customer of')" :description="__('Optionally nest this customer as a job under another customer.')" data-test="customer-parent">
                             <flux:select.option value="">{{ __('— None (top-level) —') }}</flux:select.option>
@@ -948,6 +1123,7 @@ new #[Title('Customers')] class extends Component {
                 @if ($formTab === 'tax')
                     <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
                         <flux:input wire:model="f_tax_number" :label="__('Business / Tax number')" :description="__('GST/HST or other tax registration number shown on documents.')" data-test="customer-tax-number" />
+                        <flux:input wire:model="f_ccr_number" :label="__('Commercial registration (CRN)')" data-test="customer-ccr-number" />
                     </div>
                 @endif
 
@@ -1036,6 +1212,23 @@ new #[Title('Customers')] class extends Component {
             </div>
         </form>
     </flux:modal>
+
+    <x-csv-import-modal
+        name="customer-import"
+        :template-url="route('customers.import-template', ['company' => $company->slug])"
+        :subtitle="__('Bulk-add customers from an Excel (.xlsx) or CSV file. A row is skipped when its display name already exists.')"
+        :preview-rows="$importPreviewRows"
+        :row-errors="$importErrors"
+        :summary="$importSummary"
+        :creatable-count="$this->importCreatableCount"
+        :has-file="(bool) $importFile"
+        accept=".csv,.txt,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        :file-label="__('Excel or CSV file')"
+    >
+        <x-slot:help>
+            {{ __('Use the template, or a workbook whose first row includes CustomerName (or display_name / اسم العميل). CustomerCode, address, VAT, commercial registration, credit days, and the other columns are optional. Country code 174 is read as Saudi Arabia. A repeated name is kept and tagged with its customer code.') }}
+        </x-slot:help>
+    </x-csv-import-modal>
 
     <x-edit-lock.takeover-modal :pending="$editLockPendingTakeover" />
 </section>

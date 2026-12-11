@@ -35,10 +35,19 @@ it('saves the expanded customer profile fields', function () {
         ->set('f_mobile', '250-555-0199')
         ->set('f_billing_line1', '1 Cemetery Rd')
         ->set('f_billing_city', 'Victoria')
+        ->set('f_billing_district', 'Al Olaya')
+        ->set('f_billing_street_name', 'King Fahd Rd')
+        ->set('f_billing_additional_street', 'Tahlia')
+        ->set('f_billing_building_number', '1234')
+        ->set('f_billing_additional_number', '5678')
         ->set('f_billing_region', 'BC')
         ->set('f_billing_postal_code', 'V8V 1A1')
         ->set('f_preferred_payment_method_id', $method->id)
         ->set('f_credit_limit', '2500.00')
+        ->set('f_credit_days', '30')
+        ->set('f_security_amount', '1000.00')
+        ->set('f_discount_limit', '10.5')
+        ->set('f_ccr_number', '1010123456')
         ->call('save')
         ->assertHasNoErrors();
 
@@ -49,8 +58,17 @@ it('saves the expanded customer profile fields', function () {
         ->and($customer->job_title)->toBe('Director')
         ->and($customer->mobile)->toBe('250-555-0199')
         ->and($customer->billing_line1)->toBe('1 Cemetery Rd')
+        ->and($customer->billing_district)->toBe('Al Olaya')
+        ->and($customer->billing_street_name)->toBe('King Fahd Rd')
+        ->and($customer->billing_additional_street)->toBe('Tahlia')
+        ->and($customer->billing_building_number)->toBe('1234')
+        ->and($customer->billing_additional_number)->toBe('5678')
         ->and($customer->preferred_payment_method_id)->toBe($method->id)
         ->and($customer->credit_limit_cents)->toBe(250000)
+        ->and($customer->credit_days)->toBe(30)
+        ->and($customer->security_amount_cents)->toBe(100000)
+        ->and((float) $customer->discount_limit_percent)->toBe(10.5)
+        ->and($customer->ccr_number)->toBe('1010123456')
         ->and($customer->is_customer)->toBeTrue();
 });
 

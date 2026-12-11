@@ -21,13 +21,13 @@ use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\DB;
 
 #[Fillable([
-    'company_id', 'parent_id', 'display_name', 'company_name', 'account_no', 'first_name', 'last_name', 'job_title', 'employee_id',
+    'company_id', 'parent_id', 'display_name', 'company_name', 'account_no', 'account_code', 'first_name', 'last_name', 'job_title', 'employee_id',
     'email', 'phone', 'mobile', 'tax_number', 'track_1099', 'track_t4a',
     'is_customer', 'is_vendor', 'is_employee', 'is_donor', 'donor_type', 'is_member', 'is_other_name',
-    'billing_line1', 'billing_line2', 'billing_city', 'billing_region', 'billing_postal_code', 'billing_country',
+    'billing_line1', 'billing_line2', 'billing_city', 'billing_district', 'billing_street_name', 'billing_additional_street', 'billing_building_number', 'billing_additional_number', 'billing_region', 'billing_postal_code', 'billing_country',
     'shipping_line1', 'shipping_line2', 'shipping_city', 'shipping_region', 'shipping_postal_code', 'shipping_country',
     'default_terms_id', 'default_tax_code_id', 'default_income_account_id', 'default_expense_account_id',
-    'preferred_payment_method_id', 'credit_limit_cents',
+    'preferred_payment_method_id', 'credit_limit_cents', 'credit_days', 'security_amount_cents', 'discount_limit_percent', 'ccr_number',
     'currency_code',
     'locale',
     'notes', 'is_active', 'invoice_emails_enabled', 'reminder_emails_enabled',
@@ -366,6 +366,9 @@ class Contact extends Model implements AuthenticatableContract, HasLocalePrefere
             'ar_balance_cents' => 'integer',
             'ap_balance_cents' => 'integer',
             'credit_limit_cents' => 'integer',
+            'credit_days' => 'integer',
+            'security_amount_cents' => 'integer',
+            'discount_limit_percent' => 'decimal:2',
         ];
     }
 

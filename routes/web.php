@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Auth\StopImpersonationController;
 use App\Http\Controllers\BillPayments\PrintBillPaymentController;
 use App\Http\Controllers\BillPayments\PrintChequeController;
 use App\Http\Controllers\Bills\PrintBillController;
@@ -7,6 +8,7 @@ use App\Http\Controllers\Charity\PrintDonationReceiptController;
 use App\Http\Controllers\ChartOfAccountsTemplateController;
 use App\Http\Controllers\Cheques\PrintChequeController as ChequesPrintChequeController;
 use App\Http\Controllers\CompanyBackupDownloadController;
+use App\Http\Controllers\Customers\CustomerImportTemplateController;
 use App\Http\Controllers\Customers\CustomerStatementController;
 use App\Http\Controllers\EditLockController;
 use App\Http\Controllers\Estimates\PrintEstimateController;
@@ -34,7 +36,6 @@ use App\Http\Controllers\Settings\ListImportTemplateController;
 use App\Http\Controllers\SitemapController;
 use App\Http\Controllers\Stripe\ConnectController;
 use App\Http\Controllers\Stripe\WebhookController as StripeWebhookController;
-use App\Http\Controllers\Auth\StopImpersonationController;
 use App\Http\Controllers\SwitchCompanyController;
 use App\Http\Controllers\VerificationDownloadController;
 use App\Http\Middleware\EnforceTwoFactor;
@@ -190,6 +191,7 @@ Route::prefix('{company}')
 
         // Customers
         Route::livewire('customers', 'pages::customers.index')->name('customers.index');
+        Route::get('customers/import-template', CustomerImportTemplateController::class)->name('customers.import-template');
         Route::livewire('customers/{contact}/statement', 'pages::customers.statement')->name('customers.statement');
         Route::get('customers/{contact}/statement/print', [CustomerStatementController::class, 'print'])->name('customers.statement.print');
         Route::get('customers/{contact}/statement/download', [CustomerStatementController::class, 'download'])->name('customers.statement.download');

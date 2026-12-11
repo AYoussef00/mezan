@@ -7,6 +7,8 @@
     'summary' => [],
     'creatableCount' => 0,
     'hasFile' => false,
+    'accept' => '.csv,.txt',
+    'fileLabel' => null,
 ])
 
 {{-- Shared CSV import dialog for the list pages. Pairs with the ImportsCsvList
@@ -40,8 +42,8 @@
         </flux:button>
 
         <div>
-            <label class="mb-2 block text-sm font-medium">{{ __('CSV file') }}</label>
-            <input type="file" wire:model="importFile" accept=".csv,.txt" class="block w-full text-sm" data-test="import-file" />
+            <label class="mb-2 block text-sm font-medium">{{ $fileLabel ?? __('CSV file') }}</label>
+            <input type="file" wire:model="importFile" accept="{{ $accept }}" class="block w-full text-sm" data-test="import-file" />
             <div wire:loading wire:target="importFile" class="mt-2 text-sm text-muted-foreground">{{ __('Uploading…') }}</div>
             @error('importFile')
                 <p class="mt-2 text-sm text-rose-600" data-test="import-file-error">{{ $message }}</p>

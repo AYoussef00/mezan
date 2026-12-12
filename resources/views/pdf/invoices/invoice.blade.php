@@ -154,29 +154,25 @@
         $beforeVat = (int) $invoice->subtotal_cents - (int) $invoice->document_discount_cents;
         $footerMessage = $style?->footer_message ?: $settings->footer_message;
         $statusText = $isPaid ? 'PAID' : ($invoice->status?->label() ?? '');
+        $printCompanyName = filled($company->english_name) ? $company->english_name : $company->name;
     @endphp
 
     <table class="full top">
         <tr>
             <td style="width: 72%;">
                 @if ($settings->show_company_name)
-                    @if (filled($company->english_name))
-                        <div class="company-name">{{ $company->english_name }}</div>
-                        <div class="muted">{{ $company->name }}</div>
-                    @else
-                        <div class="company-name">{{ $company->name }}</div>
-                    @endif
+                    <div class="company-name">{{ $printCompanyName }}</div>
                 @endif
                 @if (filled($company->company_registration_number))
                     <div>{{ __('CR. No.') }}: {{ $company->company_registration_number }}</div>
                 @endif
-                @if ($settings->show_legal_name && filled($company->legal_name) && $company->legal_name !== $company->name && $company->legal_name !== $company->english_name)
+                @if ($settings->show_legal_name && filled($company->legal_name) && $company->legal_name !== $printCompanyName)
                     <div class="muted">{{ $company->legal_name }}</div>
                 @endif
             </td>
             <td style="width: 28%; text-align: right;">
                 @if ($documentLogo)
-                    <img class="logo" src="{{ $documentLogo }}" style="max-height: {{ $logoMaxHeight }}px; max-width: 120px;" alt="{{ $company->name }}">
+                    <img class="logo" src="{{ $documentLogo }}" style="max-height: {{ $logoMaxHeight }}px; max-width: 120px;" alt="{{ $printCompanyName }}">
                 @endif
             </td>
         </tr>
@@ -400,7 +396,7 @@
         @if (filled($settings->payment_instructions))
             <div class="bank-line" style="white-space: pre-line;">{{ $settings->payment_instructions }}</div>
         @else
-            <div class="bank-line"><strong>{{ __('Account Name') }}:</strong> {{ $company->legal_name ?: $company->name }}</div>
+            <div class="bank-line"><strong>{{ __('Account Name') }}:</strong> {{ $company->legal_name ?: $printCompanyName }}</div>
         @endif
         @if (filled($invoice->customer_message))
             <div class="notes">{{ $invoice->customer_message }}</div>
@@ -431,10 +427,7 @@
         <table class="full top">
             <tr>
                 <td style="width: 60%;" class="center">
-                    @if (filled($company->english_name))
-                        <div>{{ $company->english_name }}</div>
-                    @endif
-                    <div>{{ $company->name }}</div>
+                    <div>{{ $printCompanyName }}</div>
                 </td>
                 <td style="width: 40%;" class="right">
                     {{ __('Invoice No') }}: {{ $invoice->invoice_no }}

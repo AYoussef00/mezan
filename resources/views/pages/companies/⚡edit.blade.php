@@ -761,7 +761,7 @@ new class extends Component
                         <form wire:submit="updateCompany" class="space-y-6">
                             <flux:input wire:model="companyName" :label="__('Company name')" required data-test="company-name-input" />
 
-                            <flux:input wire:model="englishName" :label="__('English company name')" :description="__('Optional English name printed on invoices and other documents next to the company name.')" data-test="company-english-name-input" />
+                            <flux:input wire:model="englishName" :label="__('English company name')" :description="__('Optional. When set, invoices print this English name instead of the company name.')" data-test="company-english-name-input" />
 
                             <flux:input wire:model="legalName" :label="__('Legal name')" :description="__('Registered legal name. Printed on documents when “Show legal name” is enabled in invoice settings, and used on donation tax receipts.')" data-test="company-legal-name-input" />
 

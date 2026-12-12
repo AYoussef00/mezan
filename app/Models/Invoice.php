@@ -7,6 +7,7 @@ use App\Concerns\GuardsPostedDeletion;
 use App\Enums\InvoiceStatus;
 use App\Enums\ZatcaDocumentType;
 use App\Enums\ZatcaSubmissionStatus;
+use App\Scopes\CompanyScope;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -15,6 +16,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
 
 /**
  * @property Carbon|null $invoice_date
@@ -26,6 +28,7 @@ use Illuminate\Support\Carbon;
  * @property ZatcaDocumentType|null $zatca_document_type
  * @property ZatcaSubmissionStatus|null $zatca_status
  * @property string|null $zatca_qr
+ * @property string|null $public_token
  */
 #[Fillable([
     'company_id', 'contact_id', 'sales_rep_id', 'sales_order_id', 'invoice_no', 'invoice_date', 'due_date',
@@ -172,6 +175,25 @@ class Invoice extends Model
     public function balanceCents(): int
     {
         return (int) $this->total_cents - $this->settledCents();
+    }
+
+    /**
+     * Unguessable key for the public invoice page printed in the QR code.
+     * Created once and kept so a printed invoice keeps opening the same page.
+     */
+    public function publicToken(): string
+    {
+        if (filled($this->public_token)) {
+            return (string) $this->public_token;
+        }
+
+        do {
+            $token = Str::random(40);
+        } while (static::withoutGlobalScope(CompanyScope::class)->where('public_token', $token)->exists());
+
+        $this->forceFill(['public_token' => $token])->saveQuietly();
+
+        return $token;
     }
 
     /**

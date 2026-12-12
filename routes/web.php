@@ -20,6 +20,7 @@ use App\Http\Controllers\Invoices\PrintCreditMemoController;
 use App\Http\Controllers\Invoices\PrintInvoiceController;
 use App\Http\Controllers\Invoices\PrintReceiptController;
 use App\Http\Controllers\Invoices\PrintSalesReceiptController;
+use App\Http\Controllers\Invoices\PublicInvoiceController;
 use App\Http\Controllers\MarketingLandingController;
 use App\Http\Controllers\Migration\MigrationTemplateController;
 use App\Http\Controllers\OpeningBalances\OpeningBalanceTemplateController;
@@ -82,6 +83,12 @@ Route::post('interest-requests', [InterestRequestController::class, 'store'])
 // Public liveness probe for the daily provider FX rate fetch (rates:fetch).
 // 200 when every active foreign currency pair is fresh, 503 when any is stale.
 // Throttled since it's unauthenticated and hits the DB.
+// Public invoice check opened from the QR printed on the invoice. No login.
+Route::get('i/{token}', PublicInvoiceController::class)
+    ->middleware('throttle:60,1')
+    ->where('token', '[A-Za-z0-9]{40}')
+    ->name('invoices.public');
+
 Route::get('health/fx', ExchangeRateHealthController::class)
     ->middleware('throttle:60,1')
     ->name('health.fx');

@@ -70,6 +70,7 @@ class EnsureUserHasCompany
             'verification.send',
             'logout',
             'login',
+            'invoices.public',
             'register',
             'register.store',
         )) {

@@ -53,6 +53,7 @@ class EnsureLegalAcceptance
             'account.disabled',
             'logout',
             'login',
+            'invoices.public',
             'register',
             'register.store',
             // Edit-lock heartbeats and release beacons from an open edit page

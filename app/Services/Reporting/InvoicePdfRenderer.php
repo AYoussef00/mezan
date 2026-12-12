@@ -112,6 +112,11 @@ class InvoicePdfRenderer
             ? $this->zatcaQr->dataUri((string) $invoice->zatca_qr)
             : null;
 
+        $publicQrDataUri = $this->zatcaQr->dataUri(
+            route('invoices.public', ['token' => $invoice->publicToken()]),
+            3,
+        );
+
         return [
             'company' => $company,
             'invoice' => $invoice,
@@ -119,6 +124,7 @@ class InvoicePdfRenderer
             'style' => $style,
             'taxSummary' => $this->taxSummary($invoice),
             'zatcaQrDataUri' => $zatcaQrDataUri,
+            'publicQrDataUri' => $publicQrDataUri,
         ];
     }
 

@@ -40,6 +40,7 @@ class EnsureSubscriptionActive
             'impersonation.stop',
             'logout',
             'login',
+            'invoices.public',
             'register',
             'register.store',
             'password.request',

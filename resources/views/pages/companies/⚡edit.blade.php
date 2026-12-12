@@ -49,6 +49,12 @@ new class extends Component
 
     public string $companyRegistrationNumber = '';
 
+    public string $taxNumber = '';
+
+    public $taxCertificate = null;
+
+    public bool $removeTaxCertificate = false;
+
     public string $lockDate = '';
 
     public string $lockMode = 'block';
@@ -183,6 +189,7 @@ new class extends Component
         $this->englishName = (string) ($company->english_name ?? '');
         $this->legalName = (string) ($company->legal_name ?? '');
         $this->companyRegistrationNumber = (string) ($company->company_registration_number ?? '');
+        $this->taxNumber = (string) ($company->tax_number ?? '');
         $this->lockDate = $company->lock_date?->toDateString() ?? '';
         $this->lockMode = $company->lockMode()->value;
         $this->currencyCode = $company->currency_code;
@@ -249,6 +256,12 @@ new class extends Component
             'englishName' => ['nullable', 'string', 'max:255'],
             'legalName' => ['nullable', 'string', 'max:255'],
             'companyRegistrationNumber' => ['nullable', 'string', 'max:32', 'regex:/^[A-Za-z0-9 ]+$/'],
+            'taxNumber' => ['nullable', 'string', 'max:50', function (string $attribute, mixed $value, \Closure $fail): void {
+                if (! $this->companyModel->jurisdiction->isValidTaxNumber((string) $value)) {
+                    $fail(__('Enter a valid :label.', ['label' => $this->companyModel->jurisdiction->taxNumberLabel()]));
+                }
+            }],
+            'taxCertificate' => ['nullable', 'file', 'max:5120', 'mimes:pdf,jpg,jpeg,png'],
             'currencyCode' => ['required', 'string', Rule::in(array_keys($this->currencyOptions()))],
             'fiscalYearStartMonth' => ['required', 'integer', 'between:1,12'],
             'timezone' => ['required', 'string', Rule::in(timezone_identifiers_list())],
@@ -321,6 +334,7 @@ new class extends Component
                 'company_registration_number' => $this->companyModel->jurisdiction->companyRegistrationNumberLabel() !== null
                     ? $this->companyModel->jurisdiction->normalizeCompanyRegistrationNumber($validated['companyRegistrationNumber'] ?? null)
                     : $company->company_registration_number,
+                'tax_number' => $this->companyModel->jurisdiction->normalizeTaxNumber($validated['taxNumber'] ?? null),
                 'currency_code' => strtoupper($validated['currencyCode']),
                 'fiscal_year_start_month' => $validated['fiscalYearStartMonth'],
                 'timezone' => $validated['timezone'],
@@ -398,6 +412,17 @@ new class extends Component
                 $attributes['document_logo_path'] = null;
             }
 
+            if ($this->taxCertificate instanceof TemporaryUploadedFile) {
+                if ($company->tax_certificate_path) {
+                    Storage::disk($logoDisk)->delete($company->tax_certificate_path);
+                }
+
+                $attributes['tax_certificate_path'] = $this->taxCertificate->store('company-tax-certificates', $logoDisk);
+            } elseif ($this->removeTaxCertificate && $company->tax_certificate_path) {
+                Storage::disk($logoDisk)->delete($company->tax_certificate_path);
+                $attributes['tax_certificate_path'] = null;
+            }
+
             $social = array_filter([
                 'facebook' => trim((string) ($validated['socialFacebook'] ?? '')),
                 'instagram' => trim((string) ($validated['socialInstagram'] ?? '')),
@@ -422,6 +447,8 @@ new class extends Component
         $this->logo = null;
         $this->removeLogo = false;
         $this->documentLogo = null;
+        $this->taxCertificate = null;
+        $this->removeTaxCertificate = false;
         $this->removeDocumentLogo = false;
 
         // Seed the default General Fund the first time fund accounting is enabled.
@@ -765,14 +792,52 @@ new class extends Component
 
                             <flux:input wire:model="legalName" :label="__('Legal name')" :description="__('Registered legal name. Printed on documents when “Show legal name” is enabled in invoice settings, and used on donation tax receipts.')" data-test="company-legal-name-input" />
 
-                            @if ($jurisdiction->companyRegistrationNumberLabel() !== null)
+                            <div class="space-y-4 rounded-lg border border-border p-4" data-test="company-commercial-info">
+                                <div>
+                                    <flux:heading size="sm">{{ __('Commercial information') }}</flux:heading>
+                                    <flux:subheading>{{ __('Tax registration, commercial registration, and your tax certificate for the organization.') }}</flux:subheading>
+                                </div>
+
                                 <flux:input
-                                    wire:model="companyRegistrationNumber"
-                                    :label="$jurisdiction->companyRegistrationNumberLabel()"
-                                    :description="__('Your Companies House number (or Isle of Man Companies Registry number). Printed on invoices when set.')"
-                                    data-test="company-registration-number-input"
+                                    wire:model="taxNumber"
+                                    :label="$jurisdiction->taxNumberLabel()"
+                                    maxlength="50"
+                                    :description="__('Printed on invoices when “Show tax number” is enabled in invoice settings.')"
+                                    data-test="company-tax-number-input"
                                 />
-                            @endif
+
+                                @if ($jurisdiction->companyRegistrationNumberLabel() !== null)
+                                    <flux:input
+                                        wire:model="companyRegistrationNumber"
+                                        :label="$jurisdiction->companyRegistrationNumberLabel()"
+                                        :description="$jurisdiction === \App\Enums\Country::SaudiArabia
+                                            ? __('Your commercial registration (CR) number. Printed on invoices when set.')
+                                            : __('Your Companies House number (or Isle of Man Companies Registry number). Printed on invoices when set.')"
+                                        data-test="company-registration-number-input"
+                                    />
+                                @endif
+
+                                @php
+                                    $taxCertificateUrl = (! $removeTaxCertificate) ? $companyModel->taxCertificateUrl() : null;
+                                @endphp
+                                @if ($taxCertificateUrl)
+                                    <div class="flex items-center justify-between gap-3 rounded-md border border-border px-3 py-2">
+                                        <a href="{{ $taxCertificateUrl }}" target="_blank" rel="noopener" class="text-sm font-medium text-primary underline" data-test="company-tax-certificate-link">
+                                            {{ __('View current tax certificate') }}
+                                        </a>
+                                        <flux:checkbox wire:model.live="removeTaxCertificate" :label="__('Remove on save')" data-test="company-tax-certificate-remove" />
+                                    </div>
+                                @endif
+
+                                <flux:input
+                                    type="file"
+                                    wire:model="taxCertificate"
+                                    accept=".pdf,image/*"
+                                    :label="__('Tax certificate')"
+                                    :description="__('PDF or image up to 5 MB. Optional copy of your VAT / tax registration certificate.')"
+                                    data-test="company-tax-certificate-input"
+                                />
+                            </div>
 
                             <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
                                 <flux:input wire:model="addressLine1" :label="__('Address')" data-test="company-address-input" />

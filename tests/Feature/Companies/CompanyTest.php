@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\CompanyRole;
+use App\Enums\Country;
 use App\Models\Company;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
@@ -156,6 +157,29 @@ test('owners can set and clear the legal name', function () {
         ->assertHasNoErrors();
 
     expect($company->refresh()->legal_name)->toBeNull();
+});
+
+test('owners can save commercial information on the company page', function () {
+    $user = User::factory()->create();
+    $company = Company::factory()->forCountry(Country::SaudiArabia)->create([
+        'name' => 'شركة التجربة',
+    ]);
+    $company->members()->attach($user, ['role' => CompanyRole::Owner->value]);
+
+    $this->actingAs($user);
+
+    Livewire::test('pages::companies.edit', ['company' => $company])
+        ->assertSee(__('Commercial information'))
+        ->assertSee(__('Commercial registration number'))
+        ->set('taxNumber', '310175397400003')
+        ->set('companyRegistrationNumber', '1010123456')
+        ->call('updateCompany')
+        ->assertHasNoErrors();
+
+    $company->refresh();
+
+    expect($company->tax_number)->toBe('310175397400003')
+        ->and($company->company_registration_number)->toBe('1010123456');
 });
 
 test('owners can set and clear the English company name', function () {

@@ -405,6 +405,7 @@ enum Country: string
     {
         return match ($this) {
             self::UnitedKingdom => __('Company number'),
+            self::SaudiArabia => __('Commercial registration number'),
             default => null,
         };
     }

@@ -79,6 +79,7 @@ use Illuminate\Support\Facades\Storage;
     'lock_date',
     'lock_mode',
     'tax_number',
+    'tax_certificate_path',
     'company_registration_number',
     'phone',
     'website',
@@ -1110,5 +1111,14 @@ class Company extends Model
     public function documentLogoMaxHeight(): int
     {
         return $this->document_logo_max_height ?: 64;
+    }
+
+    public function taxCertificateUrl(): ?string
+    {
+        if (! $this->tax_certificate_path) {
+            return null;
+        }
+
+        return Storage::disk(StorageDisks::logos())->url($this->tax_certificate_path);
     }
 }

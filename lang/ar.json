@@ -1835,6 +1835,8 @@
     "Company logo": "شعار الشركة",
     "Company members": "أعضاء الشركة",
     "Company name": "اسم الشركة",
+    "English company name": "اسم الشركة بالإنجليزي",
+    "Optional English name printed on invoices and other documents next to the company name.": "اسم إنجليزي اختياري يُطبع على الفواتير والمستندات بجانب اسم الشركة.",
     "Company number": "رقم الشركة",
     "Company profile": "ملف الشركة",
     "Company profile with phone, email, address, logo, and social links for your documents.": "ملف منشأة فيه الجوال والإيميل والعنوان والشعار وروابط السوشيال لمستنداتك.",

@@ -160,12 +160,17 @@
         <tr>
             <td style="width: 72%;">
                 @if ($settings->show_company_name)
-                    <div class="company-name">{{ $company->name }}</div>
+                    @if (filled($company->english_name))
+                        <div class="company-name">{{ $company->english_name }}</div>
+                        <div class="muted">{{ $company->name }}</div>
+                    @else
+                        <div class="company-name">{{ $company->name }}</div>
+                    @endif
                 @endif
                 @if (filled($company->company_registration_number))
                     <div>{{ __('CR. No.') }}: {{ $company->company_registration_number }}</div>
                 @endif
-                @if ($settings->show_legal_name && filled($company->legal_name))
+                @if ($settings->show_legal_name && filled($company->legal_name) && $company->legal_name !== $company->name && $company->legal_name !== $company->english_name)
                     <div class="muted">{{ $company->legal_name }}</div>
                 @endif
             </td>
@@ -426,10 +431,10 @@
         <table class="full top">
             <tr>
                 <td style="width: 60%;" class="center">
-                    <div>{{ $company->name }}</div>
-                    @if (filled($company->legal_name) && $company->legal_name !== $company->name)
-                        <div>{{ $company->legal_name }}</div>
+                    @if (filled($company->english_name))
+                        <div>{{ $company->english_name }}</div>
                     @endif
+                    <div>{{ $company->name }}</div>
                 </td>
                 <td style="width: 40%;" class="right">
                     {{ __('Invoice No') }}: {{ $invoice->invoice_no }}

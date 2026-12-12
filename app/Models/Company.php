@@ -51,6 +51,7 @@ use Illuminate\Support\Facades\Storage;
  */
 #[Fillable([
     'name',
+    'english_name',
     'slug',
     'is_personal',
     'industry',

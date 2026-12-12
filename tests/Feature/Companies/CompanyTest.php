@@ -158,6 +158,31 @@ test('owners can set and clear the legal name', function () {
     expect($company->refresh()->legal_name)->toBeNull();
 });
 
+test('owners can set and clear the English company name', function () {
+    $user = User::factory()->create();
+    $company = Company::factory()->create(['name' => 'شركة التجربة']);
+    $company->members()->attach($user, ['role' => CompanyRole::Owner->value]);
+
+    $this->actingAs($user);
+
+    Livewire::test('pages::companies.edit', ['company' => $company])
+        ->assertSet('englishName', '')
+        ->assertSee(__('English company name'))
+        ->set('englishName', 'Trial Trading Company')
+        ->call('updateCompany')
+        ->assertHasNoErrors();
+
+    expect($company->refresh()->english_name)->toEqual('Trial Trading Company');
+
+    Livewire::test('pages::companies.edit', ['company' => $company])
+        ->assertSet('englishName', 'Trial Trading Company')
+        ->set('englishName', '   ')
+        ->call('updateCompany')
+        ->assertHasNoErrors();
+
+    expect($company->refresh()->english_name)->toBeNull();
+});
+
 test('owners can save contact info fields', function () {
     $user = User::factory()->create();
     $company = Company::factory()->create();

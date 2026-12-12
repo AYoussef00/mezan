@@ -43,6 +43,8 @@ new class extends Component
 
     public string $companyName = '';
 
+    public string $englishName = '';
+
     public string $legalName = '';
 
     public string $companyRegistrationNumber = '';
@@ -178,6 +180,7 @@ new class extends Component
     {
         $this->companyModel = $company;
         $this->companyName = $company->name;
+        $this->englishName = (string) ($company->english_name ?? '');
         $this->legalName = (string) ($company->legal_name ?? '');
         $this->companyRegistrationNumber = (string) ($company->company_registration_number ?? '');
         $this->lockDate = $company->lock_date?->toDateString() ?? '';
@@ -243,6 +246,7 @@ new class extends Component
 
         $rules = [
             'companyName' => ['required', 'string', 'max:255', new CompanyName],
+            'englishName' => ['nullable', 'string', 'max:255'],
             'legalName' => ['nullable', 'string', 'max:255'],
             'companyRegistrationNumber' => ['nullable', 'string', 'max:32', 'regex:/^[A-Za-z0-9 ]+$/'],
             'currencyCode' => ['required', 'string', Rule::in(array_keys($this->currencyOptions()))],
@@ -312,6 +316,7 @@ new class extends Component
 
             $attributes = [
                 'name' => $validated['companyName'],
+                'english_name' => filled($validated['englishName'] ?? null) ? trim($validated['englishName']) : null,
                 'legal_name' => filled($validated['legalName'] ?? null) ? trim($validated['legalName']) : null,
                 'company_registration_number' => $this->companyModel->jurisdiction->companyRegistrationNumberLabel() !== null
                     ? $this->companyModel->jurisdiction->normalizeCompanyRegistrationNumber($validated['companyRegistrationNumber'] ?? null)
@@ -755,6 +760,8 @@ new class extends Component
 
                         <form wire:submit="updateCompany" class="space-y-6">
                             <flux:input wire:model="companyName" :label="__('Company name')" required data-test="company-name-input" />
+
+                            <flux:input wire:model="englishName" :label="__('English company name')" :description="__('Optional English name printed on invoices and other documents next to the company name.')" data-test="company-english-name-input" />
 
                             <flux:input wire:model="legalName" :label="__('Legal name')" :description="__('Registered legal name. Printed on documents when “Show legal name” is enabled in invoice settings, and used on donation tax receipts.')" data-test="company-legal-name-input" />
 

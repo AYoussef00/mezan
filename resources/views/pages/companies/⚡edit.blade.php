@@ -14,7 +14,6 @@ use App\Enums\Section;
 use App\Enums\SecurityEvent;
 use App\Models\Company;
 use App\Models\User;
-use App\Models\WhatsAppChannel;
 use App\Rules\CompanyName;
 use App\Services\Audit\AccountingAuditRecorder;
 use App\Services\Audit\SecurityLogRecorder;
@@ -28,8 +27,6 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
@@ -78,22 +75,6 @@ new class extends Component
     public bool $insightsAiNarration = false;
 
     public bool $agenticWrites = false;
-
-    public bool $whatsappEnabled = false;
-
-    public string $whatsappPhoneNumberId = '';
-
-    public string $whatsappDisplayPhone = '';
-
-    public string $whatsappAccessToken = '';
-
-    public string $whatsappAppSecret = '';
-
-    public string $whatsappVerifyToken = '';
-
-    public string $whatsappMode = 'read_only';
-
-    public int $whatsappDailyLimit = 100;
 
     public bool $warnDuplicateBillNo = true;
 
@@ -221,7 +202,6 @@ new class extends Component
         $this->autoApplyCustomerCredits = (bool) $company->auto_apply_customer_credits;
         $this->insightsAiNarration = $company->insightsAiNarrationEnabled();
         $this->agenticWrites = $company->agenticWritesEnabled();
-        $this->hydrateWhatsAppChannel($company);
         $this->warnDuplicateBillNo = (bool) $company->warn_duplicate_bill_no;
         $this->chequeOffsetX = $company->cheque_offset_x !== null ? (string) $company->cheque_offset_x : '';
         $this->chequeOffsetY = $company->cheque_offset_y !== null ? (string) $company->cheque_offset_y : '';
@@ -572,128 +552,6 @@ new class extends Component
         Flux::toast(variant: 'success', text: __('AI assistant write preference saved.'));
     }
 
-    public function saveWhatsAppChannel(): void
-    {
-        Gate::authorize('update', $this->companyModel);
-
-        if (! $this->whatsappTablesReady()) {
-            Flux::toast(variant: 'warning', text: __('WhatsApp is not ready on this server yet. Ask the site operator to run migrations.'));
-
-            return;
-        }
-
-        $channel = WhatsAppChannel::query()->firstOrNew(['company_id' => $this->companyModel->id]);
-
-        $validated = Validator::make([
-            'phone_number_id' => $this->whatsappPhoneNumberId,
-            'display_phone' => $this->whatsappDisplayPhone,
-            'access_token' => $this->whatsappAccessToken,
-            'app_secret' => $this->whatsappAppSecret,
-            'verify_token' => $this->whatsappVerifyToken,
-            'mode' => $this->whatsappMode,
-            'daily_limit' => $this->whatsappDailyLimit,
-        ], [
-            'phone_number_id' => ['required', 'digits_between:10,30', Rule::unique('whatsapp_channels', 'phone_number_id')->ignore($channel->id)],
-            'display_phone' => ['nullable', 'string', 'max:32'],
-            'access_token' => ['nullable', 'string', 'max:2000'],
-            'app_secret' => ['nullable', 'string', 'max:2000'],
-            'verify_token' => ['nullable', 'string', 'min:16', 'max:128'],
-            'mode' => ['required', Rule::in(['read_only'])],
-            'daily_limit' => ['required', 'integer', 'between:1,1000'],
-        ], [], [
-            'phone_number_id' => 'WhatsApp phone number ID',
-            'display_phone' => 'display phone',
-            'access_token' => 'access token',
-            'app_secret' => 'app secret',
-            'verify_token' => 'verification token',
-        ])->validate();
-
-        $attributes = [
-            'phone_number_id' => $validated['phone_number_id'],
-            'display_phone' => $validated['display_phone'] !== '' ? $validated['display_phone'] : null,
-            'mode' => $validated['mode'],
-            'daily_limit' => $validated['daily_limit'],
-            'status' => $channel->isReady() ? 'configured' : 'not_configured',
-        ];
-
-        if ($validated['access_token'] !== '') {
-            $attributes['access_token'] = $validated['access_token'];
-        }
-        if ($validated['app_secret'] !== '') {
-            $attributes['app_secret'] = $validated['app_secret'];
-        }
-        if ($validated['verify_token'] !== '') {
-            $attributes['verify_token'] = $validated['verify_token'];
-        }
-
-        $channel->fill($attributes);
-
-        if ($this->whatsappEnabled && ! $channel->isReady()) {
-            $this->whatsappEnabled = false;
-            $attributes['enabled'] = false;
-            $channel->fill($attributes);
-            $channel->save();
-            Flux::toast(variant: 'warning', text: __('WhatsApp needs the phone number ID, access token, app secret, and verification token before it can be enabled.'));
-            return;
-        }
-
-        $channel->enabled = $this->whatsappEnabled && (bool) config('whatsapp.enabled', false);
-        $channel->save();
-
-        $this->whatsappAccessToken = '';
-        $this->whatsappAppSecret = '';
-        $this->whatsappVerifyToken = '';
-
-        Flux::toast(variant: 'success', text: __('WhatsApp channel settings saved.'));
-    }
-
-    public function testWhatsAppChannel(): void
-    {
-        Gate::authorize('update', $this->companyModel);
-
-        if (! $this->whatsappTablesReady()) {
-            Flux::toast(variant: 'warning', text: __('WhatsApp is not ready on this server yet. Ask the site operator to run migrations.'));
-
-            return;
-        }
-
-        $channel = WhatsAppChannel::query()->where('company_id', $this->companyModel->id)->first();
-        if (! $channel instanceof WhatsAppChannel || ! $channel->isReady()) {
-            Flux::toast(variant: 'warning', text: __('Save all WhatsApp credentials before testing the connection.'));
-            return;
-        }
-
-        try {
-            $response = Http::withToken((string) $channel->access_token)
-                ->acceptJson()
-                ->timeout(20)
-                ->get(rtrim((string) config('whatsapp.graph_base_url'), '/').'/'.rawurlencode((string) $channel->phone_number_id), [
-                    'fields' => 'display_phone_number,verified_name',
-                ]);
-
-            if (! $response->successful()) {
-                $channel->forceFill([
-                    'status' => 'error',
-                    'last_error' => 'Meta returned HTTP '.$response->status(),
-                ])->save();
-                Flux::toast(variant: 'danger', text: __('WhatsApp connection failed. Check the access token and phone number ID.'));
-                return;
-            }
-
-            $channel->forceFill([
-                'status' => 'verified',
-                'last_verified_at' => now(),
-                'last_error' => null,
-            ])->save();
-            $this->whatsappDisplayPhone = (string) ($response->json('display_phone_number') ?: $this->whatsappDisplayPhone);
-
-            Flux::toast(variant: 'success', text: __('WhatsApp connection verified with Meta.'));
-        } catch (Throwable) {
-            $channel->forceFill(['status' => 'error', 'last_error' => 'Connection request failed'])->save();
-            Flux::toast(variant: 'danger', text: __('Could not reach Meta. Check network and server configuration.'));
-        }
-    }
-
     /**
      * Lock the books through a date (or clear the lock). Owner/Admin only — gated by
      * the same `update` policy as the company form — and guarded by re-entering the
@@ -930,37 +788,6 @@ new class extends Component
     public function permissions(): CompanyPermissions
     {
         return Auth::user()->toCompanyPermissions($this->companyModel);
-    }
-
-    public function whatsappTablesReady(): bool
-    {
-        try {
-            return Schema::hasTable('whatsapp_channels');
-        } catch (\Throwable) {
-            return false;
-        }
-    }
-
-    private function hydrateWhatsAppChannel(Company $company): void
-    {
-        try {
-            if (! $this->whatsappTablesReady()) {
-                return;
-            }
-
-            $whatsappChannel = WhatsAppChannel::query()->where('company_id', $company->id)->first();
-            if ($whatsappChannel === null) {
-                return;
-            }
-
-            $this->whatsappEnabled = (bool) $whatsappChannel->enabled;
-            $this->whatsappPhoneNumberId = (string) ($whatsappChannel->phone_number_id ?? '');
-            $this->whatsappDisplayPhone = (string) ($whatsappChannel->display_phone ?? '');
-            $this->whatsappMode = (string) ($whatsappChannel->mode ?: 'read_only');
-            $this->whatsappDailyLimit = (int) ($whatsappChannel->daily_limit ?: 100);
-        } catch (\Throwable $e) {
-            report($e);
-        }
     }
 
     /**
@@ -1362,52 +1189,6 @@ new class extends Component
                                 @unless ($mcpWritesOperatorEnabled)
                                     <flux:text class="text-sm text-muted-foreground" data-test="company-agentic-writes-operator-off">{{ __('The site operator has not enabled AI assistant writes on this server, so this switch cannot be turned on yet.') }}</flux:text>
                                 @endunless
-                            </div>
-
-                            <div class="space-y-3 rounded-lg border border-border p-4" data-test="company-whatsapp-agent-section">
-                                <div>
-                                    <flux:heading size="sm">{{ __('WhatsApp agent') }}</flux:heading>
-                                    <flux:subheading>{{ __('Connect this organization to Meta WhatsApp Cloud. The agent stays read-only until write approval is explicitly enabled.') }}</flux:subheading>
-                                </div>
-
-                                @if (! $this->whatsappTablesReady())
-                                    <flux:text class="text-sm text-muted-foreground" data-test="company-whatsapp-migrations-pending">{{ __('WhatsApp is not ready on this server yet. Ask the site operator to run migrations.') }}</flux:text>
-                                @else
-                                    @if (! config('whatsapp.enabled', false))
-                                        <flux:text class="text-sm text-muted-foreground">{{ __('The site operator has not enabled WhatsApp on this server.') }}</flux:text>
-                                    @endif
-
-                                    <flux:switch
-                                        wire:model="whatsappEnabled"
-                                        :label="__('Enable WhatsApp agent')"
-                                        :disabled="! config('whatsapp.enabled', false)"
-                                        data-test="company-whatsapp-enabled"
-                                    />
-
-                                    <div class="grid gap-4 sm:grid-cols-2">
-                                        <flux:input wire:model="whatsappPhoneNumberId" :label="__('WhatsApp Phone Number ID')" autocomplete="off" data-test="company-whatsapp-phone-id" />
-                                        <flux:input wire:model="whatsappDisplayPhone" :label="__('Display phone')" autocomplete="off" data-test="company-whatsapp-display-phone" />
-                                        <flux:input type="password" wire:model="whatsappAccessToken" :label="__('Access token')" :placeholder="__('Leave blank to keep the saved token')" autocomplete="off" data-test="company-whatsapp-access-token" />
-                                        <flux:input type="password" wire:model="whatsappAppSecret" :label="__('App secret')" :placeholder="__('Leave blank to keep the saved secret')" autocomplete="off" data-test="company-whatsapp-app-secret" />
-                                        <flux:input type="password" wire:model="whatsappVerifyToken" :label="__('Webhook verification token')" :placeholder="__('Leave blank to keep the saved token')" autocomplete="off" data-test="company-whatsapp-verify-token" />
-                                        <flux:input type="number" wire:model="whatsappDailyLimit" :label="__('Requests per phone per day')" min="1" max="1000" data-test="company-whatsapp-daily-limit" />
-                                    </div>
-
-                                    <flux:select wire:model="whatsappMode" :label="__('Agent mode')" data-test="company-whatsapp-mode">
-                                        <flux:select.option value="read_only">{{ __('Read-only') }}</flux:select.option>
-                                    </flux:select>
-
-                                    <div class="flex flex-wrap gap-2">
-                                        <flux:button variant="primary" wire:click="saveWhatsAppChannel" data-test="company-whatsapp-save">{{ __('Save WhatsApp settings') }}</flux:button>
-                                        <flux:button variant="outline" wire:click="testWhatsAppChannel" data-test="company-whatsapp-test">{{ __('Test connection') }}</flux:button>
-                                    </div>
-
-                                    @if (\Illuminate\Support\Facades\Route::has('whatsapp.verify'))
-                                        <flux:text class="text-xs text-muted-foreground">
-                                            {{ route('whatsapp.verify') }} — {{ __('Configure this as the Meta webhook callback URL.') }}
-                                        </flux:text>
-                                    @endif
-                                @endif
                             </div>
 
                             <div class="space-y-3 rounded-lg border border-border p-4">

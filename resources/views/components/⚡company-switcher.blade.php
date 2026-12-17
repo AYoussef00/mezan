@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Company;
 use App\Services\Zatca\ZatcaCompanySettings;
 use App\Support\UserCompany;
 use Illuminate\Support\Collection;
@@ -20,7 +21,7 @@ new class extends Component {
             'logo_url' => $company->logoUrl(),
             'text_color' => $company->brandTextColor(),
             'bg_color' => $company->brandBackgroundColor(),
-            'zatca_verified' => ZatcaCompanySettings::for($company)->hasProductionCredentials(),
+            'zatca_verified' => $this->companyIsZatcaVerified($company),
         ] : null;
     }
 
@@ -30,6 +31,15 @@ new class extends Component {
     public function companies(): Collection
     {
         return Auth::user()->toUserCompanies(includeCurrent: true);
+    }
+
+    private function companyIsZatcaVerified(Company $company): bool
+    {
+        try {
+            return ZatcaCompanySettings::for($company)->hasProductionCredentials();
+        } catch (\Throwable) {
+            return false;
+        }
     }
 }; ?>
 

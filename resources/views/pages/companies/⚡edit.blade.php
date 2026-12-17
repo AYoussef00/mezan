@@ -221,16 +221,7 @@ new class extends Component
         $this->autoApplyCustomerCredits = (bool) $company->auto_apply_customer_credits;
         $this->insightsAiNarration = $company->insightsAiNarrationEnabled();
         $this->agenticWrites = $company->agenticWritesEnabled();
-        if ($this->whatsappTablesReady()) {
-            $whatsappChannel = WhatsAppChannel::query()->where('company_id', $company->id)->first();
-            if ($whatsappChannel !== null) {
-                $this->whatsappEnabled = $whatsappChannel->enabled;
-                $this->whatsappPhoneNumberId = (string) ($whatsappChannel->phone_number_id ?? '');
-                $this->whatsappDisplayPhone = (string) ($whatsappChannel->display_phone ?? '');
-                $this->whatsappMode = $whatsappChannel->mode;
-                $this->whatsappDailyLimit = $whatsappChannel->daily_limit;
-            }
-        }
+        $this->hydrateWhatsAppChannel($company);
         $this->warnDuplicateBillNo = (bool) $company->warn_duplicate_bill_no;
         $this->chequeOffsetX = $company->cheque_offset_x !== null ? (string) $company->cheque_offset_x : '';
         $this->chequeOffsetY = $company->cheque_offset_y !== null ? (string) $company->cheque_offset_y : '';
@@ -943,7 +934,33 @@ new class extends Component
 
     public function whatsappTablesReady(): bool
     {
-        return Schema::hasTable('whatsapp_channels');
+        try {
+            return Schema::hasTable('whatsapp_channels');
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    private function hydrateWhatsAppChannel(Company $company): void
+    {
+        try {
+            if (! $this->whatsappTablesReady()) {
+                return;
+            }
+
+            $whatsappChannel = WhatsAppChannel::query()->where('company_id', $company->id)->first();
+            if ($whatsappChannel === null) {
+                return;
+            }
+
+            $this->whatsappEnabled = (bool) $whatsappChannel->enabled;
+            $this->whatsappPhoneNumberId = (string) ($whatsappChannel->phone_number_id ?? '');
+            $this->whatsappDisplayPhone = (string) ($whatsappChannel->display_phone ?? '');
+            $this->whatsappMode = (string) ($whatsappChannel->mode ?: 'read_only');
+            $this->whatsappDailyLimit = (int) ($whatsappChannel->daily_limit ?: 100);
+        } catch (\Throwable $e) {
+            report($e);
+        }
     }
 
     /**
@@ -958,18 +975,30 @@ new class extends Component
     #[Computed]
     public function setupProgress(): array
     {
-        return CompanySetupChecklist::for($this->companyModel, [
-            'legal_name' => $this->legalName,
-            'address_line1' => $this->addressLine1,
-            'address_city' => $this->addressCity,
-            'phone' => $this->phone,
-            'email' => $this->email,
-            'tax_number' => $this->taxNumber,
-            'company_registration_number' => $this->companyRegistrationNumber,
-            'organization_type' => $this->organizationType !== '' ? $this->organizationType : null,
-            'logo_path' => $this->removeLogo ? null : $this->companyModel->logo_path,
-            'document_logo_path' => $this->removeDocumentLogo ? null : $this->companyModel->document_logo_path,
-        ])->snapshot();
+        try {
+            return CompanySetupChecklist::for($this->companyModel, [
+                'legal_name' => $this->legalName,
+                'address_line1' => $this->addressLine1,
+                'address_city' => $this->addressCity,
+                'phone' => $this->phone,
+                'email' => $this->email,
+                'tax_number' => $this->taxNumber,
+                'company_registration_number' => $this->companyRegistrationNumber,
+                'organization_type' => $this->organizationType !== '' ? $this->organizationType : null,
+                'logo_path' => $this->removeLogo ? null : $this->companyModel->logo_path,
+                'document_logo_path' => $this->removeDocumentLogo ? null : $this->companyModel->document_logo_path,
+            ])->snapshot();
+        } catch (\Throwable $e) {
+            report($e);
+
+            return [
+                'percent' => 0,
+                'completed' => 0,
+                'total' => 0,
+                'items' => [],
+                'missing' => [],
+            ];
+        }
     }
 }; ?>
 
@@ -986,8 +1015,10 @@ new class extends Component
                         $setup = $this->setupProgress;
                         $setupCircumference = 100;
                         $setupDash = max(0, min(100, $setup['percent']));
+                        $showSetupProgress = ($setup['total'] ?? 0) > 0;
                     @endphp
 
+                    @if ($showSetupProgress)
                     <div class="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-border bg-card p-4" data-test="company-setup-progress">
                         <div class="min-w-0">
                             <flux:heading size="sm">{{ __('Organization setup') }}</flux:heading>
@@ -1111,6 +1142,7 @@ new class extends Component
                             </details>
                         </div>
                     </flux:modal>
+                    @endif
 
                     <div class="space-y-4">
                         @php
@@ -1338,42 +1370,44 @@ new class extends Component
                                     <flux:subheading>{{ __('Connect this organization to Meta WhatsApp Cloud. The agent stays read-only until write approval is explicitly enabled.') }}</flux:subheading>
                                 </div>
 
-                                @unless ($this->whatsappTablesReady())
+                                @if (! $this->whatsappTablesReady())
                                     <flux:text class="text-sm text-muted-foreground" data-test="company-whatsapp-migrations-pending">{{ __('WhatsApp is not ready on this server yet. Ask the site operator to run migrations.') }}</flux:text>
                                 @else
-                                @if (! config('whatsapp.enabled', false))
-                                    <flux:text class="text-sm text-muted-foreground">{{ __('The site operator has not enabled WhatsApp on this server.') }}</flux:text>
+                                    @if (! config('whatsapp.enabled', false))
+                                        <flux:text class="text-sm text-muted-foreground">{{ __('The site operator has not enabled WhatsApp on this server.') }}</flux:text>
+                                    @endif
+
+                                    <flux:switch
+                                        wire:model="whatsappEnabled"
+                                        :label="__('Enable WhatsApp agent')"
+                                        :disabled="! config('whatsapp.enabled', false)"
+                                        data-test="company-whatsapp-enabled"
+                                    />
+
+                                    <div class="grid gap-4 sm:grid-cols-2">
+                                        <flux:input wire:model="whatsappPhoneNumberId" :label="__('WhatsApp Phone Number ID')" autocomplete="off" data-test="company-whatsapp-phone-id" />
+                                        <flux:input wire:model="whatsappDisplayPhone" :label="__('Display phone')" autocomplete="off" data-test="company-whatsapp-display-phone" />
+                                        <flux:input type="password" wire:model="whatsappAccessToken" :label="__('Access token')" :placeholder="__('Leave blank to keep the saved token')" autocomplete="off" data-test="company-whatsapp-access-token" />
+                                        <flux:input type="password" wire:model="whatsappAppSecret" :label="__('App secret')" :placeholder="__('Leave blank to keep the saved secret')" autocomplete="off" data-test="company-whatsapp-app-secret" />
+                                        <flux:input type="password" wire:model="whatsappVerifyToken" :label="__('Webhook verification token')" :placeholder="__('Leave blank to keep the saved token')" autocomplete="off" data-test="company-whatsapp-verify-token" />
+                                        <flux:input type="number" wire:model="whatsappDailyLimit" :label="__('Requests per phone per day')" min="1" max="1000" data-test="company-whatsapp-daily-limit" />
+                                    </div>
+
+                                    <flux:select wire:model="whatsappMode" :label="__('Agent mode')" data-test="company-whatsapp-mode">
+                                        <flux:select.option value="read_only">{{ __('Read-only') }}</flux:select.option>
+                                    </flux:select>
+
+                                    <div class="flex flex-wrap gap-2">
+                                        <flux:button variant="primary" wire:click="saveWhatsAppChannel" data-test="company-whatsapp-save">{{ __('Save WhatsApp settings') }}</flux:button>
+                                        <flux:button variant="outline" wire:click="testWhatsAppChannel" data-test="company-whatsapp-test">{{ __('Test connection') }}</flux:button>
+                                    </div>
+
+                                    @if (\Illuminate\Support\Facades\Route::has('whatsapp.verify'))
+                                        <flux:text class="text-xs text-muted-foreground">
+                                            {{ route('whatsapp.verify') }} — {{ __('Configure this as the Meta webhook callback URL.') }}
+                                        </flux:text>
+                                    @endif
                                 @endif
-
-                                <flux:switch
-                                    wire:model="whatsappEnabled"
-                                    :label="__('Enable WhatsApp agent')"
-                                    :disabled="! config('whatsapp.enabled', false)"
-                                    data-test="company-whatsapp-enabled"
-                                />
-
-                                <div class="grid gap-4 sm:grid-cols-2">
-                                    <flux:input wire:model="whatsappPhoneNumberId" :label="__('WhatsApp Phone Number ID')" autocomplete="off" data-test="company-whatsapp-phone-id" />
-                                    <flux:input wire:model="whatsappDisplayPhone" :label="__('Display phone')" autocomplete="off" data-test="company-whatsapp-display-phone" />
-                                    <flux:input type="password" wire:model="whatsappAccessToken" :label="__('Access token')" :placeholder="__('Leave blank to keep the saved token')" autocomplete="off" data-test="company-whatsapp-access-token" />
-                                    <flux:input type="password" wire:model="whatsappAppSecret" :label="__('App secret')" :placeholder="__('Leave blank to keep the saved secret')" autocomplete="off" data-test="company-whatsapp-app-secret" />
-                                    <flux:input type="password" wire:model="whatsappVerifyToken" :label="__('Webhook verification token')" :placeholder="__('Leave blank to keep the saved token')" autocomplete="off" data-test="company-whatsapp-verify-token" />
-                                    <flux:input type="number" wire:model="whatsappDailyLimit" :label="__('Requests per phone per day')" min="1" max="1000" data-test="company-whatsapp-daily-limit" />
-                                </div>
-
-                                <flux:select wire:model="whatsappMode" :label="__('Agent mode')" data-test="company-whatsapp-mode">
-                                    <flux:select.option value="read_only">{{ __('Read-only') }}</flux:select.option>
-                                </flux:select>
-
-                                <div class="flex flex-wrap gap-2">
-                                    <flux:button variant="primary" wire:click="saveWhatsAppChannel" data-test="company-whatsapp-save">{{ __('Save WhatsApp settings') }}</flux:button>
-                                    <flux:button variant="outline" wire:click="testWhatsAppChannel" data-test="company-whatsapp-test">{{ __('Test connection') }}</flux:button>
-                                </div>
-
-                                <flux:text class="text-xs text-muted-foreground">
-                                    {{ route('whatsapp.verify') }} — {{ __('Configure this as the Meta webhook callback URL.') }}
-                                </flux:text>
-                                @endunless
                             </div>
 
                             <div class="space-y-3 rounded-lg border border-border p-4">

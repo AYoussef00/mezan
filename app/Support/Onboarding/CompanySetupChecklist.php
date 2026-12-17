@@ -171,7 +171,9 @@ class CompanySetupChecklist
             key: 'items',
             label: __('Items'),
             description: __('Add at least one product or service for invoices and bills.'),
-            done: Item::query()->where('company_id', $this->company->id)->exists(),
+            done: Item::withoutGlobalScopes()
+                ->where('company_id', $this->company->id)
+                ->exists(),
             route: 'lists.items',
             routeLabel: __('Open items'),
         );
@@ -180,7 +182,7 @@ class CompanySetupChecklist
             key: 'customers',
             label: __('Customers'),
             description: __('Add at least one customer to start invoicing.'),
-            done: Contact::query()
+            done: Contact::withoutGlobalScopes()
                 ->where('company_id', $this->company->id)
                 ->where('is_customer', true)
                 ->exists(),

@@ -9313,6 +9313,7 @@
     "What your teammates see while you are editing:": "ما يراه زملاؤك أثناء تحريرك:",
     "What's new in 1.1.0 for integrators": "الجديد في 1.1.0 لمطوري التكامل",
     "What's new in 1.2.0 for integrators": "الجديد في 1.2.0 لمطوري التكامل",
+    "WhatsApp is not ready on this server yet. Ask the site operator to run migrations.": "واتساب غير جاهز على هذا الخادم بعد. اطلب من مشغّل الموقع تشغيل الترحيلات (migrations).",
     "When": "متى",
     "When a customer accepts a quote, open that estimate, open its Actions menu, and choose Convert to sales order. The app copies the customer, lines, and amounts straight into a new order and marks the estimate Converted, with a link to the order it became. Converting is one-way: an estimate becomes either an invoice or a sales order, not both, and once it is marked Converted its Actions menu no longer offers either Convert option.": "عند قبول العميل لعرض سعر، افتح التقدير وActions وConvert to sales order. ينسخ العميل والبنود والمبالغ لطلب جديد ويضع التقدير Converted مع رابط للطلب. تحويل باتجاه واحد: تقدير يصبح فاتورة أو sales order لا كليهما، وبعد Converted لا يعرض Convert.",
     "When a customer pays, record a receipt to clear the invoice from their balance and move the money into your bank.": "عند دفع العميل، سجّل إيصالاً لإزالة الفاتورة من رصيده ونقل المبلغ إلى مصرفك.",

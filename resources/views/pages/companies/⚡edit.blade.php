@@ -29,6 +29,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
@@ -220,13 +221,15 @@ new class extends Component
         $this->autoApplyCustomerCredits = (bool) $company->auto_apply_customer_credits;
         $this->insightsAiNarration = $company->insightsAiNarrationEnabled();
         $this->agenticWrites = $company->agenticWritesEnabled();
-        $whatsappChannel = WhatsAppChannel::query()->where('company_id', $company->id)->first();
-        if ($whatsappChannel !== null) {
-            $this->whatsappEnabled = $whatsappChannel->enabled;
-            $this->whatsappPhoneNumberId = (string) ($whatsappChannel->phone_number_id ?? '');
-            $this->whatsappDisplayPhone = (string) ($whatsappChannel->display_phone ?? '');
-            $this->whatsappMode = $whatsappChannel->mode;
-            $this->whatsappDailyLimit = $whatsappChannel->daily_limit;
+        if ($this->whatsappTablesReady()) {
+            $whatsappChannel = WhatsAppChannel::query()->where('company_id', $company->id)->first();
+            if ($whatsappChannel !== null) {
+                $this->whatsappEnabled = $whatsappChannel->enabled;
+                $this->whatsappPhoneNumberId = (string) ($whatsappChannel->phone_number_id ?? '');
+                $this->whatsappDisplayPhone = (string) ($whatsappChannel->display_phone ?? '');
+                $this->whatsappMode = $whatsappChannel->mode;
+                $this->whatsappDailyLimit = $whatsappChannel->daily_limit;
+            }
         }
         $this->warnDuplicateBillNo = (bool) $company->warn_duplicate_bill_no;
         $this->chequeOffsetX = $company->cheque_offset_x !== null ? (string) $company->cheque_offset_x : '';
@@ -582,6 +585,12 @@ new class extends Component
     {
         Gate::authorize('update', $this->companyModel);
 
+        if (! $this->whatsappTablesReady()) {
+            Flux::toast(variant: 'warning', text: __('WhatsApp is not ready on this server yet. Ask the site operator to run migrations.'));
+
+            return;
+        }
+
         $channel = WhatsAppChannel::query()->firstOrNew(['company_id' => $this->companyModel->id]);
 
         $validated = Validator::make([
@@ -650,6 +659,12 @@ new class extends Component
     public function testWhatsAppChannel(): void
     {
         Gate::authorize('update', $this->companyModel);
+
+        if (! $this->whatsappTablesReady()) {
+            Flux::toast(variant: 'warning', text: __('WhatsApp is not ready on this server yet. Ask the site operator to run migrations.'));
+
+            return;
+        }
 
         $channel = WhatsAppChannel::query()->where('company_id', $this->companyModel->id)->first();
         if (! $channel instanceof WhatsAppChannel || ! $channel->isReady()) {
@@ -924,6 +939,11 @@ new class extends Component
     public function permissions(): CompanyPermissions
     {
         return Auth::user()->toCompanyPermissions($this->companyModel);
+    }
+
+    public function whatsappTablesReady(): bool
+    {
+        return Schema::hasTable('whatsapp_channels');
     }
 
     /**
@@ -1318,6 +1338,9 @@ new class extends Component
                                     <flux:subheading>{{ __('Connect this organization to Meta WhatsApp Cloud. The agent stays read-only until write approval is explicitly enabled.') }}</flux:subheading>
                                 </div>
 
+                                @unless ($this->whatsappTablesReady())
+                                    <flux:text class="text-sm text-muted-foreground" data-test="company-whatsapp-migrations-pending">{{ __('WhatsApp is not ready on this server yet. Ask the site operator to run migrations.') }}</flux:text>
+                                @else
                                 @if (! config('whatsapp.enabled', false))
                                     <flux:text class="text-sm text-muted-foreground">{{ __('The site operator has not enabled WhatsApp on this server.') }}</flux:text>
                                 @endif
@@ -1350,6 +1373,7 @@ new class extends Component
                                 <flux:text class="text-xs text-muted-foreground">
                                     {{ route('whatsapp.verify') }} — {{ __('Configure this as the Meta webhook callback URL.') }}
                                 </flux:text>
+                                @endunless
                             </div>
 
                             <div class="space-y-3 rounded-lg border border-border p-4">

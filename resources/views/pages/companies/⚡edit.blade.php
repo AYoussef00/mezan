@@ -940,7 +940,7 @@ new class extends Component
                                                             type="button"
                                                             size="sm"
                                                             variant="ghost"
-                                                            x-on:click="document.querySelector('[data-test=\'{{ $item['anchor'] }}\']')?.scrollIntoView({ behavior: 'smooth', block: 'center' })"
+                                                            x-on:click="document.querySelector('[data-test=\'' + @js($item['anchor']) + '\']')?.scrollIntoView({ behavior: 'smooth', block: 'center' })"
                                                         >
                                                             {{ __('Go') }}
                                                         </flux:button>

@@ -142,6 +142,8 @@ return Application::configure(basePath: dirname(__DIR__))
         // Stripe verifies webhooks by signature, not a session CSRF token.
         $middleware->validateCsrfTokens(except: [
             'stripe/webhook',
+            // Meta WhatsApp delivery — verified by X-Hub-Signature-256.
+            'whatsapp/webhook',
             // Inbound-email provider webhook — verified by HMAC signature, not CSRF.
             'inbound-email/*',
             // CSP violation reports — browsers post them with no CSRF token.

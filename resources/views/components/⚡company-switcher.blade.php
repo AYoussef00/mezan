@@ -1,5 +1,6 @@
 <?php
 
+use App\Services\Zatca\ZatcaCompanySettings;
 use App\Support\UserCompany;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -19,6 +20,7 @@ new class extends Component {
             'logo_url' => $company->logoUrl(),
             'text_color' => $company->brandTextColor(),
             'bg_color' => $company->brandBackgroundColor(),
+            'zatca_verified' => ZatcaCompanySettings::for($company)->hasProductionCredentials(),
         ] : null;
     }
 
@@ -76,8 +78,21 @@ new class extends Component {
                 <span class="mezan-company-switcher__eyebrow block truncate text-[11px] font-medium leading-tight">
                     {{ __('Workspace') }}
                 </span>
-                <span class="mezan-company-switcher__name block truncate text-sm font-semibold leading-tight">
-                    {{ $current['display_name'] ?? __('Select company') }}
+                <span class="mezan-company-switcher__name flex min-w-0 items-center gap-1 text-sm font-semibold leading-tight">
+                    <span class="truncate">{{ $current['display_name'] ?? __('Select company') }}</span>
+                    @if ($current['zatca_verified'] ?? false)
+                        <span
+                            class="inline-flex shrink-0"
+                            title="{{ __('Registered with ZATCA') }}"
+                            data-test="company-zatca-verified"
+                        >
+                            <svg viewBox="0 0 20 20" class="size-4" aria-hidden="true">
+                                <circle cx="10" cy="10" r="10" fill="#1877F2" />
+                                <path fill="#fff" d="M8.55 13.55 4.9 9.9l1.35-1.35 2.3 2.3 5.15-5.15 1.35 1.35z" />
+                            </svg>
+                            <span class="sr-only">{{ __('Registered with ZATCA') }}</span>
+                        </span>
+                    @endif
                 </span>
             </span>
             <span

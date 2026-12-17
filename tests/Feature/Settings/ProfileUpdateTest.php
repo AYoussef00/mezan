@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\Country;
 use App\Models\User;
 use Livewire\Livewire;
 
@@ -44,6 +45,26 @@ test('system language can be switched to arabic without a server error', functio
     expect($user->fresh()->locale)->toBe('ar');
 
     $this->get(route('profile.edit'))->assertOk();
+});
+
+test('the open organization country can be changed from the profile page', function () {
+    $user = User::factory()->create();
+    $company = $user->currentCompany;
+
+    $this->actingAs($user);
+
+    Livewire::test('pages::settings.profile')
+        ->set('country', Country::SaudiArabia->value)
+        ->call('updateProfileInformation')
+        ->assertHasNoErrors()
+        ->assertRedirect(route('profile.edit'));
+
+    expect($company->fresh()->address_country)->toBe('SA')
+        ->and($company->fresh()->jurisdiction)->toBe(Country::SaudiArabia);
+
+    $this->get(route('profile.edit'))
+        ->assertOk()
+        ->assertSee(__('ZATCA e-invoicing'));
 });
 
 test('email verification status is unchanged when email address is unchanged', function () {

@@ -14,18 +14,21 @@ use App\Enums\Section;
 use App\Enums\SecurityEvent;
 use App\Models\Company;
 use App\Models\User;
+use App\Models\WhatsAppChannel;
 use App\Rules\CompanyName;
 use App\Services\Audit\AccountingAuditRecorder;
 use App\Services\Audit\SecurityLogRecorder;
 use App\Services\Security\AccessRevoker;
 use App\Support\CompanyPermissions;
 use App\Support\Currency;
+use App\Support\Onboarding\CompanySetupChecklist;
 use App\Support\Storage\StorageDisks;
 use Flux\Flux;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
@@ -75,6 +78,22 @@ new class extends Component
 
     public bool $agenticWrites = false;
 
+    public bool $whatsappEnabled = false;
+
+    public string $whatsappPhoneNumberId = '';
+
+    public string $whatsappDisplayPhone = '';
+
+    public string $whatsappAccessToken = '';
+
+    public string $whatsappAppSecret = '';
+
+    public string $whatsappVerifyToken = '';
+
+    public string $whatsappMode = 'read_only';
+
+    public int $whatsappDailyLimit = 100;
+
     public bool $warnDuplicateBillNo = true;
 
     public string $chequeOffsetX = '';
@@ -122,6 +141,8 @@ new class extends Component
     public bool $featuresFunds = false;
 
     public string $region = '';
+
+    public string $country = '';
 
     public string $addressLine1 = '';
 
@@ -199,6 +220,14 @@ new class extends Component
         $this->autoApplyCustomerCredits = (bool) $company->auto_apply_customer_credits;
         $this->insightsAiNarration = $company->insightsAiNarrationEnabled();
         $this->agenticWrites = $company->agenticWritesEnabled();
+        $whatsappChannel = WhatsAppChannel::query()->where('company_id', $company->id)->first();
+        if ($whatsappChannel !== null) {
+            $this->whatsappEnabled = $whatsappChannel->enabled;
+            $this->whatsappPhoneNumberId = (string) ($whatsappChannel->phone_number_id ?? '');
+            $this->whatsappDisplayPhone = (string) ($whatsappChannel->display_phone ?? '');
+            $this->whatsappMode = $whatsappChannel->mode;
+            $this->whatsappDailyLimit = $whatsappChannel->daily_limit;
+        }
         $this->warnDuplicateBillNo = (bool) $company->warn_duplicate_bill_no;
         $this->chequeOffsetX = $company->cheque_offset_x !== null ? (string) $company->cheque_offset_x : '';
         $this->chequeOffsetY = $company->cheque_offset_y !== null ? (string) $company->cheque_offset_y : '';
@@ -223,6 +252,7 @@ new class extends Component
         $this->contributionMethod = $company->contribution_method?->value ?? '';
         $this->featuresFunds = (bool) $company->features_funds;
         $this->region = (string) ($company->address_region ?? '');
+        $this->country = (string) ($company->address_country ?? '');
         $this->addressLine1 = (string) ($company->address_line1 ?? '');
         $this->addressLine2 = (string) ($company->address_line2 ?? '');
         $this->addressCity = (string) ($company->address_city ?? '');
@@ -244,21 +274,37 @@ new class extends Component
         $this->populateCompanyData();
     }
 
+    public function updatedCountry(string $value): void
+    {
+        $country = Country::tryFrom($value);
+
+        if ($country === null) {
+            return;
+        }
+
+        $regions = $country->regions();
+
+        if ($this->region !== '' && $regions !== [] && ! array_key_exists($this->region, $regions)) {
+            $this->region = '';
+        }
+    }
+
     public function updateCompany(): void
     {
         Gate::authorize('update', $this->companyModel);
 
-        $jurisdiction = $this->companyModel->jurisdiction;
+        $jurisdiction = Country::tryFrom($this->country) ?? $this->companyModel->jurisdiction;
         $regions = $jurisdiction->regions();
 
         $rules = [
             'companyName' => ['required', 'string', 'max:255', new CompanyName],
+            'country' => ['required', Rule::in(array_map(fn (Country $country) => $country->value, Country::cases()))],
             'englishName' => ['nullable', 'string', 'max:255'],
             'legalName' => ['nullable', 'string', 'max:255'],
             'companyRegistrationNumber' => ['nullable', 'string', 'max:32', 'regex:/^[A-Za-z0-9 ]+$/'],
-            'taxNumber' => ['nullable', 'string', 'max:50', function (string $attribute, mixed $value, \Closure $fail): void {
-                if (! $this->companyModel->jurisdiction->isValidTaxNumber((string) $value)) {
-                    $fail(__('Enter a valid :label.', ['label' => $this->companyModel->jurisdiction->taxNumberLabel()]));
+            'taxNumber' => ['nullable', 'string', 'max:50', function (string $attribute, mixed $value, \Closure $fail) use ($jurisdiction): void {
+                if (! $jurisdiction->isValidTaxNumber((string) $value)) {
+                    $fail(__('Enter a valid :label.', ['label' => $jurisdiction->taxNumberLabel()]));
                 }
             }],
             'taxCertificate' => ['nullable', 'file', 'max:5120', 'mimes:pdf,jpg,jpeg,png'],
@@ -324,17 +370,18 @@ new class extends Component
 
         $validated = $this->validate($rules);
 
-        $company = DB::transaction(function () use ($validated) {
+        $company = DB::transaction(function () use ($validated, $jurisdiction) {
             $company = Company::whereKey($this->companyModel->id)->lockForUpdate()->firstOrFail();
 
             $attributes = [
                 'name' => $validated['companyName'],
                 'english_name' => filled($validated['englishName'] ?? null) ? trim($validated['englishName']) : null,
                 'legal_name' => filled($validated['legalName'] ?? null) ? trim($validated['legalName']) : null,
-                'company_registration_number' => $this->companyModel->jurisdiction->companyRegistrationNumberLabel() !== null
-                    ? $this->companyModel->jurisdiction->normalizeCompanyRegistrationNumber($validated['companyRegistrationNumber'] ?? null)
+                'address_country' => $jurisdiction->value,
+                'company_registration_number' => $jurisdiction->companyRegistrationNumberLabel() !== null
+                    ? $jurisdiction->normalizeCompanyRegistrationNumber($validated['companyRegistrationNumber'] ?? null)
                     : $company->company_registration_number,
-                'tax_number' => $this->companyModel->jurisdiction->normalizeTaxNumber($validated['taxNumber'] ?? null),
+                'tax_number' => $jurisdiction->normalizeTaxNumber($validated['taxNumber'] ?? null),
                 'currency_code' => strtoupper($validated['currencyCode']),
                 'fiscal_year_start_month' => $validated['fiscalYearStartMonth'],
                 'timezone' => $validated['timezone'],
@@ -529,6 +576,116 @@ new class extends Component
         $this->companyModel->setMcpState(['agentic_writes' => $value]);
 
         Flux::toast(variant: 'success', text: __('AI assistant write preference saved.'));
+    }
+
+    public function saveWhatsAppChannel(): void
+    {
+        Gate::authorize('update', $this->companyModel);
+
+        $channel = WhatsAppChannel::query()->firstOrNew(['company_id' => $this->companyModel->id]);
+
+        $validated = Validator::make([
+            'phone_number_id' => $this->whatsappPhoneNumberId,
+            'display_phone' => $this->whatsappDisplayPhone,
+            'access_token' => $this->whatsappAccessToken,
+            'app_secret' => $this->whatsappAppSecret,
+            'verify_token' => $this->whatsappVerifyToken,
+            'mode' => $this->whatsappMode,
+            'daily_limit' => $this->whatsappDailyLimit,
+        ], [
+            'phone_number_id' => ['required', 'digits_between:10,30', Rule::unique('whatsapp_channels', 'phone_number_id')->ignore($channel->id)],
+            'display_phone' => ['nullable', 'string', 'max:32'],
+            'access_token' => ['nullable', 'string', 'max:2000'],
+            'app_secret' => ['nullable', 'string', 'max:2000'],
+            'verify_token' => ['nullable', 'string', 'min:16', 'max:128'],
+            'mode' => ['required', Rule::in(['read_only'])],
+            'daily_limit' => ['required', 'integer', 'between:1,1000'],
+        ], [], [
+            'phone_number_id' => 'WhatsApp phone number ID',
+            'display_phone' => 'display phone',
+            'access_token' => 'access token',
+            'app_secret' => 'app secret',
+            'verify_token' => 'verification token',
+        ])->validate();
+
+        $attributes = [
+            'phone_number_id' => $validated['phone_number_id'],
+            'display_phone' => $validated['display_phone'] !== '' ? $validated['display_phone'] : null,
+            'mode' => $validated['mode'],
+            'daily_limit' => $validated['daily_limit'],
+            'status' => $channel->isReady() ? 'configured' : 'not_configured',
+        ];
+
+        if ($validated['access_token'] !== '') {
+            $attributes['access_token'] = $validated['access_token'];
+        }
+        if ($validated['app_secret'] !== '') {
+            $attributes['app_secret'] = $validated['app_secret'];
+        }
+        if ($validated['verify_token'] !== '') {
+            $attributes['verify_token'] = $validated['verify_token'];
+        }
+
+        $channel->fill($attributes);
+
+        if ($this->whatsappEnabled && ! $channel->isReady()) {
+            $this->whatsappEnabled = false;
+            $attributes['enabled'] = false;
+            $channel->fill($attributes);
+            $channel->save();
+            Flux::toast(variant: 'warning', text: __('WhatsApp needs the phone number ID, access token, app secret, and verification token before it can be enabled.'));
+            return;
+        }
+
+        $channel->enabled = $this->whatsappEnabled && (bool) config('whatsapp.enabled', false);
+        $channel->save();
+
+        $this->whatsappAccessToken = '';
+        $this->whatsappAppSecret = '';
+        $this->whatsappVerifyToken = '';
+
+        Flux::toast(variant: 'success', text: __('WhatsApp channel settings saved.'));
+    }
+
+    public function testWhatsAppChannel(): void
+    {
+        Gate::authorize('update', $this->companyModel);
+
+        $channel = WhatsAppChannel::query()->where('company_id', $this->companyModel->id)->first();
+        if (! $channel instanceof WhatsAppChannel || ! $channel->isReady()) {
+            Flux::toast(variant: 'warning', text: __('Save all WhatsApp credentials before testing the connection.'));
+            return;
+        }
+
+        try {
+            $response = Http::withToken((string) $channel->access_token)
+                ->acceptJson()
+                ->timeout(20)
+                ->get(rtrim((string) config('whatsapp.graph_base_url'), '/').'/'.rawurlencode((string) $channel->phone_number_id), [
+                    'fields' => 'display_phone_number,verified_name',
+                ]);
+
+            if (! $response->successful()) {
+                $channel->forceFill([
+                    'status' => 'error',
+                    'last_error' => 'Meta returned HTTP '.$response->status(),
+                ])->save();
+                Flux::toast(variant: 'danger', text: __('WhatsApp connection failed. Check the access token and phone number ID.'));
+                return;
+            }
+
+            $channel->forceFill([
+                'status' => 'verified',
+                'last_verified_at' => now(),
+                'last_error' => null,
+            ])->save();
+            $this->whatsappDisplayPhone = (string) ($response->json('display_phone_number') ?: $this->whatsappDisplayPhone);
+
+            Flux::toast(variant: 'success', text: __('WhatsApp connection verified with Meta.'));
+        } catch (Throwable) {
+            $channel->forceFill(['status' => 'error', 'last_error' => 'Connection request failed'])->save();
+            Flux::toast(variant: 'danger', text: __('Could not reach Meta. Check network and server configuration.'));
+        }
     }
 
     /**
@@ -768,6 +925,32 @@ new class extends Component
     {
         return Auth::user()->toCompanyPermissions($this->companyModel);
     }
+
+    /**
+     * @return array{
+     *     percent: int,
+     *     completed: int,
+     *     total: int,
+     *     items: list<array{key: string, label: string, description: string, done: bool, route: ?string, route_label: ?string, anchor: ?string}>,
+     *     missing: list<array{key: string, label: string, description: string, done: bool, route: ?string, route_label: ?string, anchor: ?string}>
+     * }
+     */
+    #[Computed]
+    public function setupProgress(): array
+    {
+        return CompanySetupChecklist::for($this->companyModel, [
+            'legal_name' => $this->legalName,
+            'address_line1' => $this->addressLine1,
+            'address_city' => $this->addressCity,
+            'phone' => $this->phone,
+            'email' => $this->email,
+            'tax_number' => $this->taxNumber,
+            'company_registration_number' => $this->companyRegistrationNumber,
+            'organization_type' => $this->organizationType !== '' ? $this->organizationType : null,
+            'logo_path' => $this->removeLogo ? null : $this->companyModel->logo_path,
+            'document_logo_path' => $this->removeDocumentLogo ? null : $this->companyModel->document_logo_path,
+        ])->snapshot();
+    }
 }; ?>
 
 <section class="w-full">
@@ -779,9 +962,139 @@ new class extends Component
         <div class="space-y-10">
             <div class="space-y-6">
                 @if ($this->permissions->canUpdateCompany)
+                    @php
+                        $setup = $this->setupProgress;
+                        $setupCircumference = 100;
+                        $setupDash = max(0, min(100, $setup['percent']));
+                    @endphp
+
+                    <div class="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-border bg-card p-4" data-test="company-setup-progress">
+                        <div class="min-w-0">
+                            <flux:heading size="sm">{{ __('Organization setup') }}</flux:heading>
+                            <flux:subheading>
+                                @if ($setup['percent'] >= 100)
+                                    {{ __('Your organization profile is complete.') }}
+                                @else
+                                    {{ __('You’re :percent% set up — :count items still need attention.', ['percent' => $setup['percent'], 'count' => count($setup['missing'])]) }}
+                                @endif
+                            </flux:subheading>
+                        </div>
+
+                        <flux:modal.trigger name="company-setup-checklist">
+                            <button
+                                type="button"
+                                class="group relative flex size-20 shrink-0 items-center justify-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                data-test="company-setup-progress-button"
+                                aria-label="{{ __('Organization setup :percent%', ['percent' => $setup['percent']]) }}"
+                            >
+                                <svg viewBox="0 0 36 36" class="size-20 -rotate-90" aria-hidden="true">
+                                    <circle
+                                        cx="18"
+                                        cy="18"
+                                        r="15.5"
+                                        fill="none"
+                                        stroke-width="3"
+                                        pathLength="{{ $setupCircumference }}"
+                                        class="stroke-zinc-200 dark:stroke-zinc-700"
+                                    />
+                                    <circle
+                                        cx="18"
+                                        cy="18"
+                                        r="15.5"
+                                        fill="none"
+                                        stroke-width="3"
+                                        pathLength="{{ $setupCircumference }}"
+                                        stroke-dasharray="{{ $setupDash }} {{ $setupCircumference }}"
+                                        stroke-linecap="round"
+                                        @class([
+                                            'transition-[stroke-dasharray] duration-500',
+                                            'stroke-emerald-500' => $setup['percent'] >= 100,
+                                            'stroke-amber-500' => $setup['percent'] >= 50 && $setup['percent'] < 100,
+                                            'stroke-primary' => $setup['percent'] < 50,
+                                        ])
+                                    />
+                                </svg>
+                                <span class="absolute inset-0 flex items-center justify-center text-sm font-semibold tabular-nums group-hover:underline">
+                                    {{ $setup['percent'] }}%
+                                </span>
+                            </button>
+                        </flux:modal.trigger>
+                    </div>
+
+                    <flux:modal name="company-setup-checklist" class="md:max-w-lg">
+                        <div class="space-y-4">
+                            <div>
+                                <flux:heading size="lg">{{ __('Organization setup') }}</flux:heading>
+                                <flux:subheading>
+                                    {{ __(':completed of :total complete', ['completed' => $setup['completed'], 'total' => $setup['total']]) }}
+                                </flux:subheading>
+                            </div>
+
+                            @if ($setup['missing'] === [])
+                                <flux:callout variant="success" icon="check-circle" data-test="company-setup-complete">
+                                    {{ __('Nothing left — your organization setup is complete.') }}
+                                </flux:callout>
+                            @else
+                                <div class="space-y-1" data-test="company-setup-missing-list">
+                                    <flux:text class="mb-2 font-medium">{{ __('Still missing') }}</flux:text>
+                                    <ul class="divide-y divide-border rounded-lg border border-border">
+                                        @foreach ($setup['missing'] as $item)
+                                            <li class="flex items-start justify-between gap-3 px-3 py-3" data-test="company-setup-missing-{{ $item['key'] }}">
+                                                <div class="min-w-0 space-y-0.5">
+                                                    <div class="flex items-center gap-2">
+                                                        <flux:icon.exclamation-circle class="size-4 shrink-0 text-amber-500" />
+                                                        <span class="font-medium">{{ $item['label'] }}</span>
+                                                    </div>
+                                                    <flux:text size="sm" class="text-muted-foreground">{{ $item['description'] }}</flux:text>
+                                                </div>
+                                                @if ($item['route'])
+                                                    <flux:button
+                                                        :href="route($item['route'], ['company' => $companyModel])"
+                                                        size="sm"
+                                                        variant="ghost"
+                                                        wire:navigate
+                                                    >
+                                                        {{ $item['route_label'] ?? __('Open') }}
+                                                    </flux:button>
+                                                @elseif ($item['anchor'])
+                                                    <flux:modal.close>
+                                                        <flux:button
+                                                            type="button"
+                                                            size="sm"
+                                                            variant="ghost"
+                                                            x-on:click="document.querySelector('[data-test=\'{{ $item['anchor'] }}\']')?.scrollIntoView({ behavior: 'smooth', block: 'center' })"
+                                                        >
+                                                            {{ __('Go') }}
+                                                        </flux:button>
+                                                    </flux:modal.close>
+                                                @endif
+                                            </li>
+                                        @endforeach
+                                    </ul>
+                                </div>
+                            @endif
+
+                            <details class="rounded-lg border border-border p-3">
+                                <summary class="cursor-pointer text-sm font-medium">{{ __('Show full checklist') }}</summary>
+                                <ul class="mt-3 space-y-2" data-test="company-setup-full-list">
+                                    @foreach ($setup['items'] as $item)
+                                        <li class="flex items-start gap-2 text-sm">
+                                            @if ($item['done'])
+                                                <flux:icon.check-circle variant="solid" class="mt-0.5 size-4 shrink-0 text-emerald-500" />
+                                            @else
+                                                <flux:icon.exclamation-circle class="mt-0.5 size-4 shrink-0 text-amber-500" />
+                                            @endif
+                                            <span @class(['text-muted-foreground' => $item['done']])>{{ $item['label'] }}</span>
+                                        </li>
+                                    @endforeach
+                                </ul>
+                            </details>
+                        </div>
+                    </flux:modal>
+
                     <div class="space-y-4">
                         @php
-                            $jurisdiction = $companyModel->jurisdiction;
+                            $jurisdiction = \App\Enums\Country::tryFrom($country) ?? $companyModel->jurisdiction;
                             $regionOptions = $jurisdiction->regions();
                         @endphp
 
@@ -861,16 +1174,11 @@ new class extends Component
                                     <flux:input wire:model="region" :label="$jurisdiction->regionLabel()" data-test="company-region-input" />
                                 @endif
 
-                                <flux:tooltip :content="__('Set at creation and cannot be changed.')">
-                                    <div>
-                                        <flux:input
-                                            :value="$jurisdiction->label()"
-                                            :label="__('Country')"
-                                            disabled
-                                            data-test="company-country-display"
-                                        />
-                                    </div>
-                                </flux:tooltip>
+                                <flux:select wire:model.live="country" :label="__('Country')" data-test="company-country-select">
+                                    @foreach (\App\Enums\Country::options() as $option)
+                                        <flux:select.option :value="$option['value']">{{ $option['label'] }}</flux:select.option>
+                                    @endforeach
+                                </flux:select>
                             </div>
 
                             <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -1002,6 +1310,46 @@ new class extends Component
                                 @unless ($mcpWritesOperatorEnabled)
                                     <flux:text class="text-sm text-muted-foreground" data-test="company-agentic-writes-operator-off">{{ __('The site operator has not enabled AI assistant writes on this server, so this switch cannot be turned on yet.') }}</flux:text>
                                 @endunless
+                            </div>
+
+                            <div class="space-y-3 rounded-lg border border-border p-4" data-test="company-whatsapp-agent-section">
+                                <div>
+                                    <flux:heading size="sm">{{ __('WhatsApp agent') }}</flux:heading>
+                                    <flux:subheading>{{ __('Connect this organization to Meta WhatsApp Cloud. The agent stays read-only until write approval is explicitly enabled.') }}</flux:subheading>
+                                </div>
+
+                                @if (! config('whatsapp.enabled', false))
+                                    <flux:text class="text-sm text-muted-foreground">{{ __('The site operator has not enabled WhatsApp on this server.') }}</flux:text>
+                                @endif
+
+                                <flux:switch
+                                    wire:model="whatsappEnabled"
+                                    :label="__('Enable WhatsApp agent')"
+                                    :disabled="! config('whatsapp.enabled', false)"
+                                    data-test="company-whatsapp-enabled"
+                                />
+
+                                <div class="grid gap-4 sm:grid-cols-2">
+                                    <flux:input wire:model="whatsappPhoneNumberId" :label="__('WhatsApp Phone Number ID')" autocomplete="off" data-test="company-whatsapp-phone-id" />
+                                    <flux:input wire:model="whatsappDisplayPhone" :label="__('Display phone')" autocomplete="off" data-test="company-whatsapp-display-phone" />
+                                    <flux:input type="password" wire:model="whatsappAccessToken" :label="__('Access token')" :placeholder="__('Leave blank to keep the saved token')" autocomplete="off" data-test="company-whatsapp-access-token" />
+                                    <flux:input type="password" wire:model="whatsappAppSecret" :label="__('App secret')" :placeholder="__('Leave blank to keep the saved secret')" autocomplete="off" data-test="company-whatsapp-app-secret" />
+                                    <flux:input type="password" wire:model="whatsappVerifyToken" :label="__('Webhook verification token')" :placeholder="__('Leave blank to keep the saved token')" autocomplete="off" data-test="company-whatsapp-verify-token" />
+                                    <flux:input type="number" wire:model="whatsappDailyLimit" :label="__('Requests per phone per day')" min="1" max="1000" data-test="company-whatsapp-daily-limit" />
+                                </div>
+
+                                <flux:select wire:model="whatsappMode" :label="__('Agent mode')" data-test="company-whatsapp-mode">
+                                    <flux:select.option value="read_only">{{ __('Read-only') }}</flux:select.option>
+                                </flux:select>
+
+                                <div class="flex flex-wrap gap-2">
+                                    <flux:button variant="primary" wire:click="saveWhatsAppChannel" data-test="company-whatsapp-save">{{ __('Save WhatsApp settings') }}</flux:button>
+                                    <flux:button variant="outline" wire:click="testWhatsAppChannel" data-test="company-whatsapp-test">{{ __('Test connection') }}</flux:button>
+                                </div>
+
+                                <flux:text class="text-xs text-muted-foreground">
+                                    {{ route('whatsapp.verify') }} — {{ __('Configure this as the Meta webhook callback URL.') }}
+                                </flux:text>
                             </div>
 
                             <div class="space-y-3 rounded-lg border border-border p-4">

@@ -5,6 +5,7 @@ use App\Enums\SecurityEvent;
 use App\Models\Company;
 use App\Models\SecurityLog;
 use App\Models\User;
+use App\Services\Zatca\ZatcaCompanySettings;
 use Livewire\Livewire;
 
 /**
@@ -113,4 +114,35 @@ test('a non-member cannot switch to a company', function () {
 test('a guest is sent to log in', function () {
     $this->post(route('companies.switch', $this->to->slug))
         ->assertRedirect(route('login'));
+});
+
+test('the verified badge appears only after ZATCA credentials are stored', function () {
+    $this->actingAs($this->user);
+
+    Livewire::test('company-switcher')
+        ->assertDontSeeHtml('data-test="company-zatca-verified"');
+
+    ZatcaCompanySettings::for($this->from)->merge([
+        'enabled' => true,
+        'csr' => 'csr-only',
+        'private_key' => 'private-key',
+    ]);
+
+    Livewire::test('company-switcher')
+        ->assertDontSeeHtml('data-test="company-zatca-verified"');
+
+    ZatcaCompanySettings::for($this->from->fresh())->merge([
+        'csid' => 'test-csid-token',
+        'secret' => 'test-secret',
+        'certificate' => 'test-certificate',
+        'private_key' => 'private-key',
+    ]);
+
+    expect(ZatcaCompanySettings::for($this->from->fresh())->hasProductionCredentials())->toBeTrue();
+
+    $this->user->unsetRelation('currentCompany');
+
+    Livewire::test('company-switcher')
+        ->assertSeeHtml('data-test="company-zatca-verified"')
+        ->assertSee(__('Registered with ZATCA'));
 });

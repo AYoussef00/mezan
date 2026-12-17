@@ -68,6 +68,18 @@ test('company edit page can be rendered', function () {
     $response->assertOk();
 });
 
+test('company edit page shows organization setup progress', function () {
+    $user = User::factory()->create();
+    $company = Company::factory()->create();
+    $company->members()->attach($user, ['role' => CompanyRole::Owner->value]);
+
+    $this->actingAs($user);
+
+    Livewire::test('pages::companies.edit', ['company' => $company])
+        ->assertSee('data-test="company-setup-progress"', false)
+        ->assertSee('data-test="company-setup-progress-button"', false);
+});
+
 test('companies can be updated by owners', function () {
     $user = User::factory()->create();
     $company = Company::factory()->create(['name' => 'Original Name']);

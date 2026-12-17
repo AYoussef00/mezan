@@ -1167,8 +1167,6 @@ new #[Layout('layouts.onboarding'), Title('Setup your organization')] class exte
                                 <flux:select.option value="{{ $option['value'] }}">{{ $option['label'] }}</flux:select.option>
                             @endforeach
                         </flux:select>
-                        <flux:description>{{ __("Your country can't be changed after creation.") }}</flux:description>
-
                         @if ($this->regions !== [])
                             <flux:select wire:model="region" :label="$this->countryEnum()?->regionLabel() ?? __('Region')" data-test="wizard-region">
                                 <flux:select.option value="">{{ __('Select…') }}</flux:select.option>

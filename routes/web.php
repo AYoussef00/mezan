@@ -39,6 +39,8 @@ use App\Http\Controllers\Stripe\ConnectController;
 use App\Http\Controllers\Stripe\WebhookController as StripeWebhookController;
 use App\Http\Controllers\SwitchCompanyController;
 use App\Http\Controllers\VerificationDownloadController;
+use App\Http\Controllers\WhatsApp\VerifyController as WhatsAppVerifyController;
+use App\Http\Controllers\WhatsApp\WebhookController as WhatsAppWebhookController;
 use App\Http\Middleware\EnforceTwoFactor;
 use App\Http\Middleware\EnsureCompanyMembership;
 use App\Http\Middleware\EnsureSectionAccess;
@@ -611,6 +613,11 @@ Route::get('stripe/connect/callback', [ConnectController::class, 'callback'])
     ->name('stripe.connect.callback');
 
 Route::post('stripe/webhook', StripeWebhookController::class)->name('stripe.webhook');
+
+// Meta WhatsApp webhook. Requests are authenticated by their signed payload
+// and the configured app secret, never by a browser session or CSRF token.
+Route::get('whatsapp/webhook', WhatsAppVerifyController::class)->name('whatsapp.verify');
+Route::post('whatsapp/webhook', WhatsAppWebhookController::class)->name('whatsapp.webhook');
 
 // Inbound-email ingest: an email provider posts forwarded receipt attachments
 // here. Unauthenticated and CSRF-exempt (verified by HMAC signature + tenant

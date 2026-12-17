@@ -88,7 +88,7 @@ new #[Title('ZATCA e-invoicing')] class extends Component {
 
             $this->egs_serial = $result['egs_serial'];
             $this->company->refresh();
-            $this->lastSuccess = __('CSR and private key generated. Request a compliance CSID with the OTP from Fatoora.');
+            $this->lastSuccess = __('The certificate request is ready. Get a one-time code from the Fatoora portal, then paste it in the last step.');
             $this->lastError = null;
         } catch (\Throwable $e) {
             $this->lastError = $e->getMessage();
@@ -105,7 +105,7 @@ new #[Title('ZATCA e-invoicing')] class extends Component {
         $settings = ZatcaCompanySettings::for($this->company->fresh());
         $csr = $settings->csrPem();
         if ($csr === null) {
-            $this->lastError = __('Generate a CSR before requesting a compliance CSID.');
+            $this->lastError = __('Create the certificate request before issuing the certificate.');
             $this->lastSuccess = null;
 
             return;
@@ -135,7 +135,7 @@ new #[Title('ZATCA e-invoicing')] class extends Component {
 
             $this->otp = '';
             $this->company->refresh();
-            $this->lastSuccess = __('Compliance CSID stored. Posted invoices can now be reported (B2C) or cleared (B2B) after signing.');
+            $this->lastSuccess = __('The certificate is saved. Individual invoices are reported after posting. Company invoices are cleared before they are delivered.');
             $this->lastError = null;
         } catch (\Throwable $e) {
             $this->lastError = $e->getMessage();
@@ -189,7 +189,7 @@ new #[Title('ZATCA e-invoicing')] class extends Component {
 
     <x-pages::settings.layout
         :heading="__('ZATCA e-invoicing')"
-        :subheading="__('Connect your own Fatoora credentials in MEZAN. Simplified (B2C) invoices are reported after posting; standard (B2B) invoices are cleared before delivery once signing is ready.')"
+        :subheading="__('Posted invoices are sent to ZATCA after this connection is complete.')"
         contentClass="max-w-3xl"
     >
         <div class="space-y-8" data-test="zatca-settings">
@@ -199,10 +199,6 @@ new #[Title('ZATCA e-invoicing')] class extends Component {
             @if ($lastError)
                 <flux:callout variant="danger" icon="exclamation-triangle">{{ $lastError }}</flux:callout>
             @endif
-
-            <flux:callout variant="secondary" icon="information-circle">
-                {{ __('Each organization links its own ZATCA device certificate here. Start in Simulation, then switch to Production after successful test invoices.') }}
-            </flux:callout>
 
             <div class="rounded-lg border border-border p-4 space-y-4">
                 <flux:heading size="sm">{{ __('Seller profile') }}</flux:heading>
@@ -226,33 +222,77 @@ new #[Title('ZATCA e-invoicing')] class extends Component {
                 <flux:button variant="primary" wire:click="saveProfile" data-test="zatca-save-profile">{{ __('Save') }}</flux:button>
             </div>
 
-            <div class="rounded-lg border border-border p-4 space-y-4">
-                <flux:heading size="sm">{{ __('Self-serve onboarding') }}</flux:heading>
-                <flux:text class="text-sm text-muted-foreground">
-                    {{ __('1) Generate a CSR in MEZAN. 2) In the Fatoora portal, create an OTP for this EGS unit. 3) Paste the OTP below to request a compliance CSID. Keep the certificate with the CSID for XAdES signing.') }}
-                </flux:text>
-
-                <div class="flex flex-wrap gap-3">
-                    <flux:button wire:click="generateCsr" variant="filled" data-test="zatca-generate-csr">{{ __('Generate CSR') }}</flux:button>
+            <div class="rounded-lg border border-border p-5 space-y-5">
+                <div class="space-y-1">
+                    <flux:heading size="sm">{{ __('Connect the certificate') }}</flux:heading>
+                    <flux:text class="text-sm text-muted-foreground">
+                        {{ __('Follow the three steps in order. The connection is complete only after the certificate is issued.') }}
+                    </flux:text>
                 </div>
 
-                @if ($hasCsr)
-                    <flux:badge color="green" size="sm">{{ __('CSR on file') }}</flux:badge>
-                    <flux:input wire:model="otp" :label="__('Fatoora OTP')" autocomplete="one-time-code" data-test="zatca-otp" />
-                    <flux:button wire:click="requestComplianceCsid" variant="primary" data-test="zatca-request-csid">{{ __('Request compliance CSID') }}</flux:button>
-                @endif
+                <ol class="space-y-4">
+                    <li class="flex items-start gap-3">
+                        <span class="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-xs font-semibold text-white dark:bg-white dark:text-zinc-900">1</span>
+                        <div class="min-w-0 flex-1 space-y-3">
+                            <div>
+                                <p class="text-sm font-semibold text-foreground">{{ __('Create the certificate request') }}</p>
+                                <p class="mt-1 text-sm text-muted-foreground">{{ __('MEZAN builds the request from the seller details you saved above.') }}</p>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-3">
+                                <flux:button wire:click="generateCsr" variant="primary" data-test="zatca-generate-csr">{{ __('Create certificate request') }}</flux:button>
+                                @if ($hasCsr)
+                                    <flux:badge color="green" size="sm">{{ __('Certificate request is ready') }}</flux:badge>
+                                @endif
+                            </div>
+                        </div>
+                    </li>
+
+                    <li class="flex items-start gap-3">
+                        <span class="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-xs font-semibold text-white dark:bg-white dark:text-zinc-900">2</span>
+                        <div class="min-w-0 flex-1">
+                            <p class="text-sm font-semibold text-foreground">{{ __('Get a one-time code from the Fatoora portal') }}</p>
+                            <p class="mt-1 text-sm text-muted-foreground">{{ __('In the Fatoora portal, create a one-time code for this device. The code expires quickly, so use it right away.') }}</p>
+                        </div>
+                    </li>
+
+                    <li class="flex items-start gap-3">
+                        <span class="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-xs font-semibold text-white dark:bg-white dark:text-zinc-900">3</span>
+                        <div class="min-w-0 flex-1 space-y-3">
+                            <div>
+                                <p class="text-sm font-semibold text-foreground">{{ __('Paste the code and issue the certificate') }}</p>
+                                <p class="mt-1 text-sm text-muted-foreground">
+                                    @if ($hasCsr)
+                                        {{ __('Paste the code from the Fatoora portal, then issue the certificate.') }}
+                                    @else
+                                        {{ __('This step opens after the certificate request is created.') }}
+                                    @endif
+                                </p>
+                            </div>
+                            @if ($hasCsr)
+                                <flux:input wire:model="otp" :label="__('Fatoora verification code')" autocomplete="one-time-code" data-test="zatca-otp" />
+                                <flux:button wire:click="requestComplianceCsid" variant="primary" data-test="zatca-request-csid">{{ __('Issue the certificate') }}</flux:button>
+                            @endif
+                        </div>
+                    </li>
+                </ol>
 
                 @if ($hasCredentials)
-                    <flux:badge color="green" data-test="zatca-csid-ready">{{ __('CSID configured — B2C reporting and B2B clearance enabled') }}</flux:badge>
+                    <flux:callout variant="success" icon="check-circle" data-test="zatca-csid-ready">
+                        <p class="font-medium">{{ __('Linked to ZATCA') }}</p>
+                        <p class="mt-1">{{ __('Individual invoices are reported after posting. Company invoices are cleared before they are delivered.') }}</p>
+                    </flux:callout>
                 @else
-                    <flux:badge color="zinc">{{ __('No CSID yet — B2C QR can still be generated locally; B2B needs credentials') }}</flux:badge>
+                    <flux:callout variant="warning" icon="information-circle">
+                        <p class="font-medium">{{ __('Not linked yet') }}</p>
+                        <p class="mt-1">{{ __('Invoices are not sent to ZATCA until the certificate is issued. A local code can still be printed on individual invoices.') }}</p>
+                    </flux:callout>
                 @endif
             </div>
 
             <div class="rounded-lg border border-border p-4 space-y-4">
-                <flux:heading size="sm">{{ __('Paste existing CSID') }}</flux:heading>
+                <flux:heading size="sm">{{ __('Already have a certificate?') }}</flux:heading>
                 <flux:text class="text-sm text-muted-foreground">
-                    {{ __('If you already completed onboarding in Fatoora, paste the binary security token (CSID), secret, and certificate PEM used for signing.') }}
+                    {{ __('If the certificate was issued outside MEZAN, paste it here. You need the security token, the secret, the certificate, and the private key.') }}
                 </flux:text>
                 <flux:textarea wire:model="manual_csid" :label="__('CSID / binary security token')" rows="3" />
                 <flux:input wire:model="manual_secret" type="password" :label="__('Secret')" viewable />

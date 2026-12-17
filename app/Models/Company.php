@@ -193,11 +193,6 @@ class Company extends Model
                 $company->slug = static::generateUniqueCompanySlug($company->name, $company->id);
             }
 
-            if ($company->isDirty('address_country')
-                && $company->getOriginal('address_country') !== null) {
-                throw new DomainException('Company country cannot be changed after creation.');
-            }
-
             // Only a change is checked, so a company already on an unsupported
             // currency can still save its other settings.
             if ($company->isDirty('currency_code')) {

@@ -1,11 +1,14 @@
 <?php
 
 use App\Concerns\ProfileValidationRules;
+use App\Enums\Country;
+use App\Models\Company;
 use App\Support\Locales;
 /* @chisel-email-verification */
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 /* @end-chisel-email-verification */
 use Flux\Flux;
+use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Session;
 use Livewire\Attributes\Computed;
@@ -18,15 +21,18 @@ new #[Title('Profile settings')] class extends Component {
     public string $name = '';
     public string $email = '';
     public string $locale = '';
+    public string $country = '';
 
     /**
      * Mount the component.
      */
     public function mount(): void
     {
-        $this->name = Auth::user()->name;
-        $this->email = Auth::user()->email;
-        $this->locale = Auth::user()->locale ?? '';
+        $user = Auth::user();
+        $this->name = $user->name;
+        $this->email = $user->email;
+        $this->locale = $user->locale ?? '';
+        $this->country = (string) ($user->currentCompany?->address_country ?? '');
     }
 
     /**
@@ -35,6 +41,14 @@ new #[Title('Profile settings')] class extends Component {
     public function updateProfileInformation(): void
     {
         $user = Auth::user();
+
+        $company = $user->currentCompany;
+
+        if ($company !== null && $user->can('update', $company)) {
+            $this->validate([
+                'country' => ['required', Rule::in(array_map(fn (Country $country) => $country->value, Country::cases()))],
+            ]);
+        }
 
         $validated = $this->validate($this->profileRules($user->id));
         $validated['locale'] = filled($validated['locale'] ?? null) ? $validated['locale'] : null;
@@ -49,14 +63,51 @@ new #[Title('Profile settings')] class extends Component {
 
         $user->save();
 
+        $countryChanged = $this->saveCompanyCountry($user->currentCompany);
+
         Locales::apply($user->locale ?? (string) config('app.default_locale', 'en'));
 
         Flux::toast(variant: 'success', text: __('Profile updated.'));
 
-        // Full reload so <html dir> and the translation catalog switch together.
-        if ($localeChanged) {
+        // Full reload so <html dir>, translations, and jurisdiction menus switch together.
+        if ($localeChanged || $countryChanged) {
             $this->redirect(route('profile.edit'), navigate: false);
         }
+    }
+
+    /**
+     * The open organization's country. Saudi Arabia is what reveals ZATCA in settings.
+     */
+    private function saveCompanyCountry(?Company $company): bool
+    {
+        $user = Auth::user();
+
+        if ($company === null || ! $user->can('update', $company)) {
+            return false;
+        }
+
+        $this->validate([
+            'country' => ['required', Rule::in(array_map(fn (Country $country) => $country->value, Country::cases()))],
+        ]);
+
+        $country = Country::from($this->country);
+        $region = $company->address_region;
+        $regions = $country->regions();
+
+        if (filled($region) && $regions !== [] && ! array_key_exists((string) $region, $regions)) {
+            $region = null;
+        }
+
+        if ($company->address_country === $country->value && $company->address_region === $region) {
+            return false;
+        }
+
+        $company->update([
+            'address_country' => $country->value,
+            'address_region' => $region,
+        ]);
+
+        return $company->wasChanged('address_country');
     }
 
     /* @chisel-email-verification */
@@ -125,6 +176,19 @@ new #[Title('Profile settings')] class extends Component {
                 @endif
                 {{-- @end-chisel-email-verification --}}
             </div>
+
+            @if (auth()->user()?->currentCompany && auth()->user()->can('update', auth()->user()->currentCompany))
+                <flux:select
+                    wire:model="country"
+                    :label="__('Country')"
+                    :description="__('The country of the organization you are working in. Saudi Arabia shows ZATCA e-invoicing in these settings.')"
+                    data-test="profile-company-country"
+                >
+                    @foreach (Country::options() as $option)
+                        <flux:select.option :value="$option['value']">{{ $option['label'] }}</flux:select.option>
+                    @endforeach
+                </flux:select>
+            @endif
 
             <flux:select
                 wire:model="locale"

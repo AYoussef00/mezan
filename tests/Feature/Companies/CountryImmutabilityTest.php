@@ -3,13 +3,13 @@
 use App\Enums\Country;
 use App\Models\Company;
 
-test('country cannot be changed after creation', function () {
+test('country can be changed after creation', function () {
     $company = Company::factory()->forCountry(Country::Canada)->create();
 
-    expect(fn () => $company->update(['address_country' => 'US']))
-        ->toThrow(DomainException::class);
+    $company->update(['address_country' => 'SA']);
 
-    expect($company->fresh()->address_country)->toBe('CA');
+    expect($company->fresh()->address_country)->toBe('SA')
+        ->and($company->fresh()->jurisdiction)->toBe(Country::SaudiArabia);
 });
 
 test('changing other fields on a company still works', function () {

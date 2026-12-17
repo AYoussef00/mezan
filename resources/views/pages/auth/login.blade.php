@@ -2,8 +2,6 @@
     <div class="mezan-auth-cloud__form flex flex-col gap-5">
         <x-auth-session-status class="text-center text-primary" :status="session('status')" />
 
-        <x-passkey-verify />
-
         <form method="POST" action="{{ route('login.store') }}" class="flex flex-col gap-4">
             @csrf
 

@@ -16,6 +16,15 @@ function freshOnboardingUser(): User
     return $user;
 }
 
+test('the welcome page offers logout in the header', function () {
+    freshOnboardingUser();
+
+    $this->get(route('welcome.create-company'))
+        ->assertOk()
+        ->assertSee('data-test="onboarding-logout"', false)
+        ->assertSee(__('Log out'), false);
+});
+
 test('the wizard creates a US company and redirects to the dashboard', function () {
     $user = freshOnboardingUser();
 

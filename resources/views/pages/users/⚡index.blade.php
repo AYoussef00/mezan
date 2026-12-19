@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Users\DeletePlatformUser;
 use App\Actions\Users\ImpersonateUser;
 use App\Actions\Users\ProvisionUser;
 use App\Concerns\PasswordValidationRules;
@@ -14,6 +15,7 @@ use App\Models\SubscriptionPlan;
 use App\Models\User;
 use App\Services\Audit\SecurityLogRecorder;
 use App\Support\Auth\Impersonation;
+use App\Support\UserPresence;
 use Flux\Flux;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -217,6 +219,31 @@ new #[Title('Users')] class extends Component {
         Flux::toast(variant: 'success', text: __('Password set for :name.', ['name' => $user->name]));
     }
 
+    public function deleteUser(int $userId, DeletePlatformUser $deleter): void
+    {
+        abort_unless(Auth::user()?->can('access-site-admin'), 404);
+
+        $user = $this->platformUser($userId);
+
+        if ($user->is(Auth::user())) {
+            Flux::toast(variant: 'warning', text: __('You cannot delete your own account.'));
+
+            return;
+        }
+
+        if ($user->site_admin && ! $user->isDisabled() && $this->usableSiteAdminCount() <= 1) {
+            Flux::toast(variant: 'warning', text: __('At least one site admin is required.'));
+
+            return;
+        }
+
+        $name = $user->name;
+        $deleter->handle(Auth::user(), $user);
+
+        unset($this->users);
+        Flux::toast(variant: 'success', text: __(':name has been deleted.', ['name' => $name]));
+    }
+
     public function openSidebarAccess(int $userId): void
     {
         abort_unless(Auth::user()?->can('access-site-admin'), 404);
@@ -351,7 +378,7 @@ new #[Title('Users')] class extends Component {
     #[Computed]
     public function users()
     {
-        return User::query()
+        $page = User::query()
             ->with([
                 'subscriptionPlan',
                 'subscriptionInvoice',
@@ -370,6 +397,35 @@ new #[Title('Users')] class extends Component {
             })
             ->orderByDesc('id')
             ->paginate(25);
+
+        $presence = UserPresence::forUserIds($page->getCollection()->pluck('id'));
+
+        $page->setCollection(
+            $page->getCollection()->map(function (User $user) use ($presence) {
+                $row = $presence[$user->id] ?? ['online' => false, 'days' => null];
+                $user->setAttribute('presence_online', $row['online']);
+                $user->setAttribute('presence_days', $row['days']);
+
+                return $user;
+            })
+        );
+
+        return $page;
+    }
+
+    public function daysNotOpenedLabel(User $user): string
+    {
+        $days = $user->presence_days;
+
+        return UserPresence::daysLabel(is_numeric($days) ? (int) $days : null);
+    }
+
+    private function usableSiteAdminCount(): int
+    {
+        return User::query()
+            ->where('site_admin', true)
+            ->whereNull('disabled_at')
+            ->count();
     }
 
     private function platformUser(int $userId): User
@@ -434,7 +490,7 @@ new #[Title('Users')] class extends Component {
     <div class="mb-6">
         <flux:heading size="xl" level="1" data-test="page-title">{{ __('Users') }}</flux:heading>
         <flux:subheading>
-            {{ __('Every user across all organizations, with each membership and role. Review subscription type, sidebar access, or sign in as a selected user.') }}
+            {{ __('Every user across all organizations, with each membership and role. Review presence, last open, subscription type, sidebar access, or sign in as a selected user.') }}
         </flux:subheading>
     </div>
 
@@ -525,6 +581,8 @@ new #[Title('Users')] class extends Component {
                     <th class="px-4 py-2 text-left">{{ __('User') }}</th>
                     <th class="px-4 py-2 text-left">{{ __('Organizations & roles') }}</th>
                     <th class="px-4 py-2 text-left">{{ __('Status') }}</th>
+                    <th class="px-4 py-2 text-left">{{ __('Presence') }}</th>
+                    <th class="px-4 py-2 text-left">{{ __('Days not opened') }}</th>
                     <th class="px-4 py-2 text-left">{{ __('Customer type') }}</th>
                     <th class="px-4 py-2 text-left">{{ __('Plan') }}</th>
                     <th class="px-4 py-2 text-left">{{ __('Joined') }}</th>
@@ -579,6 +637,16 @@ new #[Title('Users')] class extends Component {
                                 <flux:badge size="sm" color="green" data-test="status-active">{{ __('Active') }}</flux:badge>
                             @endif
                         </td>
+                        <td class="px-4 py-3 align-top" data-test="user-presence">
+                            @if ($user->presence_online)
+                                <flux:badge size="sm" color="green" data-test="presence-online">{{ __('Online') }}</flux:badge>
+                            @else
+                                <flux:badge size="sm" color="zinc" data-test="presence-offline">{{ __('Offline') }}</flux:badge>
+                            @endif
+                        </td>
+                        <td class="px-4 py-3 align-top text-muted-foreground tabular-nums" data-test="user-days-not-opened">
+                            {{ $this->daysNotOpenedLabel($user) }}
+                        </td>
                         <td class="px-4 py-3 align-top" data-test="user-customer-type">
                             @if ($user->isPayingSubscriber())
                                 <flux:badge size="sm" color="green" data-test="customer-type-paying">{{ __('Paying subscriber') }}</flux:badge>
@@ -627,13 +695,23 @@ new #[Title('Users')] class extends Component {
                                             data-test="login-as-user"
                                         >{{ __('Login as user') }}</flux:menu.item>
                                     @endif
+
+                                    @if (Auth::id() !== $user->id)
+                                        <flux:menu.item
+                                            icon="trash"
+                                            variant="danger"
+                                            wire:click="deleteUser({{ $user->id }})"
+                                            wire:confirm="{{ __('Delete :name? This removes their login. Their organizations stay.', ['name' => $user->name]) }}"
+                                            data-test="delete-user"
+                                        >{{ __('Delete user') }}</flux:menu.item>
+                                    @endif
                                 </flux:menu>
                             </flux:dropdown>
                         </td>
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="8" class="px-4 py-6 text-center text-muted-foreground">{{ __('No users yet.') }}</td>
+                        <td colspan="10" class="px-4 py-6 text-center text-muted-foreground">{{ __('No users yet.') }}</td>
                     </tr>
                 @endforelse
             </tbody>

@@ -1,16 +1,22 @@
 <?php
 
 use App\Actions\Users\BillProvisionedSubscription;
+use App\Actions\Users\DeletePlatformUser;
 use App\Actions\Users\ProvisionUser;
+use App\Enums\AccountSubtype;
 use App\Enums\CompanyRole;
 use App\Enums\InvoiceStatus;
 use App\Enums\Section;
 use App\Enums\SubscriptionBillingCycle;
+use App\Models\Account;
+use App\Models\BankReconciliation;
+use App\Models\CompanyRestore;
 use App\Models\Invoice;
 use App\Models\Membership;
 use App\Models\SubscriptionPlan;
 use App\Models\User;
 use App\Support\Auth\Impersonation;
+use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
@@ -307,6 +313,120 @@ it('lets a site admin limit sidebar sections from the company users page', funct
 
     expect($membership->allowed_sections)->toBe([Section::Customers->value, Section::Hr->value])
         ->and($member->canAccessSection($this->company, Section::Banking))->toBeFalse();
+});
+
+it('shows how long each user has been away and whether they are online', function () {
+    $never = User::factory()->create(['name' => 'Never Opened']);
+    $away = User::factory()->create(['name' => 'Away Three Days']);
+    $away->loginDevices()->create([
+        'device_hash' => hash('sha256', 'away-device'),
+        'user_agent' => 'Test Browser',
+        'ip_address' => '127.0.0.1',
+        'first_seen_at' => now()->subDays(3),
+        'last_seen_at' => now()->subDays(3),
+    ]);
+
+    $online = User::factory()->create(['name' => 'Online Now']);
+    DB::table('sessions')->insert([
+        'id' => 'online-now-session',
+        'user_id' => $online->id,
+        'ip_address' => '127.0.0.1',
+        'user_agent' => 'Test Browser',
+        'payload' => '',
+        'last_activity' => time(),
+    ]);
+
+    Livewire::test('pages::users.index', ['company' => $this->company])
+        ->assertSee(__('Presence'))
+        ->assertSee(__('Days not opened'))
+        ->assertSee('Never Opened')
+        ->assertSee(__('Never signed in'))
+        ->assertSee('Away Three Days')
+        ->assertSee(__(':count days', ['count' => 3]))
+        ->assertSee('Online Now')
+        ->assertSee(__('Today'))
+        ->assertSee(__('Online'))
+        ->assertSee(__('Offline'))
+        ->assertSee('data-test="presence-online"', false)
+        ->assertSee('data-test="presence-offline"', false)
+        ->assertSee('data-test="user-days-not-opened"', false);
+});
+
+it('lets a site admin delete a user from the company users page', function () {
+    $member = User::factory()->create([
+        'name' => 'Delete Target',
+        'email' => 'delete-target@example.com',
+    ]);
+    $this->company->members()->attach($member, ['role' => CompanyRole::Accountant->value]);
+
+    $bank = Account::query()
+        ->withoutGlobalScopes()
+        ->where('company_id', $member->current_company_id)
+        ->where('subtype', AccountSubtype::Bank->value)
+        ->orderBy('code')
+        ->first();
+
+    if ($bank !== null) {
+        BankReconciliation::factory()->completed()->create([
+            'company_id' => $bank->company_id,
+            'account_id' => $bank->id,
+            'completed_by_user_id' => $member->id,
+        ]);
+    }
+
+    CompanyRestore::factory()->create([
+        'requested_by_user_id' => $member->id,
+    ]);
+
+    Livewire::test('pages::users.index', ['company' => $this->company])
+        ->assertSee('data-test="delete-user"', false)
+        ->call('deleteUser', $member->id)
+        ->assertHasNoErrors()
+        ->assertDontSee('Delete Target');
+
+    expect(User::query()->whereKey($member->id)->exists())->toBeFalse()
+        ->and(CompanyRestore::query()->where('requested_by_user_id', $this->admin->id)->exists())->toBeTrue();
+});
+
+it('refuses to delete the signed-in site admin or the last usable site admin', function () {
+    Livewire::test('pages::users.index', ['company' => $this->company])
+        ->call('deleteUser', $this->admin->id)
+        ->assertHasNoErrors();
+
+    expect($this->admin->fresh())->not->toBeNull();
+
+    $otherAdmin = User::factory()->siteAdmin()->create(['name' => 'Other Admin']);
+    app(DeletePlatformUser::class)->handle($this->admin, $otherAdmin);
+
+    expect(User::query()->whereKey($otherAdmin->id)->exists())->toBeFalse();
+
+    $disabledActor = User::factory()->siteAdmin()->create();
+    $disabledActor->forceFill(['disabled_at' => now()])->save();
+    $lastAdmin = User::factory()->siteAdmin()->create();
+
+    User::query()
+        ->where('site_admin', true)
+        ->whereKeyNot($lastAdmin->id)
+        ->update(['disabled_at' => now()]);
+
+    expect(fn () => app(DeletePlatformUser::class)->handle($disabledActor, $lastAdmin->fresh()))
+        ->toThrow(HttpException::class);
+
+    expect($lastAdmin->fresh())->not->toBeNull();
+});
+
+it('refuses user deletion from non-site-admins', function () {
+    $owner = User::factory()->create();
+    $this->company->members()->attach($owner, ['role' => CompanyRole::Owner->value]);
+    $member = User::factory()->create(['name' => 'Keep Me']);
+    $this->company->members()->attach($member, ['role' => CompanyRole::Accountant->value]);
+
+    $this->actingAs($owner);
+
+    Livewire::test('pages::users.index', ['company' => $this->company])
+        ->assertNotFound();
+
+    expect(User::query()->whereKey($member->id)->exists())->toBeTrue();
 });
 
 it('refuses provisioning and subscription billing for non-site-admins', function () {

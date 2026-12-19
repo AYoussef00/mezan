@@ -23,7 +23,7 @@ class ImpersonateUser
     /**
      * @throws HttpException
      */
-    public function start(User $actor, User $target, ?Company $withinCompany = null): void
+    public function start(User $actor, User $target, ?Company $withinCompany = null, ?Company $returnCompany = null): void
     {
         abort_unless($actor->site_admin === true, 403);
         abort_if(Impersonation::isActive(), 403);
@@ -35,7 +35,7 @@ class ImpersonateUser
             abort_unless($target->belongsToCompany($withinCompany), 404);
         }
 
-        Impersonation::remember($actor, $withinCompany?->id);
+        Impersonation::remember($actor, ($returnCompany ?? $withinCompany)?->id);
 
         Auth::guard('web')->login($target);
         session()->regenerate();

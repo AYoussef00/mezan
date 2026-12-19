@@ -131,11 +131,17 @@ it('lists every user with organization and role details', function () {
     $member = User::factory()->create(['name' => 'Demo Member', 'email' => 'demo-member@example.com']);
     $this->company->members()->attach($member, ['role' => CompanyRole::Accountant->value]);
 
+    $outsider = User::factory()->create(['name' => 'Other Org Owner', 'email' => 'other-owner@example.com']);
+    $outsiderCompany = $outsider->currentCompany;
+
     Livewire::test('pages::users.index', ['company' => $this->company])
         ->assertSee('Demo Member')
         ->assertSee('demo-member@example.com')
         ->assertSee($this->company->name)
         ->assertSee(__('Accountant'))
+        ->assertSee('Other Org Owner')
+        ->assertSee($outsiderCompany->name)
+        ->assertSee(__('Owner'))
         ->assertSee(__('Organizations & roles'));
 });
 
@@ -175,15 +181,34 @@ it('shows paying, trial, and neither customer types in the users table', functio
         ->assertSee('data-test="customer-type-neither"', false);
 });
 
-it('lists only members of the current organization', function () {
+it('lists users from every organization', function () {
     $insider = User::factory()->create(['name' => 'Inside Member']);
     $this->company->members()->attach($insider, ['role' => CompanyRole::Accountant->value]);
 
     $outsider = User::factory()->create(['name' => 'Outside Member']);
+    $outsider->currentCompany->update(['name' => 'Northwind Books']);
 
     Livewire::test('pages::users.index', ['company' => $this->company])
         ->assertSee('Inside Member')
-        ->assertDontSee('Outside Member');
+        ->assertSee('Outside Member')
+        ->assertSee('Northwind Books')
+        ->set('search', 'Northwind')
+        ->assertSee('Outside Member')
+        ->assertDontSee('Inside Member');
+});
+
+it('shows a deleted organization name and role for its former members', function () {
+    $outsider = User::factory()->create(['name' => 'Archived Org Owner']);
+    $company = $outsider->currentCompany;
+    $company->update(['name' => 'Closed Books LLC']);
+    $company->delete();
+
+    Livewire::test('pages::users.index', ['company' => $this->company])
+        ->assertSee('Archived Org Owner')
+        ->assertSee('Closed Books LLC')
+        ->assertSee(__('Owner'))
+        ->assertSee(__('Deleted'))
+        ->assertSee('data-test="membership-deleted-badge"', false);
 });
 
 it('lets a site admin sign in as a company member and return', function () {
@@ -207,12 +232,23 @@ it('lets a site admin sign in as a company member and return', function () {
         ->and(Impersonation::isActive())->toBeFalse();
 });
 
-it('refuses login-as for users outside the organization', function () {
-    $outsider = User::factory()->create();
+it('lets a site admin sign in as a user from another organization', function () {
+    $outsider = User::factory()->create(['name' => 'Other Tenant User']);
+    $outsiderCompany = $outsider->currentCompany;
 
     Livewire::test('pages::users.index', ['company' => $this->company])
         ->call('loginAs', $outsider->id)
-        ->assertNotFound();
+        ->assertRedirect(route('dashboard', ['company' => $outsiderCompany->slug]));
+
+    expect(auth()->id())->toBe($outsider->id)
+        ->and(Impersonation::isActive())->toBeTrue()
+        ->and(Impersonation::actorId())->toBe($this->admin->id);
+
+    $this->post(route('impersonation.stop'))
+        ->assertRedirect(route('users.index', ['company' => $this->company->slug]));
+
+    expect(auth()->id())->toBe($this->admin->id)
+        ->and(Impersonation::isActive())->toBeFalse();
 });
 
 it('lets a site admin limit sidebar sections from the company users page', function () {

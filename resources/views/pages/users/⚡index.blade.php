@@ -136,26 +136,32 @@ new #[Title('Users')] class extends Component {
         abort_unless(Auth::user()?->can('access-site-admin'), 404);
         abort_if(Impersonation::isActive(), 403);
 
-        $target = $this->companyMember($userId);
+        $target = $this->platformUser($userId);
         abort_if($target->isDisabled(), 403);
         abort_if($target->site_admin, 403);
         abort_if(Auth::id() === $target->id, 403);
+        abort_unless($target->companies()->exists(), 403);
 
-        $impersonator->start(Auth::user(), $target, $this->company);
+        $within = $target->belongsToCompany($this->company) ? $this->company : null;
+        $impersonator->start(Auth::user(), $target, $within, $this->company);
 
-        return $this->redirect(route('dashboard', ['company' => $this->company->slug]), navigate: false);
+        $company = $within
+            ?? $target->fresh()->currentCompany
+            ?? $target->companies()->orderBy('name')->first();
+
+        return $this->redirect(route('dashboard', ['company' => $company->slug]), navigate: false);
     }
 
     protected function assistantTarget(int $userId): User
     {
-        return $this->companyMember($userId);
+        return $this->platformUser($userId);
     }
 
     public function openSidebarAccess(int $userId): void
     {
         abort_unless(Auth::user()?->can('access-site-admin'), 404);
 
-        $user = $this->companyMember($userId);
+        $user = $this->platformUser($userId);
 
         $this->resetValidation();
         $this->sidebarUserId = $user->id;
@@ -279,18 +285,18 @@ new #[Title('Users')] class extends Component {
     }
 
     /**
-     * Members of this organization only — never other tenants' employees.
+     * Every platform login, including users of other organizations and
+     * accounts still waiting on company setup.
      */
     #[Computed]
     public function users()
     {
         return User::query()
-            ->whereHas('companies', fn ($q) => $q->where('companies.id', $this->company->id))
             ->with([
                 'subscriptionPlan',
                 'subscriptionInvoice',
                 'companies' => fn ($q) => $q->orderBy('name'),
-                'companyMemberships' => fn ($q) => $q->where('company_id', $this->company->id)->with('company'),
+                'companyMemberships' => fn ($q) => $q->with(['company' => fn ($company) => $company->withTrashed()]),
             ])
             ->withCount('companies')
             ->when($this->search !== '', function ($query) {
@@ -298,19 +304,19 @@ new #[Title('Users')] class extends Component {
                 $query->where(function ($inner) use ($term) {
                     $inner->where('name', 'like', $term)
                         ->orWhere('email', 'like', $term)
-                        ->orWhere('phone', 'like', $term);
+                        ->orWhere('phone', 'like', $term)
+                        ->orWhereHas('companies', fn ($company) => $company->where('name', 'like', $term));
                 });
             })
             ->orderByDesc('id')
             ->paginate(25);
     }
 
-    private function companyMember(int $userId): User
+    private function platformUser(int $userId): User
     {
-        return User::query()
-            ->whereKey($userId)
-            ->whereHas('companies', fn ($q) => $q->where('companies.id', $this->company->id))
-            ->firstOrFail();
+        abort_unless(Auth::user()?->can('access-site-admin'), 404);
+
+        return User::query()->whereKey($userId)->firstOrFail();
     }
 
     /**
@@ -341,7 +347,7 @@ new #[Title('Users')] class extends Component {
     }
 
     /**
-     * @return list<array{company: string, role: string, restricted: bool}>
+     * @return list<array{company: string, role: string, restricted: bool, archived: bool}>
      */
     public function membershipRows(User $user): array
     {
@@ -357,6 +363,7 @@ new #[Title('Users')] class extends Component {
                     'company' => $membership->company?->name ?? __('Unknown'),
                     'role' => $role?->label() ?? (string) $membership->role,
                     'restricted' => $membership->allowed_sections !== null,
+                    'archived' => $membership->company?->trashed() === true,
                 ];
             })
             ->all();
@@ -367,7 +374,7 @@ new #[Title('Users')] class extends Component {
     <div class="mb-6">
         <flux:heading size="xl" level="1" data-test="page-title">{{ __('Users') }}</flux:heading>
         <flux:subheading>
-            {{ __('Members of this organization only. Review roles, subscription type, sidebar access, or sign in as a selected user.') }}
+            {{ __('Every user across all organizations, with each membership and role. Review subscription type, sidebar access, or sign in as a selected user.') }}
         </flux:subheading>
     </div>
 
@@ -490,6 +497,9 @@ new #[Title('Users')] class extends Component {
                                         <li class="flex flex-wrap items-center gap-1.5">
                                             <span class="font-medium">{{ $row['company'] }}</span>
                                             <flux:badge size="sm" color="zinc">{{ $row['role'] }}</flux:badge>
+                                            @if ($row['archived'])
+                                                <flux:badge size="sm" color="zinc" data-test="membership-deleted-badge">{{ __('Deleted') }}</flux:badge>
+                                            @endif
                                             @if ($row['restricted'])
                                                 <flux:badge size="sm" color="amber" data-test="sidebar-restricted-badge">{{ __('Sidebar limited') }}</flux:badge>
                                             @endif
@@ -543,11 +553,11 @@ new #[Title('Users')] class extends Component {
                                         :disabled="$memberships === []"
                                     >{{ __('Sidebar access') }}</flux:menu.item>
 
-                                    @if (! $user->site_admin && ! $user->isDisabled() && Auth::id() !== $user->id)
+                                    @if (! $user->site_admin && ! $user->isDisabled() && Auth::id() !== $user->id && $user->companies_count > 0)
                                         <flux:menu.item
                                             icon="arrow-right-start-on-rectangle"
                                             wire:click="loginAs({{ $user->id }})"
-                                            wire:confirm="{{ __('Sign in as :name? You will see the app exactly as they do for this organization.', ['name' => $user->name]) }}"
+                                            wire:confirm="{{ __('Sign in as :name? You will see the app exactly as they do.', ['name' => $user->name]) }}"
                                             data-test="login-as-user"
                                         >{{ __('Login as user') }}</flux:menu.item>
                                     @endif

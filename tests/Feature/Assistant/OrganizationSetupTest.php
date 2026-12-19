@@ -256,7 +256,8 @@ it('allows a site admin to reset a login before membership without enabling disa
         ->and($user->assistant_generation)->toBe(1)
         ->and($user->assistant_setup)->toBe(OrganizationSetup::start(true));
     Livewire::test('pages::users.index', ['company' => $admin->currentCompany])
-        ->call('resetAssistant', $user->id)->assertNotFound();
+        ->call('resetAssistant', $user->id)->assertHasNoErrors();
+    expect($user->fresh()->assistant_generation)->toBe(2);
 });
 
 it('retires paused drafts when the standard wizard finishes', function () {

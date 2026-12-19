@@ -2,6 +2,7 @@
 
 use App\Actions\Users\ImpersonateUser;
 use App\Actions\Users\ProvisionUser;
+use App\Concerns\PasswordValidationRules;
 use App\Enums\CompanyRole;
 use App\Enums\Section;
 use App\Enums\SecurityEvent;
@@ -15,6 +16,8 @@ use App\Services\Audit\SecurityLogRecorder;
 use App\Support\Auth\Impersonation;
 use Flux\Flux;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
@@ -25,6 +28,7 @@ use Livewire\WithPagination;
 
 new #[Title('Users')] class extends Component {
     use ManagesUserAssistant;
+    use PasswordValidationRules;
     use WithPagination;
 
     public Company $company;
@@ -59,6 +63,15 @@ new #[Title('Users')] class extends Component {
 
     /** @var list<string> */
     public array $sidebarSections = [];
+
+    #[Locked]
+    public ?int $passwordUserId = null;
+
+    public string $passwordUserName = '';
+
+    public string $new_password = '';
+
+    public string $new_password_confirmation = '';
 
     public function mount(Company $company): void
     {
@@ -155,6 +168,53 @@ new #[Title('Users')] class extends Component {
     protected function assistantTarget(int $userId): User
     {
         return $this->platformUser($userId);
+    }
+
+    public function openSetPassword(int $userId): void
+    {
+        abort_unless(Auth::user()?->can('access-site-admin'), 404);
+
+        $user = $this->platformUser($userId);
+
+        $this->resetValidation();
+        $this->passwordUserId = $user->id;
+        $this->passwordUserName = $user->name;
+        $this->new_password = '';
+        $this->new_password_confirmation = '';
+
+        Flux::modal('user-password')->show();
+    }
+
+    public function savePassword(SecurityLogRecorder $recorder): void
+    {
+        abort_unless(Auth::user()?->can('access-site-admin'), 404);
+        abort_unless($this->passwordUserId !== null, 404);
+
+        $validated = $this->validate([
+            'new_password' => $this->passwordRules(),
+        ]);
+
+        $user = $this->platformUser($this->passwordUserId);
+        $user->forceFill([
+            'password' => $validated['new_password'],
+            'remember_token' => Str::random(60),
+        ])->save();
+
+        if (! $user->is(Auth::user()) && config('session.driver') === 'database') {
+            DB::table(config('session.table', 'sessions'))
+                ->where('user_id', $user->id)
+                ->delete();
+        }
+
+        $recorder->record(SecurityEvent::UserUpdatedByAdmin, $user, metadata: [
+            'action' => 'password_set',
+            'actor' => Auth::user()?->email,
+            'via' => 'company_users_page',
+        ]);
+
+        $this->reset('new_password', 'new_password_confirmation', 'passwordUserId', 'passwordUserName');
+        Flux::modal('user-password')->close();
+        Flux::toast(variant: 'success', text: __('Password set for :name.', ['name' => $user->name]));
     }
 
     public function openSidebarAccess(int $userId): void
@@ -547,6 +607,12 @@ new #[Title('Users')] class extends Component {
 
                                 <flux:menu>
                                     <flux:menu.item
+                                        icon="key"
+                                        wire:click="openSetPassword({{ $user->id }})"
+                                        data-test="set-user-password"
+                                    >{{ __('Set password') }}</flux:menu.item>
+
+                                    <flux:menu.item
                                         icon="bars-3"
                                         wire:click="openSidebarAccess({{ $user->id }})"
                                         data-test="edit-user-sidebar"
@@ -577,6 +643,44 @@ new #[Title('Users')] class extends Component {
     <div class="mt-4">
         {{ $this->users->links() }}
     </div>
+
+    <flux:modal name="user-password" class="max-w-lg">
+        <form wire:submit="savePassword" class="space-y-6" data-test="user-password-form">
+            <div>
+                <flux:heading size="lg">{{ __('Set password') }}</flux:heading>
+                <flux:subheading>{{ $passwordUserName }}</flux:subheading>
+            </div>
+
+            <flux:input
+                wire:model="new_password"
+                type="password"
+                :label="__('New password')"
+                required
+                autocomplete="new-password"
+                viewable
+                data-test="set-password"
+            />
+            <flux:input
+                wire:model="new_password_confirmation"
+                type="password"
+                :label="__('Confirm password')"
+                required
+                autocomplete="new-password"
+                viewable
+                data-test="set-password-confirmation"
+            />
+            <flux:text class="text-sm text-muted-foreground">
+                {{ __('The user signs in with this password. Existing sessions for that account are signed out.') }}
+            </flux:text>
+
+            <div class="flex justify-end gap-2">
+                <flux:modal.close>
+                    <flux:button variant="filled">{{ __('Cancel') }}</flux:button>
+                </flux:modal.close>
+                <flux:button variant="primary" type="submit" data-test="set-password-save">{{ __('Save') }}</flux:button>
+            </div>
+        </form>
+    </flux:modal>
 
     <flux:modal name="user-sidebar-access" class="max-w-lg">
         <form wire:submit="saveSidebarAccess" class="space-y-6" data-test="user-sidebar-form">

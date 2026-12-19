@@ -251,6 +251,43 @@ it('lets a site admin sign in as a user from another organization', function () 
         ->and(Impersonation::isActive())->toBeFalse();
 });
 
+it('lets a site admin set a user password from the company users page', function () {
+    $member = User::factory()->create([
+        'name' => 'Password Target',
+        'email' => 'password-target@example.com',
+    ]);
+    $this->company->members()->attach($member, ['role' => CompanyRole::Accountant->value]);
+
+    Livewire::test('pages::users.index', ['company' => $this->company])
+        ->assertSee('data-test="set-user-password"', false)
+        ->call('openSetPassword', $member->id)
+        ->set('new_password', 'new-password-123')
+        ->set('new_password_confirmation', 'new-password-123')
+        ->call('savePassword')
+        ->assertHasNoErrors();
+
+    auth()->logout();
+
+    $this->post(route('login.store'), [
+        'email' => 'password-target@example.com',
+        'password' => 'new-password-123',
+    ])->assertRedirect();
+
+    expect(auth()->id())->toBe($member->id);
+});
+
+it('refuses password changes from non-site-admins', function () {
+    $owner = User::factory()->create();
+    $this->company->members()->attach($owner, ['role' => CompanyRole::Owner->value]);
+    $member = User::factory()->create();
+    $this->company->members()->attach($member, ['role' => CompanyRole::Accountant->value]);
+
+    $this->actingAs($owner);
+
+    Livewire::test('pages::users.index', ['company' => $this->company])
+        ->assertNotFound();
+});
+
 it('lets a site admin limit sidebar sections from the company users page', function () {
     $member = User::factory()->create();
     $this->company->members()->attach($member, ['role' => CompanyRole::Owner->value]);

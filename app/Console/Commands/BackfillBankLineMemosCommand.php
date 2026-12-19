@@ -13,9 +13,9 @@ class BackfillBankLineMemosCommand extends Command
 
     protected $signature = 'banking:backfill-line-memos
         {company? : Company ID or slug; all companies when omitted}
-        {--dry-run : Report what would change without writing}';
+        {--dry-run : Compatibility option; this command is always read-only}';
 
-    protected $description = "Append each posted document's own memo to its bank journal line so the register reads \"Deposit: August rent\" instead of a bare \"Deposit\".";
+    protected $description = 'Report legacy bank line memos without rewriting posted history.';
 
     public function __construct(private BankLineMemoBackfiller $backfiller)
     {
@@ -52,10 +52,9 @@ class BackfillBankLineMemosCommand extends Command
             $result = $this->backfiller->backfill($company->id, $dryRun);
 
             $this->line(sprintf(
-                'Company %s — %s %d bank line memo(s).',
+                'Company %s — left %d legacy bank line memo(s) unchanged.',
                 $company->slug,
-                $dryRun ? 'would rewrite' : 'rewrote',
-                $result['updated'],
+                $result['skipped'],
             ));
         }
 

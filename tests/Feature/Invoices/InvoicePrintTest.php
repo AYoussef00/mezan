@@ -31,7 +31,7 @@ afterEach(function () {
     app()->forgetInstance('current_company');
 });
 
-function makePostedInvoice(object $test): Invoice
+function makePostedInvoice(object $test, array $header = [], array $line = []): Invoice
 {
     $customer = Contact::create([
         'display_name' => 'Chavez, Isaac Jr.',
@@ -42,14 +42,14 @@ function makePostedInvoice(object $test): Invoice
         'billing_postal_code' => 'V8V 1A1',
     ]);
 
-    $invoice = Invoice::create([
+    $invoice = Invoice::create($header + [
         'contact_id' => $customer->id,
         'invoice_no' => 'INV-PRINT-1',
         'invoice_date' => CarbonImmutable::create(2026, 5, 24),
         'due_date' => CarbonImmutable::create(2026, 6, 23),
     ]);
 
-    $invoice->lines()->create([
+    $invoice->lines()->create($line + [
         'account_id' => $test->income->id,
         'tax_code_id' => $test->gst->id,
         'description' => 'Embalming services',
@@ -123,8 +123,7 @@ it('renders customer-facing content without GL account codes', function () {
 });
 
 it('hides the service date line when the service date column is toggled off', function () {
-    $invoice = makePostedInvoice($this);
-    $invoice->lines()->update(['service_date' => CarbonImmutable::create(2026, 5, 20)]);
+    $invoice = makePostedInvoice($this, line: ['service_date' => CarbonImmutable::create(2026, 5, 20)]);
     $invoice = $invoice->fresh()->load('lines.taxCode', 'lines.item', 'contact', 'terms');
 
     $render = fn (bool $show) => view('pdf.invoices.invoice', [
@@ -454,13 +453,10 @@ it('prints both GST and TVQ/QST registration numbers on the invoice footer in th
 
 it('prints the document discount between the subtotal and the tax', function () {
     $invoice = makePostedInvoice($this);
-    $render = fn () => app(InvoicePdfRenderer::class)->html($this->company, $invoice->fresh());
-
-    expect($render())->toContain('<td>Discount</td>');
-
-    $invoice->forceFill(['document_discount_cents' => 1000])->save();
-    $invoice->recalculateTotals();
-    $html = $render();
+    $renderer = app(InvoicePdfRenderer::class);
+    expect($renderer->html($this->company, $invoice))->toContain('<td>Discount</td>');
+    $discounted = makePostedInvoice($this, ['invoice_no' => 'INV-PRINT-2', 'document_discount_cents' => 1000]);
+    $html = $renderer->html($this->company, $discounted);
 
     // 50.00 − 10.00 discount + 2.50 GST = 42.50
     expect($html)->toContain('<td>Discount</td>')

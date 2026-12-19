@@ -7,6 +7,7 @@ use App\Enums\ReceiptStatus;
 use App\Enums\SalesReceiptStatus;
 use App\Exceptions\Posting\PeriodLockedException;
 use App\Livewire\Attributes\LockedRows;
+use App\Livewire\Concerns\EditsDraftDocument;
 use App\Livewire\Concerns\GuardsEditLockedForm;
 use App\Livewire\Concerns\HandlesPeriodLockOverride;
 use App\Models\Account;
@@ -38,6 +39,7 @@ use Livewire\Component;
 
 new #[Title('Make deposit')] class extends Component
 {
+    use EditsDraftDocument;
     use GuardsEditLockedForm;
     use HandlesPeriodLockOverride;
 
@@ -103,7 +105,9 @@ new #[Title('Make deposit')] class extends Component
         $this->company = $company;
 
         if ($deposit && $deposit->exists) {
-            abort_if($deposit->status === DepositStatus::Void, 403);
+            if ($this->redirectIfPosted($deposit, 'deposits.show', 'deposit')) {
+                return;
+            }
 
             $this->deposit = $deposit->load('lines.customerReceipt', 'lines.salesReceipt');
             $this->bank_account_id = $deposit->bank_account_id;
@@ -590,15 +594,11 @@ new #[Title('Make deposit')] class extends Component
             return;
         }
 
-        $wasPosted = $this->deposit?->journal_entry_id !== null;
-
-        // Save the deposit and (re)post its GL entry in one transaction so a lock
-        // failure on repost can't leave the deposit lines out of sync with the ledger.
         try {
-            $deposit = DB::transaction(function () use ($data, $poster, $wasPosted): Deposit {
+            $deposit = DB::transaction(function () use ($data, $poster): Deposit {
                 $deposit = app(SaveDeposit::class)->handle($data, $this->deposit);
 
-                $wasPosted ? $poster->repost($deposit) : $poster->post($deposit);
+                $poster->post($deposit);
 
                 return $deposit;
             });
@@ -614,7 +614,7 @@ new #[Title('Make deposit')] class extends Component
             return;
         }
 
-        Flux::toast(variant: 'success', text: $wasPosted ? __('Deposit updated.') : __('Deposit posted.'));
+        Flux::toast(variant: 'success', text: __('Deposit posted.'));
         $this->redirectRoute('deposits.show', ['company' => $this->company->slug, 'deposit' => $deposit->id], navigate: true);
     }
 
@@ -624,12 +624,6 @@ new #[Title('Make deposit')] class extends Component
      */
     public function saveDraft(): void
     {
-        if ($this->deposit?->journal_entry_id) {
-            $this->addError('deposit', __('This deposit is already posted. Use Save changes to update it.'));
-
-            return;
-        }
-
         $data = $this->prepareDepositData();
 
         if ($data === null) {
@@ -831,11 +825,10 @@ new #[Title('Make deposit')] class extends Component
                                     <td class="px-3 py-2 whitespace-nowrap">{{ $r['date'] }}</td>
                                     <td class="px-3 py-2 font-mono">
                                         <a
-                                            {{-- A refund (negative) is removed and recorded again, never edited: open its page instead. --}}
-                                            href="{{ route($r['source'] === 'sales' ? 'sales-receipts.edit' : ($r['amount'] < 0 ? 'receipts.show' : 'receipts.edit'), ['company' => $company->slug, 'receipt' => $r['receipt_id']]) }}"
+                                            href="{{ route($r['source'] === 'sales' ? 'sales-receipts.show' : 'receipts.show', ['company' => $company->slug, 'receipt' => $r['receipt_id']]) }}"
                                             target="_blank"
                                             class="underline decoration-dotted underline-offset-2 hover:decoration-solid"
-                                            title="{{ $r['amount'] < 0 ? __('Open this refund in a new tab') : __('Edit this receipt in a new tab') }}"
+                                            title="{{ $r['amount'] < 0 ? __('Open this refund in a new tab') : __('Open this receipt in a new tab') }}"
                                             data-test="receipt-pick-link"
                                         >{{ $r['receipt_no'] }}</a>
                                     </td>
@@ -931,12 +924,8 @@ new #[Title('Make deposit')] class extends Component
         @error('deposit') <flux:text class="text-red-600">{{ $message }}</flux:text> @enderror
 
         <div class="flex justify-end gap-2">
-            @if ($deposit?->journal_entry_id)
-                <flux:button variant="primary" type="submit" data-test="save-deposit-button">{{ __('Save changes') }}</flux:button>
-            @else
-                <flux:button variant="filled" type="button" wire:click="saveDraft" data-test="save-deposit-draft-button">{{ __('Save draft') }}</flux:button>
-                <flux:button variant="primary" type="submit" data-test="save-deposit-button">{{ __('Save & post') }}</flux:button>
-            @endif
+            <flux:button variant="filled" type="button" wire:click="saveDraft" data-test="save-deposit-draft-button">{{ __('Save draft') }}</flux:button>
+            <flux:button variant="primary" type="submit" data-test="save-deposit-button">{{ __('Save & post') }}</flux:button>
         </div>
     </form>
 

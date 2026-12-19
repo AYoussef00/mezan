@@ -1,11 +1,13 @@
 <?php
 
 use App\Actions\Accounting\SaveAccount;
+use App\Actions\Accounting\SaveJournalEntry;
 use App\Enums\AccountSubtype;
 use App\Enums\AuditAction;
 use App\Enums\CompanyRole;
 use App\Enums\PeriodLockMode;
 use App\Exceptions\Posting\PeriodLockedException;
+use App\Exceptions\Posting\PostedRecordLockedException;
 use App\Models\Account;
 use App\Models\AccountingAuditLog;
 use App\Models\Company;
@@ -147,7 +149,7 @@ it('lets an Owner override Block mode with their password', function () {
         ->and($log->actor_user_id)->toBe($this->owner->id);
 });
 
-it('lets an Owner override the lock to correct a posted entry from the closed period', function () {
+it('keeps a posted entry immutable even during an Owner’s period lock override', function () {
     $entry = JournalEntry::create(['entry_no' => 'JE-CLOSED', 'entry_date' => '2026-07-20', 'memo' => 'Posted']);
     $entry->lines()->createMany([
         ['account_id' => $this->prepaid->id, 'debit_cents' => 5000, 'credit_cents' => 0, 'line_order' => 0],
@@ -156,20 +158,25 @@ it('lets an Owner override the lock to correct a posted entry from the closed pe
     $this->company->update(['lock_date' => null]);
     app(JournalPoster::class)->post($entry);
     $this->company->update(['lock_date' => '2026-07-31']);
+    $before = $entry->fresh()->lines->map->getRawOriginal()->all();
 
     Livewire::actingAs($this->owner)
         ->test('pages::journal.form', ['company' => $this->company->fresh(), 'entry' => $entry->fresh()])
-        ->set('lines.0.debit', '60.00')
-        ->set('lines.1.credit', '60.00')
-        ->call('saveChanges')
-        ->assertSet('periodLockRetryAction', 'saveChanges')
-        ->set('periodLockPassword', 'password')
-        ->call('confirmPeriodLockOverride')
-        ->assertHasNoErrors()
-        ->assertRedirect();
+        ->assertRedirect(route('journal.show', ['company' => $this->company->slug, 'entry' => $entry->id]));
 
-    expect($entry->fresh()->lines->sum('debit_cents'))->toBe(6000)
-        ->and(lockOverrideLogs($this->company)->sole()->payload['action'])->toBe('saveChanges');
+    expect(fn () => PeriodLockOverride::run($this->company, fn () => app(SaveJournalEntry::class)->handle([
+        'entry_date' => '2026-07-20',
+        'memo' => 'Attempted correction',
+        'lines' => [
+            ['account_id' => $this->prepaid->id, 'debit_cents' => 6000, 'credit_cents' => 0],
+            ['account_id' => $this->expense->id, 'debit_cents' => 0, 'credit_cents' => 6000],
+        ],
+    ], $entry->fresh())))->toThrow(PostedRecordLockedException::class);
+
+    expect($entry->fresh()->lines->map->getRawOriginal()->all())->toBe($before)
+        ->and($entry->fresh()->memo)->toBe('Posted')
+        ->and(PeriodLockOverride::isActive())->toBeFalse()
+        ->and(lockOverrideLogs($this->company))->toBeEmpty();
 });
 
 it('never overrides the lock for the API, even in Warn mode', function () {

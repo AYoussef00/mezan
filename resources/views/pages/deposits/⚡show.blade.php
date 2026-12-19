@@ -63,6 +63,12 @@ new #[Title('Deposit')] class extends Component {
 
 <section class="w-full">
     <x-edit-lock.banner :lock="$this->editLockBanner" />
+    @php
+        $isDraft = $deposit->status === DepositStatus::Draft && $deposit->journal_entry_id === null && $deposit->posted_at === null;
+    @endphp
+    @unless ($isDraft)
+        <x-posted-document-lock />
+    @endunless
 
     <div class="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
@@ -89,7 +95,7 @@ new #[Title('Deposit')] class extends Component {
         </div>
 
         <div class="flex gap-2">
-            @if ($deposit->status === DepositStatus::Draft)
+            @if ($isDraft)
                 <flux:button
                     variant="filled"
                     :href="route('deposits.edit', ['company' => $company->slug, 'deposit' => $deposit->id])"
@@ -99,17 +105,6 @@ new #[Title('Deposit')] class extends Component {
                     {{ __('Edit') }}
                 </flux:button>
                 <flux:button variant="primary" wire:click="post" data-test="post-deposit-button">{{ __('Post') }}</flux:button>
-            @endif
-
-            @if ($deposit->status === DepositStatus::Posted)
-                <flux:button
-                    variant="primary"
-                    :href="route('deposits.edit', ['company' => $company->slug, 'deposit' => $deposit->id])"
-                    wire:navigate
-                    data-test="edit-deposit-button"
-                >
-                    {{ __('Edit') }}
-                </flux:button>
             @endif
 
             <flux:button

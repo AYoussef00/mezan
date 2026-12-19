@@ -86,9 +86,9 @@ function fxBackfillOldVoid(Invoice $invoice): int
 /** Blank the foreign memo on every line of an entry, as the pre-fix reversal writers left it. */
 function fxBackfillRewind(int $entryId): void
 {
-    DB::table('journal_lines')->where('journal_entry_id', $entryId)->update([
+    withoutPostedGuards(fn () => DB::table('journal_lines')->where('journal_entry_id', $entryId)->update([
         'currency_code' => null, 'fx_rate' => null, 'foreign_debit_cents' => 0, 'foreign_credit_cents' => 0,
-    ]);
+    ]));
 }
 
 /**
@@ -122,7 +122,7 @@ function fxBackfillUnbind(): void
     app()->forgetInstance('current_company');
 }
 
-it('copies each original line\'s foreign memo onto the reversal an old void wrote without it, and a second run changes nothing', function () {
+it('reports posted void reversals with missing foreign memos without rewriting them', function () {
     $invoice = fxBackfillInvoice('INV-OLD-1', 100_000);
     $reversalId = fxBackfillOldVoid($invoice);
     $arId = (int) $this->usd->ar_account_id;
@@ -133,33 +133,15 @@ it('copies each original line\'s foreign memo onto the reversal an old void wrot
 
     fxBackfillUnbind();
     $this->artisan('currency:backfill-reversal-memos')
-        ->expectsOutputToContain("Company {$this->company->slug} — copied the foreign-currency memo onto 2 line(s) of 1 reversal(s).")
-        ->doesntExpectOutputToContain('Skipped')
-        ->assertSuccessful();
-
-    // AR debit USD 1,000 → reversal credit USD 1,000; income credit → reversal debit.
-    expect(fxBackfillMemos($reversalId))->toBe([
-        ['USD', '1.35', 0, 100_000],
-        ['USD', '1.35', 100_000, 0],
-    ])->and(fxBackfillForeignNet($arId))->toBe(0)
-        ->and(fxBackfillForeignNet($this->income->id))->toBe(0);
-
-    // Memo columns only: every home balance is exactly as it was.
-    expect(DB::table('accounts')->where('company_id', $this->company->id)->pluck('balance_cents', 'id')->all())->toBe($balances);
-
-    // Nothing is left for the period-end revaluation to find.
-    app()->instance('current_company', $this->company);
-    expect(app(RunHomeCurrencyAdjustment::class)->handle($this->company, CarbonImmutable::parse('2026-03-31'), ['USD' => '1.42']))->toBeNull();
-
-    fxBackfillUnbind();
-    $this->artisan('currency:backfill-reversal-memos')
         ->expectsOutputToContain("Company {$this->company->slug} — copied the foreign-currency memo onto 0 line(s) of 0 reversal(s).")
+        ->expectsOutputToContain('Left 2 posted reversal line(s) unchanged')
         ->assertSuccessful();
 
     expect(fxBackfillMemos($reversalId))->toBe([
-        ['USD', '1.35', 0, 100_000],
-        ['USD', '1.35', 100_000, 0],
-    ]);
+        [null, null, 0, 0],
+        [null, null, 0, 0],
+    ])->and(fxBackfillForeignNet($arId))->toBe(100_000)
+        ->and(DB::table('accounts')->where('company_id', $this->company->id)->pluck('balance_cents', 'id')->all())->toBe($balances);
 });
 
 it('points at the Home Currency Adjustments that revalued the voided units', function () {
@@ -176,30 +158,34 @@ it('points at the Home Currency Adjustments that revalued the voided units', fun
     fxBackfillUnbind();
     $this->artisan('currency:backfill-reversal-memos', ['--dry-run' => true])
         ->expectsOutputToContain('1 Home Currency Adjustment(s) dated 2026-03-10 or later revalued these units as if they were still open')
+        ->expectsOutputToContain('Left 2 posted reversal line(s) unchanged')
+        ->assertSuccessful();
+
+    // Posted history is not rewritten, so the warning stays on every run.
+    $this->artisan('currency:backfill-reversal-memos')
+        ->expectsOutputToContain('1 Home Currency Adjustment(s) dated 2026-03-10 or later revalued these units as if they were still open')
+        ->expectsOutputToContain('Left 2 posted reversal line(s) unchanged')
         ->assertSuccessful();
 
     $this->artisan('currency:backfill-reversal-memos')
         ->expectsOutputToContain('1 Home Currency Adjustment(s) dated 2026-03-10 or later revalued these units as if they were still open')
-        ->assertSuccessful();
-
-    // Once filled, nothing more to say.
-    $this->artisan('currency:backfill-reversal-memos')
-        ->doesntExpectOutputToContain('Home Currency Adjustment')
+        ->expectsOutputToContain('Left 2 posted reversal line(s) unchanged')
         ->assertSuccessful();
 });
 
-it('counts what it would copy on a dry run and writes nothing', function () {
+it('counts posted gaps on a dry run and writes nothing', function () {
     $reversalId = fxBackfillOldVoid(fxBackfillInvoice('INV-OLD-1', 100_000));
 
     fxBackfillUnbind();
     $this->artisan('currency:backfill-reversal-memos', ['--dry-run' => true])
-        ->expectsOutputToContain("Company {$this->company->slug} — would copy the foreign-currency memo onto 2 line(s) of 1 reversal(s).")
+        ->expectsOutputToContain("Company {$this->company->slug} — would copy the foreign-currency memo onto 0 line(s) of 0 reversal(s).")
+        ->expectsOutputToContain('Left 2 posted reversal line(s) unchanged')
         ->assertSuccessful();
 
     expect(fxBackfillMemos($reversalId))->toBe([[null, null, 0, 0], [null, null, 0, 0]]);
 });
 
-it('re-opens a foreign invoice that a voided credit memo had closed', function () {
+it('leaves a foreign invoice closed when a voided credit memo reversal is posted', function () {
     $invoice = fxBackfillInvoice('INV-OLD-1', 100_000);
 
     $memo = CreditMemo::create([
@@ -215,32 +201,34 @@ it('re-opens a foreign invoice that a voided credit memo had closed', function (
     app(InvoiceReconciler::class)->reconcileInvoice($invoice->fresh());
     app(CreditMemoPoster::class)->void($memo->fresh());
 
-    // What the old void left: a reversal without the memo, and the invoice it
-    // should have re-opened still closed by the voided credit.
-    fxBackfillRewind((int) $memo->fresh()->journalEntry->reversed_by_entry_id);
+    // What the old void left: a posted reversal without the memo, and the invoice
+    // still closed by the voided credit — both stay as staged.
+    $reversalId = (int) $memo->fresh()->journalEntry->reversed_by_entry_id;
+    fxBackfillRewind($reversalId);
     DB::table('invoices')->where('id', $invoice->id)->update(['reconciled_cents' => 100_000, 'status' => InvoiceStatus::Paid->value]);
 
     fxBackfillUnbind();
     $this->artisan('currency:backfill-reversal-memos', ['--dry-run' => true])
-        ->expectsOutputToContain('Would then re-check 1 customer or vendor balance(s)')
+        ->expectsOutputToContain('would copy the foreign-currency memo onto 0 line(s) of 0 reversal(s).')
+        ->expectsOutputToContain('Left 2 posted reversal line(s) unchanged')
         ->assertSuccessful();
 
     expect($invoice->fresh()->status)->toBe(InvoiceStatus::Paid);
 
     $this->artisan('currency:backfill-reversal-memos')
-        ->expectsOutputToContain('copied the foreign-currency memo onto 2 line(s) of 1 reversal(s).')
-        ->expectsOutputToContain('Re-opened 1 invoice(s) and 0 bill(s) that a voided credit had closed.')
+        ->expectsOutputToContain('copied the foreign-currency memo onto 0 line(s) of 0 reversal(s).')
+        ->expectsOutputToContain('Left 2 posted reversal line(s) unchanged')
+        ->doesntExpectOutputToContain('Re-opened')
         ->assertSuccessful();
 
     $invoice->refresh();
 
-    expect(fxBackfillForeignNet((int) $this->usd->ar_account_id, $this->customer->id))->toBe(100_000)
-        ->and($invoice->reconciled_cents)->toBe(0)
-        ->and($invoice->balanceCents())->toBe(100_000)
-        ->and($invoice->status)->toBe(InvoiceStatus::Posted);
+    expect(fxBackfillMemos($reversalId))->toBe([[null, null, 0, 0], [null, null, 0, 0]])
+        ->and($invoice->reconciled_cents)->toBe(100_000)
+        ->and($invoice->status)->toBe(InvoiceStatus::Paid);
 });
 
-it('re-opens a foreign bill that a voided vendor credit had closed', function () {
+it('leaves a foreign bill closed when a voided vendor credit reversal is posted', function () {
     $bill = Bill::create([
         'contact_id' => $this->vendor->id, 'bill_type' => BillType::Vendor, 'bill_no' => 'BILL-OLD-1',
         'bill_date' => '2026-03-01', 'due_date' => '2026-03-31', 'currency_code' => 'USD', 'fx_rate' => '1.30',
@@ -265,22 +253,25 @@ it('re-opens a foreign bill that a voided vendor credit had closed', function ()
     app(BillReconciler::class)->reconcileBill($bill->fresh());
     app(VendorCreditPoster::class)->void($credit->fresh());
 
-    fxBackfillRewind((int) $credit->fresh()->journalEntry->reversed_by_entry_id);
+    $reversalId = (int) $credit->fresh()->journalEntry->reversed_by_entry_id;
+    fxBackfillRewind($reversalId);
     DB::table('bills')->where('id', $bill->id)->update(['reconciled_cents' => 50_000, 'status' => BillStatus::Paid->value]);
 
     fxBackfillUnbind();
     $this->artisan('currency:backfill-reversal-memos')
-        ->expectsOutputToContain('Re-opened 0 invoice(s) and 1 bill(s) that a voided credit had closed.')
+        ->expectsOutputToContain('copied the foreign-currency memo onto 0 line(s) of 0 reversal(s).')
+        ->expectsOutputToContain('Left 2 posted reversal line(s) unchanged')
+        ->doesntExpectOutputToContain('Re-opened')
         ->assertSuccessful();
 
     $bill->refresh();
 
-    expect($bill->reconciled_cents)->toBe(0)
-        ->and($bill->balanceCents())->toBe(50_000)
-        ->and($bill->status)->toBe(BillStatus::Posted);
+    expect(fxBackfillMemos($reversalId))->toBe([[null, null, 0, 0], [null, null, 0, 0]])
+        ->and($bill->reconciled_cents)->toBe(50_000)
+        ->and($bill->status)->toBe(BillStatus::Paid);
 });
 
-it('re-checks balances once every reversal is filled, so a legitimately closed invoice stays closed', function () {
+it('does not rewrite posted reversals beside a legitimately closed invoice', function () {
     // INV-2 is closed for real: a write-off journal entry cleared its USD 100 on AR.
     $closed = fxBackfillInvoice('INV-2', 10_000);
     $writeOff = JournalEntry::create(['entry_no' => 'JE-WO', 'entry_date' => '2026-03-02', 'memo' => 'Write-off']);
@@ -295,7 +286,7 @@ it('re-checks balances once every reversal is filled, so a legitimately closed i
     expect($closed->fresh()->status)->toBe(InvoiceStatus::Paid);
 
     // A USD 50 credit memo voided first, then a USD 100 invoice voided — both by
-    // the old void, which left their reversals without the memo.
+    // the old void, which left their posted reversals without the memo.
     $memo = CreditMemo::create([
         'contact_id' => $this->customer->id, 'credit_memo_no' => 'CM-1',
         'credit_memo_date' => '2026-03-05', 'currency_code' => 'USD', 'fx_rate' => '1.35',
@@ -307,23 +298,26 @@ it('re-checks balances once every reversal is filled, so a legitimately closed i
     ]);
     app(CreditMemoPoster::class)->post($memo);
     app(CreditMemoPoster::class)->void($memo->fresh());
-    fxBackfillRewind((int) $memo->fresh()->journalEntry->reversed_by_entry_id);
-    fxBackfillOldVoid(fxBackfillInvoice('INV-1', 10_000));
+    $memoReversalId = (int) $memo->fresh()->journalEntry->reversed_by_entry_id;
+    fxBackfillRewind($memoReversalId);
+    $invoiceReversalId = fxBackfillOldVoid(fxBackfillInvoice('INV-1', 10_000));
+    $foreignNetBefore = fxBackfillForeignNet((int) $this->usd->ar_account_id, $this->customer->id);
 
-    // Filling the credit memo's reversal alone would read USD 100 owed and
-    // re-open INV-2; with both filled the customer owes nothing, as before.
     fxBackfillUnbind();
     $this->artisan('currency:backfill-reversal-memos')
-        ->expectsOutputToContain('copied the foreign-currency memo onto 4 line(s) of 2 reversal(s).')
+        ->expectsOutputToContain('copied the foreign-currency memo onto 0 line(s) of 0 reversal(s).')
+        ->expectsOutputToContain('Left 4 posted reversal line(s) unchanged')
         ->doesntExpectOutputToContain('Re-opened')
         ->assertSuccessful();
 
-    expect(fxBackfillForeignNet((int) $this->usd->ar_account_id, $this->customer->id))->toBe(0)
+    expect(fxBackfillMemos($memoReversalId))->toBe([[null, null, 0, 0], [null, null, 0, 0]])
+        ->and(fxBackfillMemos($invoiceReversalId))->toBe([[null, null, 0, 0], [null, null, 0, 0]])
+        ->and(fxBackfillForeignNet((int) $this->usd->ar_account_id, $this->customer->id))->toBe($foreignNetBefore)
         ->and($closed->fresh()->status)->toBe(InvoiceStatus::Paid)
         ->and($closed->fresh()->reconciled_cents)->toBe(10_000);
 });
 
-it('pairs lines that share a line order by what they mirror', function () {
+it('reports a posted reversal whose lines share a line order without rewriting them', function () {
     // An original whose lines all sit at line_order 0: the old void could have
     // read them in either order, so its reversal lists them the other way round.
     $original = JournalEntry::create(['entry_no' => 'JE-TIE', 'entry_date' => '2026-03-01']);
@@ -343,16 +337,18 @@ it('pairs lines that share a line order by what they mirror', function () {
     $reversal->lines()->create(['account_id' => $this->usd->ar_account_id, 'contact_id' => $this->customer->id, 'debit_cents' => 0, 'credit_cents' => 13_500, 'line_order' => 1]);
     app(JournalPoster::class)->post($reversal);
     $original->forceFill(['voided_at' => now()])->save();
+    $foreignNetBefore = fxBackfillForeignNet((int) $this->usd->ar_account_id);
 
     fxBackfillUnbind();
     $this->artisan('currency:backfill-reversal-memos')
-        ->expectsOutputToContain('copied the foreign-currency memo onto 2 line(s) of 1 reversal(s).')
+        ->expectsOutputToContain('copied the foreign-currency memo onto 0 line(s) of 0 reversal(s).')
+        ->expectsOutputToContain('Left 2 posted reversal line(s) unchanged')
         ->assertSuccessful();
 
     expect(fxBackfillMemos($reversal->id))->toBe([
-        ['USD', '1.35', 10_000, 0],  // income: original foreign credit → reversal foreign debit
-        ['USD', '1.35', 0, 10_000],  // AR: original foreign debit → reversal foreign credit
-    ])->and(fxBackfillForeignNet((int) $this->usd->ar_account_id))->toBe(0);
+        [null, null, 0, 0],
+        [null, null, 0, 0],
+    ])->and(fxBackfillForeignNet((int) $this->usd->ar_account_id))->toBe($foreignNetBefore);
 });
 
 it('skips and reports a reversal that no longer mirrors its original, writing nothing', function () {
@@ -360,8 +356,10 @@ it('skips and reports a reversal that no longer mirrors its original, writing no
     $reversal = JournalEntry::query()->findOrFail($reversalId);
 
     // Someone edited the posted reversal's amounts (still balanced).
-    DB::table('journal_lines')->where('journal_entry_id', $reversalId)->where('debit_cents', '>', 0)->increment('debit_cents');
-    DB::table('journal_lines')->where('journal_entry_id', $reversalId)->where('credit_cents', '>', 0)->increment('credit_cents');
+    withoutPostedGuards(function () use ($reversalId): void {
+        DB::table('journal_lines')->where('journal_entry_id', $reversalId)->where('debit_cents', '>', 0)->increment('debit_cents');
+        DB::table('journal_lines')->where('journal_entry_id', $reversalId)->where('credit_cents', '>', 0)->increment('credit_cents');
+    });
 
     // Each expectation matches its own output line (one write satisfies one).
     fxBackfillUnbind();
@@ -384,10 +382,12 @@ it('skips a reversal whose line carries a memo that is not its original\'s mirro
     $reversalId = (int) $invoice->fresh()->journalEntry->reversed_by_entry_id;
 
     // The income mirror lost its memo; the AR mirror carries one that is wrong.
-    DB::table('journal_lines')->where('journal_entry_id', $reversalId)->where('account_id', $this->income->id)
-        ->update(['currency_code' => null, 'fx_rate' => null, 'foreign_debit_cents' => 0, 'foreign_credit_cents' => 0]);
-    DB::table('journal_lines')->where('journal_entry_id', $reversalId)->where('account_id', $this->usd->ar_account_id)
-        ->update(['foreign_credit_cents' => 90_000]);
+    withoutPostedGuards(function () use ($reversalId): void {
+        DB::table('journal_lines')->where('journal_entry_id', $reversalId)->where('account_id', $this->income->id)
+            ->update(['currency_code' => null, 'fx_rate' => null, 'foreign_debit_cents' => 0, 'foreign_credit_cents' => 0]);
+        DB::table('journal_lines')->where('journal_entry_id', $reversalId)->where('account_id', $this->usd->ar_account_id)
+            ->update(['foreign_credit_cents' => 90_000]);
+    });
 
     fxBackfillUnbind();
     $this->artisan('currency:backfill-reversal-memos')
@@ -425,23 +425,24 @@ it('skips a reversal when two original lines it could mirror share a line order 
     expect(fxBackfillMemos($reversal->id))->toBe([[null, null, 0, 0], [null, null, 0, 0], [null, null, 0, 0]]);
 });
 
-it('fills only the blank lines of a reversal whose other lines already carry their mirror', function () {
+it('leaves blank posted lines alone when sibling lines already carry their mirror', function () {
     $invoice = fxBackfillInvoice('INV-1', 100_000);
     app(InvoicePoster::class)->void($invoice, CarbonImmutable::parse('2026-03-10'));
     $reversalId = (int) $invoice->fresh()->journalEntry->reversed_by_entry_id;
 
     // Only the income mirror lost its memo; the AR mirror keeps its correct one.
-    DB::table('journal_lines')->where('journal_entry_id', $reversalId)->where('account_id', $this->income->id)
-        ->update(['currency_code' => null, 'fx_rate' => null, 'foreign_debit_cents' => 0, 'foreign_credit_cents' => 0]);
+    withoutPostedGuards(fn () => DB::table('journal_lines')->where('journal_entry_id', $reversalId)->where('account_id', $this->income->id)
+        ->update(['currency_code' => null, 'fx_rate' => null, 'foreign_debit_cents' => 0, 'foreign_credit_cents' => 0]));
 
     fxBackfillUnbind();
     $this->artisan('currency:backfill-reversal-memos')
-        ->expectsOutputToContain('copied the foreign-currency memo onto 1 line(s) of 1 reversal(s).')
+        ->expectsOutputToContain('copied the foreign-currency memo onto 0 line(s) of 0 reversal(s).')
+        ->expectsOutputToContain('Left 1 posted reversal line(s) unchanged')
         ->assertSuccessful();
 
     expect(fxBackfillMemos($reversalId))->toBe([
         ['USD', '1.35', 0, 100_000],
-        ['USD', '1.35', 100_000, 0],
+        [null, null, 0, 0],
     ]);
 });
 
@@ -497,17 +498,20 @@ it('limits the backfill to the organization named, by slug or id', function () {
 
     fxBackfillUnbind();
     $this->artisan('currency:backfill-reversal-memos', ['company' => $this->company->slug])
-        ->expectsOutputToContain("Company {$this->company->slug} — copied the foreign-currency memo onto 2 line(s) of 1 reversal(s).")
+        ->expectsOutputToContain("Company {$this->company->slug} — copied the foreign-currency memo onto 0 line(s) of 0 reversal(s).")
+        ->expectsOutputToContain('Left 2 posted reversal line(s) unchanged')
         ->doesntExpectOutputToContain("Company {$other->slug}")
         ->assertSuccessful();
 
-    expect(fxBackfillMemos($mine)[0][0])->toBe('USD')
+    expect(fxBackfillMemos($mine)[0][0])->toBeNull()
         ->and(fxBackfillMemos($theirs)[0][0])->toBeNull();
 
     $this->artisan('currency:backfill-reversal-memos', ['company' => (string) $other->id])
-        ->expectsOutputToContain("Company {$other->slug} — copied the foreign-currency memo onto 2 line(s) of 1 reversal(s).")
+        ->expectsOutputToContain("Company {$other->slug} — copied the foreign-currency memo onto 0 line(s) of 0 reversal(s).")
+        ->expectsOutputToContain('Left 2 posted reversal line(s) unchanged')
         ->doesntExpectOutputToContain("Company {$this->company->slug}")
         ->assertSuccessful();
 
-    expect(fxBackfillMemos($theirs)[0][0])->toBe('USD');
+    expect(fxBackfillMemos($theirs)[0][0])->toBeNull()
+        ->and(fxBackfillMemos($mine)[0][0])->toBeNull();
 });

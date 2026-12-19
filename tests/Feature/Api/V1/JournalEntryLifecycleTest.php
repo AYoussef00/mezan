@@ -8,6 +8,8 @@ use App\Models\CompanyApiKey;
 use App\Models\Deposit;
 use App\Models\JournalEntry;
 use App\Models\JournalLine;
+use App\Services\Posting\JournalPoster;
+use Tests\Feature\Journal\JournalSnapshot;
 
 beforeEach(function () {
     $this->company = Company::factory()->create();
@@ -100,45 +102,68 @@ it('edits a draft via update', function () {
         ->assertJsonPath('data.status', 'draft');
 });
 
-it('overwrites a posted entry in place via update', function () {
+it('rejects posted journal updates even when the client resets posting evidence', function (string $method) {
     $id = $this->postJson('/api/v1/journal-entries', journalPayload(), $this->h)->json('data.id');
+    $before = JournalSnapshot::capture();
 
-    $this->patchJson("/api/v1/journal-entries/{$id}", journalPayload([
+    $this->json($method, "/api/v1/journal-entries/{$id}", journalPayload([
+        'entry_no' => 'JE-CHANGED',
+        'entry_date' => '2026-05-21',
+        'memo' => 'Changed memo',
+        'is_posted' => false,
+        'posted_at' => null,
+        'status' => 'draft',
         'lines' => [
             ['account_id' => $this->debitAccount->id, 'debit_cents' => 12300, 'credit_cents' => 0],
             ['account_id' => $this->creditAccount->id, 'debit_cents' => 0, 'credit_cents' => 12300],
         ],
-    ]), $this->h)
-        ->assertStatus(200)
-        ->assertJsonPath('data.total_debits_cents', 12300)
-        ->assertJsonPath('data.status', 'posted');
+    ]), $this->h)->assertConflict();
+
+    expect(JournalSnapshot::capture())->toBe($before);
+})->with(['PATCH', 'PUT']);
+
+it('returns a conflict for a status-only PATCH before draft validation', function () {
+    $id = $this->postJson('/api/v1/journal-entries', journalPayload(), $this->h)->json('data.id');
+    $before = JournalSnapshot::capture();
+
+    $this->patchJson("/api/v1/journal-entries/{$id}", ['is_posted' => false, 'posted_at' => null], $this->h)
+        ->assertConflict();
+
+    expect(JournalSnapshot::capture())->toBe($before);
 });
 
-it('rejects editing a source-linked entry with 409', function () {
-    $id = $this->postJson('/api/v1/journal-entries', journalPayload(), $this->h)->json('data.id');
+it('rejects editing a source-linked entry with 409', function (bool $post) {
+    $id = $this->postJson('/api/v1/journal-entries', journalPayload(['post' => false]), $this->h)->json('data.id');
 
-    $entry = JournalEntry::withoutGlobalScopes()->find($id);
+    $entry = JournalEntry::query()->findOrFail($id);
     $entry->update(['source_type' => Deposit::class, 'source_id' => 1]);
+    if ($post) {
+        app(JournalPoster::class)->post($entry);
+    }
+    $before = JournalSnapshot::capture();
 
     $this->patchJson("/api/v1/journal-entries/{$id}", journalPayload([
         'memo' => 'should not save',
     ]), $this->h)->assertStatus(409);
 
-    expect(JournalEntry::withoutGlobalScopes()->find($id)->memo)->toBe('Test entry');
-});
+    expect(JournalSnapshot::capture())->toBe($before);
+})->with(['draft' => false, 'posted' => true]);
 
-it('rejects overwriting a posted entry into an unbalanced state with 422', function () {
+it('rejects posted edits before checking the proposed balance', function () {
     $id = $this->postJson('/api/v1/journal-entries', journalPayload(), $this->h)->json('data.id');
+    $before = JournalSnapshot::capture();
 
     $this->patchJson("/api/v1/journal-entries/{$id}", journalPayload([
         'lines' => [
             ['account_id' => $this->debitAccount->id, 'debit_cents' => 12300, 'credit_cents' => 0],
             ['account_id' => $this->creditAccount->id, 'debit_cents' => 0, 'credit_cents' => 99],
         ],
-    ]), $this->h)->assertStatus(422);
+    ]), $this->h)->assertConflict();
+
+    expect(JournalSnapshot::capture())->toBe($before);
 });
 
-it('rejects overwriting a posted entry whose bank line is reconciled with 422', function () {
+it('preserves the reconciled bank line on a posted edit conflict', function () {
     $id = $this->postJson('/api/v1/journal-entries', journalPayload(), $this->h)->json('data.id');
 
     app()->instance('current_company', $this->company);
@@ -148,18 +173,16 @@ it('rejects overwriting a posted entry whose bank line is reconciled with 422', 
         'statement_date' => '2026-05-31',
     ]);
     claimLinesForReconciliation($rec, JournalEntry::query()->findOrFail($id));
-    app()->forgetInstance('current_company');
+    $before = JournalSnapshot::capture();
 
     $this->patchJson("/api/v1/journal-entries/{$id}", journalPayload([
         'lines' => [
             ['account_id' => $this->debitAccount->id, 'debit_cents' => 12300, 'credit_cents' => 0],
             ['account_id' => $this->creditAccount->id, 'debit_cents' => 0, 'credit_cents' => 12300],
         ],
-    ]), $this->h)
-        ->assertStatus(422)
-        ->assertJsonPath('message', fn (string $m) => str_contains($m, 'reconciled bank line'));
+    ]), $this->h)->assertConflict();
 
-    expect(JournalLine::query()->where('journal_entry_id', $id)->sum('debit_cents'))->toEqual(5000);
+    expect(JournalSnapshot::capture())->toBe($before);
 });
 
 it('still allows the API to post a new entry dated inside a reconciled period', function () {
@@ -184,14 +207,30 @@ it('posts a draft via the post action', function () {
     expect(JournalEntry::withoutGlobalScopes()->find($id)->is_posted)->toBeTrue();
 });
 
-it('voids a posted entry and writes a reversing entry', function () {
+it('refuses repeated posting and DELETE without voiding or reversing the original', function () {
     $id = $this->postJson('/api/v1/journal-entries', journalPayload(), $this->h)->json('data.id');
+    $before = JournalSnapshot::capture();
 
-    $this->deleteJson("/api/v1/journal-entries/{$id}", [], $this->h)
-        ->assertStatus(200)
-        ->assertJsonPath('data.status', 'void');
+    $this->postJson("/api/v1/journal-entries/{$id}/post", [], $this->h)->assertConflict();
+    expect(JournalSnapshot::capture())->toBe($before);
 
-    expect(JournalEntry::withoutGlobalScopes()->find($id)->voided_at)->not->toBeNull();
+    $this->deleteJson("/api/v1/journal-entries/{$id}", [], $this->h)->assertConflict();
+    expect(JournalSnapshot::capture())->toBe($before);
+});
+
+it('preserves both sides of an explicit void when subsequent writes are rejected', function () {
+    $id = $this->postJson('/api/v1/journal-entries', journalPayload(), $this->h)->json('data.id');
+    $entry = JournalEntry::query()->findOrFail($id);
+    $reversal = app(JournalPoster::class)->void($entry);
+    expect($entry->fresh()->reversed_by_entry_id)->toBe($reversal->id)
+        ->and($reversal->reverses_entry_id)->toBe($entry->id);
+    $before = JournalSnapshot::capture();
+
+    $this->patchJson("/api/v1/journal-entries/{$id}", journalPayload(['memo' => 'After void']), $this->h)->assertConflict();
+    expect(JournalSnapshot::capture())->toBe($before);
+
+    $this->deleteJson("/api/v1/journal-entries/{$id}", [], $this->h)->assertConflict();
+    expect(JournalSnapshot::capture())->toBe($before);
 });
 
 it('deletes a draft entry', function () {
@@ -218,13 +257,26 @@ it('returns 404 for another company\'s entry', function () {
 
     $id = $this->postJson('/api/v1/journal-entries', journalPayload(), $this->h)->json('data.id');
 
-    $this->getJson("/api/v1/journal-entries/{$id}", ['Authorization' => "Bearer {$otherPlain}"])
-        ->assertStatus(404);
+    $before = JournalSnapshot::capture();
+    $otherHeaders = ['Authorization' => "Bearer {$otherPlain}"];
+    $this->getJson("/api/v1/journal-entries/{$id}", $otherHeaders)->assertNotFound();
+    $this->patchJson("/api/v1/journal-entries/{$id}", journalPayload(), $otherHeaders)->assertNotFound();
+    $this->deleteJson("/api/v1/journal-entries/{$id}", [], $otherHeaders)->assertNotFound();
+
+    app()->instance('current_company', $this->company);
+    expect(JournalSnapshot::capture())->toBe($before);
 });
 
 it('forbids writes with an accounting:read key', function () {
     ['plaintext' => $ro] = CompanyApiKey::mint($this->company, 'RO', null, ['accounting:read']);
 
-    $this->getJson('/api/v1/journal-entries', ['Authorization' => "Bearer {$ro}"])->assertStatus(200);
-    $this->postJson('/api/v1/journal-entries', journalPayload(), ['Authorization' => "Bearer {$ro}"])->assertStatus(403);
+    $id = $this->postJson('/api/v1/journal-entries', journalPayload(), $this->h)->json('data.id');
+    $before = JournalSnapshot::capture();
+    $headers = ['Authorization' => "Bearer {$ro}"];
+    $this->getJson('/api/v1/journal-entries', $headers)->assertOk();
+    $this->postJson('/api/v1/journal-entries', journalPayload(), $headers)->assertForbidden();
+    $this->patchJson("/api/v1/journal-entries/{$id}", journalPayload(), $headers)->assertForbidden();
+    $this->deleteJson("/api/v1/journal-entries/{$id}", [], $headers)->assertForbidden();
+
+    expect(JournalSnapshot::capture())->toBe($before);
 });

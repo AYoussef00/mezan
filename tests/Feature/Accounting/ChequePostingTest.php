@@ -7,6 +7,7 @@ use App\Models\Cheque;
 use App\Models\Company;
 use App\Models\TaxCode;
 use App\Services\Posting\ChequePoster;
+use Tests\Feature\Accounting\PostedLedger;
 
 beforeEach(function () {
     $this->company = Company::factory()->create();
@@ -153,7 +154,7 @@ it('joins the descriptions of lines that share an expense leg', function () {
         ->and($legs->first()->memo)->toBe('Coffee; Muffins');
 });
 
-it('rewrites the expense leg memo when a posted cheque line description is edited', function () {
+it('uses the edited draft description for the expense memo and locks it on posting', function () {
     $cheque = Cheque::create([
         'bank_account_id' => $this->bank->id,
         'cheque_no' => '1005',
@@ -168,11 +169,11 @@ it('rewrites the expense leg memo when a posted cheque line description is edite
         'line_order' => 0,
     ]);
 
-    app(ChequePoster::class)->post($cheque);
-
     $line->update(['description' => 'Office snacks and coffee']);
 
-    $lines = app(ChequePoster::class)->repost($cheque->fresh())->lines;
+    $lines = app(ChequePoster::class)->post($cheque->fresh())->lines;
+    PostedLedger::assertLocked(fn () => $line->update(['description' => 'Edited after posting']));
+    PostedLedger::assertLocked(fn () => app(ChequePoster::class)->repost($cheque->fresh()));
 
     expect($lines->firstWhere('account_id', $this->expense->id)->memo)->toBe('Office snacks and coffee');
 });

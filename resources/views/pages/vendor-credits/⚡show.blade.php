@@ -98,6 +98,12 @@ new #[Title('Vendor credit')] class extends Component {
 
 <section class="w-full">
     <x-edit-lock.banner :lock="$this->editLockBanner" />
+    @php
+        $isDraft = $vendorCredit->status === VendorCreditStatus::Draft && $vendorCredit->journal_entry_id === null && $vendorCredit->posted_at === null;
+    @endphp
+    @unless ($isDraft)
+        <x-posted-document-lock />
+    @endunless
 
     <div class="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
@@ -124,7 +130,7 @@ new #[Title('Vendor credit')] class extends Component {
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
-            @if ($vendorCredit->status === VendorCreditStatus::Draft)
+            @if ($isDraft)
                 <flux:button variant="primary" class="!hidden lg:!inline-flex" icon="check-circle" wire:click="post" data-test="post-vendor-credit-button">
                     {{ __('Post') }}
                 </flux:button>
@@ -133,7 +139,7 @@ new #[Title('Vendor credit')] class extends Component {
             <flux:dropdown align="end">
                 <flux:button icon:trailing="chevron-down" data-test="vendor-credit-actions-menu">{{ __('Actions') }}</flux:button>
                 <flux:menu>
-                    @if ($vendorCredit->status === VendorCreditStatus::Draft)
+                    @if ($isDraft)
                         <flux:menu.item class="lg:hidden" icon="check-circle" wire:click="post" data-test="post-vendor-credit-menu-item">
                             {{ __('Post') }}
                         </flux:menu.item>
@@ -141,7 +147,7 @@ new #[Title('Vendor credit')] class extends Component {
                     <flux:menu.item icon="printer" :href="route('vendor-credits.print', ['company' => $company->slug, 'vendor_credit' => $vendorCredit->id])" target="_blank" data-test="print-vendor-credit-button">
                         {{ __('Print') }}
                     </flux:menu.item>
-                    @if ($vendorCredit->status !== VendorCreditStatus::Void)
+                    @if ($isDraft)
                         <flux:menu.item icon="pencil" :href="route('vendor-credits.edit', ['company' => $company->slug, 'vendor_credit' => $vendorCredit->id])" wire:navigate data-test="edit-vendor-credit-button">
                             {{ __('Edit') }}
                         </flux:menu.item>

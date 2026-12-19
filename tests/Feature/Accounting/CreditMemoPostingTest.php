@@ -13,6 +13,7 @@ use App\Models\TaxCode;
 use App\Services\Posting\CreditMemoPoster;
 use App\Services\Posting\InvoicePoster;
 use App\Services\Posting\TaxCalculator;
+use Tests\Feature\Accounting\PostedLedger;
 
 beforeEach(function () {
     $this->company = Company::factory()->create();
@@ -253,7 +254,7 @@ it('credits tax payable for a taxed negative-quantity line', function () {
         ->and($entry->isBalanced())->toBeTrue();
 });
 
-it('reposts a credit memo edited to carry a negative-quantity line', function () {
+it('posts a credit memo edited in draft to carry a negative-quantity line and then locks it', function () {
     $services = Account::query()->where('subtype', AccountSubtype::Income->value)->where('id', '!=', $this->incomeAccount->id)->firstOrFail();
     $save = app(SaveCreditMemo::class);
     $poster = app(CreditMemoPoster::class);
@@ -263,8 +264,6 @@ it('reposts a credit memo edited to carry a negative-quantity line', function ()
         'credit_memo_date' => now()->toDateString(),
         'lines' => [['account_id' => $this->incomeAccount->id, 'quantity' => '1', 'unit_price_cents' => 10000]],
     ]);
-    $poster->post($memo);
-
     $memo = $save->handle([
         'contact_id' => $this->customer->id,
         'credit_memo_date' => now()->toDateString(),
@@ -274,7 +273,8 @@ it('reposts a credit memo edited to carry a negative-quantity line', function ()
         ],
     ], $memo->fresh());
 
-    $entry = $poster->repost($memo);
+    $entry = $poster->post($memo);
+    PostedLedger::assertLocked(fn () => $poster->repost($memo->fresh()));
 
     expect($memo->fresh()->total_cents)->toBe(7500)
         ->and((int) $entry->lines->firstWhere('account_id', $services->id)->credit_cents)->toBe(2500)

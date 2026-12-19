@@ -10,6 +10,7 @@ use App\Models\Contact;
 use App\Models\Item;
 use App\Models\StockMovement;
 use App\Services\Posting\BillPoster;
+use Tests\Feature\Accounting\PostedLedger;
 
 beforeEach(function () {
     $this->company = Company::factory()->create(['costing_method' => 'weighted_average']);
@@ -108,7 +109,7 @@ it('keeps a non-tracked item line on its original expense account', function () 
     expect(StockMovement::query()->count())->toBe(0);
 });
 
-it('reposting a bill reverses old stock movements and creates new ones', function () {
+it('preserves stock on a rejected bill edit until explicit reversal and replacement', function () {
     $bill = makeInventoryBill([
         [
             'item_id' => $this->tracked->id,
@@ -123,14 +124,22 @@ it('reposting a bill reverses old stock movements and creates new ones', functio
     $this->tracked->refresh();
     expect((float) $this->tracked->qty_on_hand_cached)->toBe(10.0);
 
-    // Edit the bill — increase qty.
-    $bill->lines()->first()->update([
+    PostedLedger::assertLocked(fn () => $bill->lines()->sole()->update([
         'quantity' => '20',
         'line_subtotal_cents' => 10000,
         'line_total_cents' => 10000,
-    ]);
-
-    $this->poster->repost($bill->fresh('lines.item'));
+    ]));
+    PostedLedger::assertLocked(fn () => $this->poster->repost($bill->fresh('lines.item')));
+    expect((float) $this->tracked->fresh()->qty_on_hand_cached)->toBe(10.0);
+    $this->poster->void($bill->fresh());
+    expect((float) $this->tracked->fresh()->qty_on_hand_cached)->toBe(0.0);
+    $this->poster->post(makeInventoryBill([[
+        'item_id' => $this->tracked->id,
+        'account_id' => $this->expense->id,
+        'quantity' => '20',
+        'unit_price_cents' => 500,
+        'line_subtotal_cents' => 10000,
+    ]]));
 
     $this->tracked->refresh();
     expect((float) $this->tracked->qty_on_hand_cached)->toBe(20.0);

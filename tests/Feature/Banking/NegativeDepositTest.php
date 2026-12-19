@@ -15,6 +15,7 @@ use App\Models\Deposit;
 use App\Models\User;
 use App\Services\Posting\DepositPoster;
 use Livewire\Livewire;
+use Tests\Feature\Accounting\PostedLedger;
 
 /*
  * A card refund is a negative receipt in Undeposited Funds. Batched with the
@@ -98,11 +99,10 @@ it('still nets a refund into a larger batch of card receipts', function () {
         ->and($entry->lines->firstWhere('account_id', $this->bank->id)->debit_cents)->toBe(75000);
 });
 
-it('reposts and voids a negative deposit', function () {
+it('edits a negative draft, posts once and explicitly voids it', function () {
     $deposit = refundOnlyDeposit();
-    app(DepositPoster::class)->post($deposit);
 
-    // Add a bank fee to the same withdrawal and repost.
+    // Add the fee before the withdrawal is posted.
     $deposit = app(SaveDeposit::class)->handle([
         'bank_account_id' => $this->bank->id,
         'deposit_date' => now()->toDateString(),
@@ -111,7 +111,8 @@ it('reposts and voids a negative deposit', function () {
             ['account_id' => $this->expense->id, 'amount_cents' => -500],
         ],
     ], $deposit->fresh());
-    $entry = app(DepositPoster::class)->repost($deposit)->load('lines');
+    $entry = app(DepositPoster::class)->post($deposit)->load('lines');
+    PostedLedger::assertLocked(fn () => app(DepositPoster::class)->repost($deposit->fresh()));
 
     expect($deposit->fresh()->amount_cents)->toBe(-25500)
         ->and($entry->isBalanced())->toBeTrue()

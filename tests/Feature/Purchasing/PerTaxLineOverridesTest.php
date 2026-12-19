@@ -21,10 +21,10 @@ use App\Models\JournalLine;
 use App\Models\TaxAgency;
 use App\Models\TaxCode;
 use App\Models\User;
-use App\Services\Posting\BillPoster;
 use App\Services\Posting\ChequePoster;
 use App\Services\Posting\ExpensePoster;
 use Livewire\Livewire;
+use Tests\Feature\Accounting\PostedLedger;
 
 /**
  * A purchase line can carry two taxes (e.g. GST + QST). Each selected tax gets
@@ -364,7 +364,7 @@ it('keeps a saved secondary tax amount when a cheque is reopened and re-saved', 
         ->and($line->secondary_tax_cents)->toBe(900);
 });
 
-it('keeps a saved secondary tax amount when a posted bill is reopened and re-saved', function () {
+it('keeps secondary tax when a draft bill is reopened, then locks the posted amounts', function () {
     $bill = app(SaveBill::class)->handle([
         'contact_id' => $this->vendor->id,
         'bill_no' => 'BILL-PT-1',
@@ -380,8 +380,6 @@ it('keeps a saved secondary tax amount when a posted bill is reopened and re-sav
             'secondary_tax_override_cents' => 900,
         ]],
     ]);
-    app(BillPoster::class)->post($bill);
-
     Livewire::test('pages::bills.form', ['company' => $this->company, 'bill' => $bill->fresh()])
         ->assertSet('lines.0.tax_overrides', [$this->gst->id => '4.00', $this->qst->id => '9.00'])
         ->assertSet('lines.0.tax', 400)
@@ -391,6 +389,7 @@ it('keeps a saved secondary tax amount when a posted bill is reopened and re-sav
         ->assertHasNoErrors();
 
     $line = $bill->fresh()->lines()->firstOrFail();
+    PostedLedger::assertLocked(fn () => $line->fresh()->update(['secondary_tax_cents' => 1]));
 
     expect($line->tax_override_cents)->toBe(400)
         ->and($line->secondary_tax_override_cents)->toBe(900)

@@ -33,11 +33,12 @@ afterEach(function () {
     app()->forgetInstance('current_company');
 });
 
-function postStatementInvoice(object $test, Contact $customer, string $no, string $date, string $due, int $cents): Invoice
+function postStatementInvoice(object $test, Contact $customer, string $no, string $date, string $due, int $cents, ?string $memo = null): Invoice
 {
     $invoice = Invoice::create([
         'contact_id' => $customer->id,
         'invoice_no' => $no,
+        'memo' => $memo,
         'invoice_date' => CarbonImmutable::parse($date),
         'due_date' => CarbonImmutable::parse($due),
     ]);
@@ -59,8 +60,7 @@ function postStatementInvoice(object $test, Contact $customer, string $no, strin
 it('lists open invoices with balances and ties the total to the aging strip', function () {
     $customer = Contact::factory()->customer()->create();
 
-    $first = postStatementInvoice($this, $customer, 'INV-OPEN-1', '2026-03-01', '2026-03-31', 20000);
-    $first->update(['memo' => 'March retainer — cremation services']);
+    $first = postStatementInvoice($this, $customer, 'INV-OPEN-1', '2026-03-01', '2026-03-31', 20000, 'March retainer — cremation services');
     $partial = postStatementInvoice($this, $customer, 'INV-OPEN-2', '2026-04-01', '2026-05-01', 10000);
 
     // Partially pay the second invoice: 40 of 100.

@@ -44,7 +44,8 @@ class TaxReturnPaymentPoster
     public function post(TaxReturnPayment $payment): JournalEntry
     {
         return DB::transaction(fn () => AuditMute::silence(function () use ($payment) {
-            $payment->loadMissing('taxReturn.taxAgency.payableAccount', 'company');
+            PostingGuard::lockDraft($payment);
+            $payment->load('taxReturn.taxAgency.payableAccount', 'company');
 
             if ($payment->journal_entry_id) {
                 throw AlreadyPostedException::for((int) $payment->journal_entry_id);

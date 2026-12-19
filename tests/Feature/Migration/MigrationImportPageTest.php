@@ -6,6 +6,7 @@ use App\Enums\DataMigrationStatus;
 use App\Models\Company;
 use App\Models\DataMigrationRun;
 use App\Models\User;
+use App\Services\Migration\QuickBooksMigrationService;
 use Carbon\CarbonImmutable;
 use Livewire\Livewire;
 
@@ -34,6 +35,38 @@ it('renders the opening-balance wizard by default', function () {
         ->assertOk()
         ->assertSee('Conversion date')
         ->assertSet('run.mode', DataMigrationMode::OpeningBalance);
+});
+
+it('retains unversioned in-progress imports for assessment without offering rollback or posting', function () {
+    $company = ($this->ownedCompany)();
+    $service = app(QuickBooksMigrationService::class);
+    $run = $service->startOrResume($company, mode: DataMigrationMode::FullHistory);
+    $run->forceFill(['step_results' => ['general_ledger' => [
+        'status' => 'done', 'committed' => 3, 'committed_at' => now()->toIso8601String(),
+    ]]])->save();
+    $snapshot = $run->fresh()->toArray();
+
+    Livewire::test('pages::migration.import', ['company' => $company])
+        ->assertSee('This import is read-only')
+        ->assertSee('Recorded committed count: 3')
+        ->assertDontSee('Abandon migration')
+        ->assertDontSee('Finish import');
+
+    expect(fn () => $service->abandon($run))->toThrow(RuntimeException::class)
+        ->and(fn () => $service->finalize($run))->toThrow(RuntimeException::class)
+        ->and(fn () => $service->rollbackFullHistory($run))->toThrow(RuntimeException::class);
+    expect($run->fresh()->toArray())->toBe($snapshot);
+});
+
+it('rejects stale wizard actions when another tab abandons and starts over', function () {
+    $company = ($this->ownedCompany)();
+    $page = Livewire::test('pages::migration.import', ['company' => $company])->call('jumpTo', 12);
+    $service = app(QuickBooksMigrationService::class);
+    $service->abandon($service->startOrResume($company));
+    $current = $service->startOrResume($company);
+    $page->call('finalize')->assertStatus(409);
+    expect($current->fresh()->status)->toBe(DataMigrationStatus::InProgress)
+        ->and($company->fresh()->lock_date)->toBeNull();
 });
 
 it('forbids a user who is not a member of the target company', function () {

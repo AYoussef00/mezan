@@ -18,6 +18,8 @@ use App\Services\Migration\ImportResult;
  */
 class InventoryOpeningBalanceCompanyImporter implements CompanyCsvImporter
 {
+    use CommitsOpeningDraft;
+
     public function __construct(protected InventoryOpeningBalanceImporter $importer) {}
 
     public function templateHeaders(): array
@@ -37,7 +39,7 @@ class InventoryOpeningBalanceCompanyImporter implements CompanyCsvImporter
 
     public function commitForCompany(string $csvPath, Company $company): ImportResult
     {
-        return $this->importer->commit($csvPath, $this->context($company));
+        return $this->commitDraft($company, fn () => $this->importer->commit($csvPath, $this->context($company)));
     }
 
     protected function context(Company $company): ImportContext

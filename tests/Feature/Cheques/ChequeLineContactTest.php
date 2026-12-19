@@ -210,7 +210,7 @@ it('moves the vendor balance on an Accounts Payable line', function () {
     expect($vendor->fresh()->ap_balance_cents)->toBe(-25000);
 });
 
-it('corrects both contacts when a repost swaps the customer', function () {
+it('posts only the final customer after a draft swaps contacts', function () {
     $payee = Contact::factory()->vendor()->create(['company_id' => $this->company->id]);
     $before = Contact::factory()->customer()->create(['company_id' => $this->company->id]);
     $after = Contact::factory()->customer()->create(['company_id' => $this->company->id]);
@@ -220,10 +220,10 @@ it('corrects both contacts when a repost swaps the customer', function () {
         ->set('lines.0.account_id', $this->ar->id)
         ->set('lines.0.contact_id', $before->id)
         ->set('lines.0.amount', '100.00')
-        ->call('postCheque')
+        ->call('saveDraft')
         ->assertHasNoErrors();
 
-    expect($before->fresh()->ar_balance_cents)->toBe(10000);
+    expect($before->fresh()->ar_balance_cents)->toBe(0);
 
     $cheque = Cheque::query()->firstOrFail();
 

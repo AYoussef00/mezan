@@ -47,7 +47,8 @@ class ExpensePoster
     public function post(Expense $expense): JournalEntry
     {
         return DB::transaction(fn () => AuditMute::silence(function () use ($expense) {
-            $expense->loadMissing('lines.taxCode.agency', 'lines.secondaryTaxCode.agency', 'paymentAccount', 'company');
+            PostingGuard::lockDraft($expense);
+            $expense->load('lines.taxCode.agency', 'lines.secondaryTaxCode.agency', 'paymentAccount', 'company');
 
             if ($expense->journal_entry_id) {
                 throw AlreadyPostedException::for((int) $expense->journal_entry_id);

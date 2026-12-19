@@ -9,6 +9,7 @@ use App\Services\Accounting\OpeningBalanceAccountResolver;
 use App\Services\Migration\Csv\CsvParser;
 use App\Services\Migration\ImportContext;
 use App\Services\Migration\ImportResult;
+use App\Services\Migration\QuickBooksMigrationService;
 use App\Services\Posting\EntryNumberGenerator;
 use App\Services\Posting\JournalPoster;
 use Illuminate\Support\Facades\DB;
@@ -59,7 +60,9 @@ class TrialBalanceImporter implements Importer
 
     public function commit(string $csvPath, ImportContext $ctx): ImportResult
     {
-        return $this->run($csvPath, $ctx, false);
+        return $ctx->isFinalizing()
+            ? $this->run($csvPath, $ctx, false)
+            : app(QuickBooksMigrationService::class)->stage('trial_balance', [$csvPath], $ctx);
     }
 
     protected function run(string $csvPath, ImportContext $ctx, bool $dryRun): ImportResult
@@ -93,8 +96,14 @@ class TrialBalanceImporter implements Importer
         foreach ($rows as $i => $row) {
             $rowNum = $i + 2;
             $code = $row['account_code'];
-            $debit = CsvParser::parseCents($row['debit']) ?? 0;
-            $credit = CsvParser::parseCents($row['credit']) ?? 0;
+            $debit = $row['debit'] === null ? 0 : CsvParser::parseCents($row['debit']);
+            $credit = $row['credit'] === null ? 0 : CsvParser::parseCents($row['credit']);
+
+            if ($debit === null || $credit === null || $debit < 0 || $credit < 0) {
+                $errors[] = ['row' => $rowNum, 'message' => 'Debit and credit must be valid non-negative amounts.'];
+
+                continue;
+            }
 
             if (! $code) {
                 $errors[] = ['row' => $rowNum, 'message' => 'account_code is required.'];

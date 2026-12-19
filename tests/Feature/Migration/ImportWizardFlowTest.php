@@ -5,6 +5,7 @@ use App\Enums\DataMigrationStatus;
 use App\Models\Account;
 use App\Models\Company;
 use App\Models\Invoice;
+use App\Models\JournalEntry;
 use App\Services\Migration\ImportContext;
 use App\Services\Migration\Importers\CustomersImporter;
 use App\Services\Migration\Importers\OpenInvoicesImporter;
@@ -12,8 +13,10 @@ use App\Services\Migration\Importers\TrialBalanceImporter;
 use App\Services\Migration\Importers\VendorsImporter;
 use App\Services\Migration\QuickBooksMigrationService;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Storage;
 
 beforeEach(function () {
+    Storage::fake('local');
     $this->company = Company::factory()->create(['fiscal_year_start_month' => 8]);
     app()->instance('current_company', $this->company);
 });
@@ -64,6 +67,24 @@ it('runs a full migration: customers, vendors, open invoices, trial balance, the
     $tbResult = app(TrialBalanceImporter::class)->commit($tbCsv, $ctx);
     expect($tbResult->isOk())->toBeTrue();
 
+    expect(Invoice::withoutGlobalScopes()->where('company_id', $this->company->id)->count())->toBe(0)
+        ->and(JournalEntry::withoutGlobalScopes()->where('company_id', $this->company->id)->count())->toBe(0)
+        ->and($this->company->fresh()->lock_date)->toBeNull();
+
+    // A later step fails after the invoices would have been posted. Everything,
+    // including the lock and balances, must roll back and remain retryable.
+    $source = $run->fresh()->step_results['trial_balance']['source'];
+    $file = "migrations/{$this->company->id}/{$run->generation()}/{$source['batch']}/0";
+    $original = Storage::disk($source['disk'])->get($file);
+    Storage::disk($source['disk'])->put($file, 'changed after review');
+    expect(fn () => $service->finalize($run->fresh()))->toThrow(RuntimeException::class, 'Staged file missing or changed');
+    expect($run->fresh()->status)->toBe(DataMigrationStatus::InProgress)
+        ->and(Invoice::withoutGlobalScopes()->where('company_id', $this->company->id)->count())->toBe(0)
+        ->and(JournalEntry::withoutGlobalScopes()->where('company_id', $this->company->id)->count())->toBe(0)
+        ->and((int) $bank->fresh()->balance_cents)->toBe(0)
+        ->and($this->company->fresh()->lock_date)->toBeNull();
+    Storage::disk($source['disk'])->put($file, $original);
+
     // Finalize
     $finalized = $service->finalize($run->fresh());
 
@@ -81,6 +102,25 @@ it('runs a full migration: customers, vendors, open invoices, trial balance, the
 
     // Sanity: every imported invoice is_opening_balance
     expect(Invoice::withoutGlobalScopes()->where('company_id', $this->company->id)->where('is_opening_balance', true)->count())->toBe(2);
+    expect(fn () => $service->finalize($run))->toThrow(RuntimeException::class)
+        ->and(fn () => $service->abandon($run))->toThrow(RuntimeException::class);
+    expect((int) $bank->fresh()->balance_cents)->toBe(2500000);
+});
+
+it('rejects a cross-company context and never finalizes an invalid opening upload', function () {
+    $service = app(QuickBooksMigrationService::class);
+    $run = $service->startOrResume($this->company);
+    $ctx = new ImportContext(Company::factory()->create(), $run, CarbonImmutable::parse($run->conversion_date));
+    $csv = tempnam(sys_get_temp_dir(), 'tb');
+    file_put_contents($csv, "account_code,debit,credit\nnot-a-real-account,10.00,\n");
+    $importer = app(TrialBalanceImporter::class);
+    expect(fn () => $importer->commit($csv, $ctx))->toThrow(RuntimeException::class);
+    $ctx->company = $this->company;
+    expect($importer->commit($csv, $ctx)->hasErrors())->toBeTrue()
+        ->and(fn () => $service->finalize($run->fresh()))->toThrow(RuntimeException::class)
+        ->and($this->company->fresh()->lock_date)->toBeNull();
+    $service->abandon($run->fresh());
+    expect(JournalEntry::withoutGlobalScopes()->where('company_id', $this->company->id)->count())->toBe(0);
 });
 
 it('resumes an in-progress run instead of starting a new one', function () {

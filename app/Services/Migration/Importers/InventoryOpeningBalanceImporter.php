@@ -8,6 +8,7 @@ use App\Models\StockAdjustment;
 use App\Services\Migration\Csv\CsvParser;
 use App\Services\Migration\ImportContext;
 use App\Services\Migration\ImportResult;
+use App\Services\Migration\QuickBooksMigrationService;
 use App\Services\Posting\StockAdjustmentPoster;
 use Illuminate\Support\Facades\DB;
 use Throwable;
@@ -47,7 +48,9 @@ class InventoryOpeningBalanceImporter implements Importer
 
     public function commit(string $csvPath, ImportContext $ctx): ImportResult
     {
-        return $this->run($csvPath, $ctx, false);
+        return $ctx->isFinalizing() || $ctx->isOpeningWorkspace()
+            ? $this->run($csvPath, $ctx, false)
+            : app(QuickBooksMigrationService::class)->stage('inventory_opening_balance', [$csvPath], $ctx);
     }
 
     protected function run(string $csvPath, ImportContext $ctx, bool $dryRun): ImportResult
@@ -78,8 +81,8 @@ class InventoryOpeningBalanceImporter implements Importer
                 continue;
             }
 
-            if ($qty <= 0) {
-                $errors[] = ['row' => $rowNum, 'message' => 'qty_on_hand must be greater than zero.'];
+            if (! is_numeric($row['qty_on_hand']) || ! is_finite($qty) || $qty <= 0 || $unitCostCents < 0) {
+                $errors[] = ['row' => $rowNum, 'message' => 'qty_on_hand must be greater than zero and unit_cost cannot be negative.'];
 
                 continue;
             }

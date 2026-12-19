@@ -121,6 +121,12 @@ new #[Title('Bill')] class extends Component {
 
 <section class="w-full">
     <x-edit-lock.banner :lock="$this->editLockBanner" />
+    @php
+        $isDraft = $bill->status === BillStatus::Draft && $bill->journal_entry_id === null && $bill->posted_at === null;
+    @endphp
+    @unless ($isDraft)
+        <x-posted-document-lock />
+    @endunless
 
     <div class="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
@@ -168,7 +174,7 @@ new #[Title('Bill')] class extends Component {
                     <flux:menu.item icon="printer" :href="route('bills.print', ['company' => $company->slug, 'bill' => $bill->id])" target="_blank" data-test="print-bill-button">
                         {{ __('Print') }}
                     </flux:menu.item>
-                    @if ($bill->status !== BillStatus::Void)
+                    @if ($isDraft)
                         <flux:menu.item icon="pencil" :href="route('bills.edit', ['company' => $company->slug, 'bill' => $bill->id])" wire:navigate data-test="edit-bill-button">
                             {{ __('Edit') }}
                         </flux:menu.item>

@@ -11,6 +11,7 @@ use App\Services\Accounting\OpeningBalanceAccountResolver;
 use App\Services\Migration\Csv\CsvParser;
 use App\Services\Migration\ImportContext;
 use App\Services\Migration\ImportResult;
+use App\Services\Migration\QuickBooksMigrationService;
 use App\Services\Posting\EntryNumberGenerator;
 use App\Services\Posting\JournalPoster;
 use Carbon\CarbonImmutable;
@@ -75,7 +76,9 @@ class FixedAssetsImporter implements Importer
 
     public function commit(string $csvPath, ImportContext $ctx): ImportResult
     {
-        return $this->run($csvPath, $ctx, false);
+        return $ctx->isFinalizing() || $ctx->isOpeningWorkspace()
+            ? $this->run($csvPath, $ctx, false)
+            : app(QuickBooksMigrationService::class)->stage('fixed_assets', [$csvPath], $ctx);
     }
 
     protected function run(string $csvPath, ImportContext $ctx, bool $dryRun): ImportResult
@@ -115,11 +118,28 @@ class FixedAssetsImporter implements Importer
             }
 
             $costCents = CsvParser::parseCents($row['cost']) ?? 0;
-            $salvageCents = CsvParser::parseCents($row['salvage_value']) ?? 0;
-            $accumDepCents = CsvParser::parseCents($row['accumulated_depreciation_to_date']) ?? 0;
+            $salvageCents = $row['salvage_value'] === null ? 0 : CsvParser::parseCents($row['salvage_value']);
+            $accumDepCents = $row['accumulated_depreciation_to_date'] === null ? 0 : CsvParser::parseCents($row['accumulated_depreciation_to_date']);
 
             if ($costCents <= 0) {
                 $errors[] = ['row' => $rowNum, 'message' => 'cost must be greater than zero.'];
+
+                continue;
+            }
+
+            if ($salvageCents === null || $accumDepCents === null || $salvageCents < 0 || $accumDepCents < 0
+                || $salvageCents > $costCents || $accumDepCents > $costCents) {
+                $errors[] = ['row' => $rowNum, 'message' => 'Salvage and accumulated depreciation must be valid amounts between zero and cost.'];
+
+                continue;
+            }
+            try {
+                CarbonImmutable::parse($row['acquired_date']);
+                if ($row['in_service_date']) {
+                    CarbonImmutable::parse($row['in_service_date']);
+                }
+            } catch (Throwable) {
+                $errors[] = ['row' => $rowNum, 'message' => 'Invalid acquisition or in-service date.'];
 
                 continue;
             }

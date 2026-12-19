@@ -142,6 +142,8 @@ it('refunds a credit memo the same way the credit memo page always has', functio
         'line_total_cents' => 8000,
         'line_order' => 0,
     ]);
+    expect($memo->fresh()->status)->toBe(CreditMemoStatus::Draft);
+    expect(refundErrorField(fn () => $this->refunds->handle($memo->fresh(), cardRefundData(1))))->toBe('credit_memo_id');
     app(CreditMemoPoster::class)->post($memo);
 
     $card = $this->refunds->handle($memo->fresh(), cardRefundData(3000));
@@ -155,6 +157,4 @@ it('refunds a credit memo the same way the credit memo page always has', functio
     expect($cheque->credit_memo_id)->toBe($memo->id)
         ->and($memo->fresh()->isFullyRefunded())->toBeTrue();
 
-    $memo->forceFill(['status' => CreditMemoStatus::Draft])->save();
-    expect(refundErrorField(fn () => $this->refunds->handle($memo->fresh(), cardRefundData(1))))->toBe('credit_memo_id');
 });

@@ -169,10 +169,11 @@ it('banks only the receipt that was ticked after the picker was re-sorted', func
         ->and((int) $deposit->lines->first()->amount_cents)->toBe(9000);
 });
 
-it('links each receipt number to its own edit page', function () {
+it('links each posted receipt number to read-only detail', function () {
     $ada = ($this->makeReceipt)('Ada Co', '2026-01-02', 9000, '1');
 
     Livewire::test('pages::deposits.form', ['company' => $this->company])
         ->assertSeeHtml('data-test="receipt-pick-link"')
-        ->assertSeeHtml(route('receipts.edit', ['company' => $this->company->slug, 'receipt' => $ada->id]));
+        ->assertSeeHtml(route('receipts.show', ['company' => $this->company->slug, 'receipt' => $ada->id]))
+        ->assertDontSeeHtml(route('receipts.edit', ['company' => $this->company->slug, 'receipt' => $ada->id]));
 });

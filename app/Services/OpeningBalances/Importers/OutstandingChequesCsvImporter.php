@@ -10,7 +10,6 @@ use App\Models\OpeningBalanceState;
 use App\Services\Migration\Csv\CsvParser;
 use App\Services\Migration\Importers\CompanyCsvImporter;
 use App\Services\Migration\ImportResult;
-use App\Services\OpeningBalances\OpeningBalanceJournalSynchronizer;
 use App\Services\OpeningBalances\OutstandingChequeSync;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -20,14 +19,15 @@ use Throwable;
  * Imports the cheques that were written in the previous system and had not
  * cleared the bank at the conversion date. Rows whose (bank, cheque number)
  * already exist are skipped, so the QuickBooks outstanding-cheques report can
- * be re-imported as it shrinks. One apply at the end re-nets the bank.
+ * be re-imported as it shrinks. Posting is deferred until finalization.
  */
 class OutstandingChequesCsvImporter implements CompanyCsvImporter
 {
+    use CommitsOpeningDraft;
+
     public function __construct(
         protected CsvParser $parser,
         protected OutstandingChequeSync $sync,
-        protected OpeningBalanceJournalSynchronizer $synchronizer,
     ) {}
 
     public function templateHeaders(): array
@@ -54,7 +54,7 @@ class OutstandingChequesCsvImporter implements CompanyCsvImporter
 
     public function commitForCompany(string $csvPath, Company $company): ImportResult
     {
-        return $this->run($csvPath, $company, false);
+        return $this->commitDraft($company, fn () => $this->run($csvPath, $company, false));
     }
 
     protected function run(string $csvPath, Company $company, bool $dryRun): ImportResult
@@ -74,7 +74,6 @@ class OutstandingChequesCsvImporter implements CompanyCsvImporter
         $errors = [];
         $preview = [];
         $accepted = [];
-        $created = 0;
         $skipped = 0;
 
         $banks = Account::withoutGlobalScopes()
@@ -83,9 +82,10 @@ class OutstandingChequesCsvImporter implements CompanyCsvImporter
             ->get()
             ->keyBy('code');
 
-        $existing = Cheque::withoutGlobalScopes()->withTrashed()
+        $existing = Cheque::withoutGlobalScopes()
             ->where('company_id', $company->id)
             ->get(['bank_account_id', 'cheque_no'])
+            ->concat($state->details()->where('kind', 'cheque')->get(['bank_account_id', 'document_no as cheque_no']))
             ->map(fn ($c) => $c->bank_account_id.':'.$c->cheque_no)
             ->flip();
 
@@ -173,14 +173,11 @@ class OutstandingChequesCsvImporter implements CompanyCsvImporter
         }
 
         try {
-            DB::transaction(function () use ($state, $accepted, &$created): void {
+            DB::transaction(function () use ($state, $accepted): void {
                 foreach ($accepted as $data) {
-                    $this->sync->create($state, $data, apply: false);
-                    $created++;
+                    $this->sync->create($state, $data);
                 }
             });
-
-            $this->synchronizer->applyQuietly($state->refresh());
         } catch (Throwable $e) {
             $errors[] = ['row' => 0, 'message' => 'Import aborted: '.$e->getMessage()];
         }

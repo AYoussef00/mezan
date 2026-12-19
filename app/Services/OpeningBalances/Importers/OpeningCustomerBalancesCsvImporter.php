@@ -18,10 +18,12 @@ use Throwable;
  * Sets each customer's net opening AR balance from a CSV (signed; a negative
  * balance is a customer credit). Each row goes through
  * {@see CustomerOpeningBalanceSync::set()}, so re-importing corrected figures
- * reposts the same opening documents instead of stacking new ones.
+ * updates only the staged amounts and references.
  */
 class OpeningCustomerBalancesCsvImporter implements CompanyCsvImporter, HasOptionalCsvHeaders
 {
+    use CommitsOpeningDraft;
+
     public function __construct(
         protected CsvParser $parser,
         protected CustomerOpeningBalanceSync $sync,
@@ -53,7 +55,7 @@ class OpeningCustomerBalancesCsvImporter implements CompanyCsvImporter, HasOptio
 
     public function commitForCompany(string $csvPath, Company $company): ImportResult
     {
-        return $this->run($csvPath, $company, false);
+        return $this->commitDraft($company, fn () => $this->run($csvPath, $company, false));
     }
 
     protected function run(string $csvPath, Company $company, bool $dryRun): ImportResult
@@ -119,7 +121,7 @@ class OpeningCustomerBalancesCsvImporter implements CompanyCsvImporter, HasOptio
             $preview[] = [
                 'row' => $rowNum,
                 'name' => $name,
-                'action' => $current === $balance ? 'unchanged' : ($current === 0 ? 'create' : 'update'),
+                'action' => $current === $balance && ($documentNo === null || $this->sync->documentNumberFor($contact) === $documentNo) ? 'unchanged' : ($current === 0 ? 'create' : 'update'),
                 'balance' => CsvParser::centsLabel($balance),
             ];
         }

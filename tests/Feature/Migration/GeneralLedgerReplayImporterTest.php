@@ -10,9 +10,12 @@ use App\Models\DataMigrationRun;
 use App\Models\JournalEntry;
 use App\Services\Migration\ImportContext;
 use App\Services\Migration\Importers\GeneralLedgerReplayImporter;
+use App\Services\Migration\QuickBooksMigrationService;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Storage;
 
 beforeEach(function () {
+    Storage::fake('local');
     $this->company = Company::factory()->create();
     app()->instance('current_company', $this->company);
 
@@ -59,16 +62,29 @@ function writeFile(string $contents, string $ext = 'csv'): string
     return $path;
 }
 
+function replayAndFinalize(string|array $paths, ImportContext $ctx): array
+{
+    $count = JournalEntry::withoutGlobalScopes()->where('company_id', $ctx->company->id)->count();
+    $staged = app(GeneralLedgerReplayImporter::class)->commit($paths, $ctx);
+    expect($staged->errors)->toBe([])
+        ->and($staged->createdIds)->toBe([])
+        ->and($staged->summary['committed'])->toBe(0)
+        ->and(JournalEntry::withoutGlobalScopes()->where('company_id', $ctx->company->id)->count())->toBe($count);
+
+    $final = app(QuickBooksMigrationService::class)->finalize($ctx->run->fresh());
+    expect($final->status)->toBe(DataMigrationStatus::Completed);
+
+    return $final->step_results['general_ledger'];
+}
+
 it('replays a balanced transaction into one posted journal entry', function () {
     $csv = "trans_no,type,date,num,name,memo,account,debit,credit\n"
         ."1001,Invoice,2024-01-15,INV-1,Acme Co,Job 12,{$this->ar->name},1000.00,\n"
         .",,,,,,{$this->income->name},,1000.00\n";
 
-    $result = app(GeneralLedgerReplayImporter::class)->commit(writeFile($csv), glContext($this));
-
-    expect($result->isOk())->toBeTrue()
-        ->and($result->summary['committed'])->toBe(1)
-        ->and($result->summary['transactions'])->toBe(1);
+    $result = replayAndFinalize(writeFile($csv), glContext($this));
+    expect($result['committed'])->toBe(1)
+        ->and($result['transactions'])->toBe(1);
 
     $entry = JournalEntry::withoutGlobalScopes()->where('company_id', $this->company->id)->first();
     expect($entry->is_posted)->toBeTrue()
@@ -88,9 +104,7 @@ it('handles a multi-line split transaction', function () {
         .",,,,,,{$this->income->name},,1000.00\n"
         .",,,,,,{$this->ar->name},,500.00\n";
 
-    $result = app(GeneralLedgerReplayImporter::class)->commit(writeFile($csv), glContext($this));
-
-    expect($result->isOk())->toBeTrue();
+    replayAndFinalize(writeFile($csv), glContext($this));
     $entry = JournalEntry::withoutGlobalScopes()->where('company_id', $this->company->id)->first();
     expect($entry->lines)->toHaveCount(3)
         ->and($entry->totalDebitsCents())->toBe(150000)
@@ -102,10 +116,8 @@ it('absorbs a one-cent imbalance into a variance account but rejects large imbal
         ."3001,JE,2024-03-01,,,,{$this->bank->name},100.00,\n"
         .",,,,,,{$this->income->name},,99.99\n";
 
-    $result = app(GeneralLedgerReplayImporter::class)->commit(writeFile($csv), glContext($this));
-
-    expect($result->isOk())->toBeTrue()
-        ->and($result->summary['rounding_adjusted'])->toBe(1);
+    $result = replayAndFinalize(writeFile($csv), glContext($this));
+    expect($result['rounding_adjusted'])->toBe(1);
 
     $variance = Account::withoutGlobalScopes()->where('company_id', $this->company->id)->where('name', 'Conversion Rounding Variance')->first();
     expect($variance)->not->toBeNull();
@@ -115,7 +127,7 @@ it('absorbs a one-cent imbalance into a variance account but rejects large imbal
         ."4001,JE,2024-03-02,,,,{$this->bank->name},100.00,\n"
         .",,,,,,{$this->income->name},,40.00\n";
 
-    $result2 = app(GeneralLedgerReplayImporter::class)->commit(writeFile($bad), glContext($this));
+    $result2 = app(GeneralLedgerReplayImporter::class)->preview(writeFile($bad), glContext($this));
     expect($result2->hasErrors())->toBeTrue()
         ->and($result2->errors[0]['message'])->toContain('does not balance');
 });
@@ -125,12 +137,15 @@ it('is idempotent — re-running the same file imports nothing the second time',
         ."5001,Invoice,2024-04-01,INV-9,Acme Co,,{$this->ar->name},250.00,\n"
         .",,,,,,{$this->income->name},,250.00\n";
 
-    $first = app(GeneralLedgerReplayImporter::class)->commit(writeFile($csv), glContext($this));
-    $second = app(GeneralLedgerReplayImporter::class)->commit(writeFile($csv), glContext($this));
+    $first = replayAndFinalize(writeFile($csv), glContext($this));
+    // Simulate a restored company: transient run metadata is not backed up.
+    $this->run->fresh()->delete();
+    $this->run = app(QuickBooksMigrationService::class)->startOrResume($this->company, CarbonImmutable::create(2026, 7, 31), DataMigrationMode::FullHistory);
+    $second = replayAndFinalize(writeFile($csv), glContext($this));
 
-    expect($first->summary['committed'])->toBe(1)
-        ->and($second->summary['committed'])->toBe(0)
-        ->and($second->summary['skipped_duplicate'])->toBe(1)
+    expect($first['committed'])->toBe(1)
+        ->and($second['committed'])->toBe(0)
+        ->and($second['skipped_duplicate'])->toBe(1)
         ->and(JournalEntry::withoutGlobalScopes()->where('company_id', $this->company->id)->count())->toBe(1);
 });
 
@@ -158,10 +173,8 @@ it('auto-creates accounts from an IIF file using its account types', function ()
         implode("\t", ['ENDTRNS']),
     ])."\n";
 
-    $result = app(GeneralLedgerReplayImporter::class)->commit(writeFile($iif, 'iif'), glContext($this, ['sourceFormat' => 'iif', 'autoCreateAccounts' => true]));
-
-    expect($result->isOk())->toBeTrue()
-        ->and($result->summary['committed'])->toBe(1);
+    $result = replayAndFinalize(writeFile($iif, 'iif'), glContext($this, ['sourceFormat' => 'iif', 'autoCreateAccounts' => true]));
+    expect($result['committed'])->toBe(1);
 
     $cash = Account::withoutGlobalScopes()->where('company_id', $this->company->id)->where('name', 'Petty Cash')->first();
     $sales = Account::withoutGlobalScopes()->where('company_id', $this->company->id)->where('name', 'Sales Revenue')->first();
@@ -185,13 +198,12 @@ it('types CSV-replayed auto-created accounts from an attached QuickBooks Account
         ."9001,Check,2024-03-01,CHK-1,,Dues,820 · CANA,250.00,\n"
         .",,,,,,{$this->bank->name},,250.00\n";
 
-    $result = app(GeneralLedgerReplayImporter::class)->commit(
+    $result = replayAndFinalize(
         writeFile($csv),
         glContext($this, ['autoCreateAccounts' => true, 'accountTypesPath' => $listingPath]),
     );
 
-    expect($result->isOk())->toBeTrue()
-        ->and($result->summary['committed'])->toBe(1);
+    expect($result['committed'])->toBe(1);
 
     $cana = Account::withoutGlobalScopes()->where('company_id', $this->company->id)->where('name', 'CANA')->first();
 
@@ -205,12 +217,10 @@ it('falls back to Other Asset for a CSV replay with no account listing', functio
         ."9002,Check,2024-03-01,CHK-2,,Dues,820 · CANA,250.00,\n"
         .",,,,,,{$this->bank->name},,250.00\n";
 
-    $result = app(GeneralLedgerReplayImporter::class)->commit(
+    replayAndFinalize(
         writeFile($csv),
         glContext($this, ['autoCreateAccounts' => true]),
     );
-
-    expect($result->isOk())->toBeTrue();
 
     $cana = Account::withoutGlobalScopes()->where('company_id', $this->company->id)->where('name', 'CANA')->first();
 
@@ -230,11 +240,9 @@ it('links journal lines to a matching contact and tolerates unmatched names', fu
         ."7002,Invoice,2024-06-02,INV-8,Ghost LLC,,{$this->ar->name},100.00,\n"
         .",,,,,,{$this->income->name},,100.00\n";
 
-    $result = app(GeneralLedgerReplayImporter::class)->commit(writeFile($csv), glContext($this));
-
-    expect($result->isOk())->toBeTrue()
-        ->and($result->summary['committed'])->toBe(2)
-        ->and($result->summary['unmatched_names'])->toBe(1);
+    $result = replayAndFinalize(writeFile($csv), glContext($this));
+    expect($result['committed'])->toBe(2)
+        ->and($result['unmatched_names'])->toBe(1);
 
     $arLine = JournalEntry::withoutGlobalScopes()
         ->where('company_id', $this->company->id)
@@ -269,10 +277,8 @@ it('skips QuickBooks title/preamble rows above the column header', function () {
         ."9001,Invoice,2024-07-01,INV-7,Acme Co,,{$this->ar->name},425.00,\n"
         .",,,,,,{$this->income->name},,425.00\n";
 
-    $result = app(GeneralLedgerReplayImporter::class)->commit(writeFile($csv), glContext($this));
-
-    expect($result->isOk())->toBeTrue()
-        ->and($result->summary['committed'])->toBe(1);
+    $result = replayAndFinalize(writeFile($csv), glContext($this));
+    expect($result['committed'])->toBe(1);
 
     $this->ar->recomputeBalance();
     expect((int) $this->ar->balance_cents)->toBe(42500);
@@ -287,11 +293,9 @@ it('groups transactions by the start row when there is no Trans # column', funct
         ."Cheque,2024-08-02,101,Landlord,,{$this->bank->name},,200.00\n"
         .",,,,,{$this->income->name},200.00,\n";
 
-    $result = app(GeneralLedgerReplayImporter::class)->commit(writeFile($csv), glContext($this));
-
-    expect($result->isOk())->toBeTrue()
-        ->and($result->summary['committed'])->toBe(2)
-        ->and($result->summary['transactions'])->toBe(2);
+    $result = replayAndFinalize(writeFile($csv), glContext($this));
+    expect($result['committed'])->toBe(2)
+        ->and($result['transactions'])->toBe(2);
 });
 
 it('rejects a General Ledger report that has no Account column', function () {
@@ -316,16 +320,15 @@ it('imports multiple files into one chronological ledger and dedupes across them
         ."2,Invoice,2024-01-15,A-2,Acme,,{$this->ar->name},100.00,\n"
         .",,,,,,{$this->income->name},,100.00\n";
 
-    $result = app(GeneralLedgerReplayImporter::class)->commit(
+    $result = replayAndFinalize(
         [writeFile($fileA), writeFile($fileB)],
         glContext($this),
     );
 
-    expect($result->isOk())->toBeTrue()
-        ->and($result->summary['committed'])->toBe(2)          // 2 unique transactions
-        ->and($result->summary['skipped_duplicate'])->toBe(1)  // the repeated A-1
-        ->and($result->summary['date_min'])->toBe('2024-01-15')
-        ->and($result->summary['date_max'])->toBe('2025-03-01');
+    expect($result['committed'])->toBe(2)          // 2 unique transactions
+        ->and($result['skipped_duplicate'])->toBe(1)  // the repeated A-1
+        ->and($result['date_min'])->toBe('2024-01-15')
+        ->and($result['date_max'])->toBe('2025-03-01');
 
     $this->ar->recomputeBalance();
     expect((int) $this->ar->balance_cents)->toBe(40000); // 300 + 100
@@ -340,10 +343,8 @@ it('matches an account by its QuickBooks number when the label is "NUMBER · NAM
         ."1,Deposit,2024-11-01,,,,{$label},100.00,\n"
         .",,,,,,{$this->income->name},,100.00\n";
 
-    $result = app(GeneralLedgerReplayImporter::class)->commit(writeFile($csv), glContext($this));
-
-    expect($result->isOk())->toBeTrue()
-        ->and($result->summary['committed'])->toBe(1);
+    $result = replayAndFinalize(writeFile($csv), glContext($this));
+    expect($result['committed'])->toBe(1);
 
     $this->bank->recomputeBalance();
     expect((int) $this->bank->balance_cents)->toBe(10000);
@@ -354,10 +355,8 @@ it('auto-creates an account reusing the QuickBooks number and name from the labe
         ."1,JE,2024-11-02,,,,{$this->bank->name},100.00,\n"
         .",,,,,,8888 · Due to PA Franchise Corp,,100.00\n";
 
-    $result = app(GeneralLedgerReplayImporter::class)->commit(writeFile($csv), glContext($this, ['autoCreateAccounts' => true]));
-
-    expect($result->isOk())->toBeTrue()
-        ->and($result->summary['committed'])->toBe(1);
+    $result = replayAndFinalize(writeFile($csv), glContext($this, ['autoCreateAccounts' => true]));
+    expect($result['committed'])->toBe(1);
 
     $created = Account::withoutGlobalScopes()->where('company_id', $this->company->id)->where('name', 'Due to PA Franchise Corp')->first();
     expect($created)->not->toBeNull()
@@ -371,11 +370,9 @@ it('skips zero-dollar transactions such as voided cheques', function () {
         ."2,Invoice,2024-10-02,INV-1,Acme Co,,{$this->ar->name},100.00,\n"
         .",,,,,,{$this->income->name},,100.00\n";
 
-    $result = app(GeneralLedgerReplayImporter::class)->commit(writeFile($csv), glContext($this));
-
-    expect($result->isOk())->toBeTrue()
-        ->and($result->summary['committed'])->toBe(1)
-        ->and($result->summary['skipped_zero'])->toBe(1);
+    $result = replayAndFinalize(writeFile($csv), glContext($this));
+    expect($result['committed'])->toBe(1)
+        ->and($result['skipped_zero'])->toBe(1);
 });
 
 it('converts Windows-1252 encoded cells to valid UTF-8', function () {
@@ -387,16 +384,14 @@ it('converts Windows-1252 encoded cells to valid UTF-8', function () {
         ."1,Invoice,2024-09-01,INV-1,{$name},{$memo},{$this->ar->name},100.00,\n"
         .",,,,,,{$this->income->name},,100.00\n";
 
-    $result = app(GeneralLedgerReplayImporter::class)->commit(writeFile($csv), glContext($this));
-
-    expect($result->isOk())->toBeTrue();
+    $result = replayAndFinalize(writeFile($csv), glContext($this));
 
     $entry = JournalEntry::withoutGlobalScopes()->where('company_id', $this->company->id)->first();
     expect(mb_check_encoding($entry->memo, 'UTF-8'))->toBeTrue()
         ->and($entry->memo)->toContain('Café');
 
     // The whole result must be JSON-encodable (this is what Livewire does with the preview).
-    expect(json_encode($result->summary))->not->toBeFalse();
+    expect(json_encode($result))->not->toBeFalse();
 });
 
 it('returns a bounded preview for a large file with file-wide aggregates', function () {

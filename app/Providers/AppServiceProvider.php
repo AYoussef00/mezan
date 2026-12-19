@@ -14,9 +14,11 @@ use App\Listeners\Security\SecurityLogListener;
 use App\Livewire\Hooks\BindCurrentCompanyHook;
 use App\Models\Company;
 use App\Models\JournalEntry;
+use App\Models\JournalLine;
 use App\Models\User;
 use App\Observers\Audit\AuditableObserver;
 use App\Observers\CompanyObserver;
+use App\Observers\PostedRecordObserver;
 use App\Services\Currency\ExchangeRateProvider;
 use App\Services\Currency\Providers\FrankfurterProvider;
 use App\Services\Currency\Providers\NullExchangeRateProvider;
@@ -105,6 +107,12 @@ class AppServiceProvider extends ServiceProvider
         ]);
 
         Company::observe(CompanyObserver::class);
+
+        JournalEntry::observe(PostedRecordObserver::class);
+        JournalLine::observe(PostedRecordObserver::class);
+        foreach ([...PostedRecordObserver::DOCUMENT_MODELS, ...array_keys(PostedRecordObserver::LINE_PARENTS)] as $modelClass) {
+            $modelClass::observe(PostedRecordObserver::class);
+        }
 
         foreach (array_keys(AuditableObserver::ACTIONS) as $modelClass) {
             $modelClass::observe(AuditableObserver::class);

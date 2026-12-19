@@ -6,10 +6,9 @@ use App\Enums\AccountSubtype;
 use App\Enums\AuditAction;
 use App\Enums\BillStatus;
 use App\Enums\BillType;
-use App\Exceptions\Posting\AlreadyPostedException;
 use App\Exceptions\Posting\PeriodLockedException;
+use App\Exceptions\Posting\PostedRecordLockedException;
 use App\Exceptions\Posting\PostingValidationException;
-use App\Exceptions\Posting\UnbalancedJournalException;
 use App\Models\Account;
 use App\Models\Bill;
 use App\Models\BillLine;
@@ -20,7 +19,6 @@ use App\Services\Audit\AuditMute;
 use App\Services\Currency\ExchangeRateService;
 use App\Services\Inventory\InventoryCostingFactory;
 use App\Services\Inventory\MovementContext;
-use App\Services\Reconciliation\BankReconciliationLockGuard;
 use App\Services\Tax\TaxPeriodLockGuard;
 use App\Support\Currency;
 use Carbon\CarbonImmutable;
@@ -57,17 +55,13 @@ class BillPoster
         protected InventoryCostingFactory $costingFactory,
         protected ControlAccountResolver $controlAccounts,
         protected ExchangeRateService $exchangeRates,
-        protected BankReconciliationLockGuard $reconciliationLockGuard,
     ) {}
 
     public function post(Bill $bill): JournalEntry
     {
         return DB::transaction(fn () => AuditMute::silence(function () use ($bill) {
-            $bill->loadMissing('lines.taxCode.agency', 'lines.secondaryTaxCode.agency', 'lines.item', 'contact', 'company');
-
-            if ($bill->journal_entry_id) {
-                throw AlreadyPostedException::for((int) $bill->journal_entry_id);
-            }
+            PostingGuard::lockDraft($bill);
+            $bill->load('lines.taxCode.agency', 'lines.secondaryTaxCode.agency', 'lines.item', 'contact', 'company');
 
             if ($bill->company->isLockedFor(CarbonImmutable::parse($bill->bill_date))) {
                 throw PeriodLockedException::for(
@@ -134,123 +128,9 @@ class BillPoster
         }));
     }
 
-    /**
-     * Re-post a posted bill in place after the user edits it.
-     * GL is updated atomically; bill payments are not disturbed and status
-     * recomputes (paid/partial/posted) against the new total.
-     */
     public function repost(Bill $bill): JournalEntry
     {
-        return DB::transaction(fn () => AuditMute::silence(function () use ($bill) {
-            $bill->loadMissing('lines.taxCode.agency', 'lines.secondaryTaxCode.agency', 'lines.item', 'contact', 'company', 'journalEntry.lines');
-
-            if (! $bill->journal_entry_id) {
-                throw new RuntimeException('Bill has not been posted yet — call post() instead.');
-            }
-
-            if ($bill->status === BillStatus::Void) {
-                throw new RuntimeException('Cannot repost a voided bill.');
-            }
-
-            $entry = $bill->journalEntry;
-            $journalBefore = AccountingAuditRecorder::snapshotJournalEntry($entry);
-            $lockDate = $bill->company->lock_date;
-
-            $originalEntryDate = CarbonImmutable::parse($entry->entry_date);
-            $newEntryDate = CarbonImmutable::parse($bill->bill_date);
-
-            if ($bill->company->isLockedFor($originalEntryDate)) {
-                throw PeriodLockedException::for($originalEntryDate, CarbonImmutable::parse($lockDate));
-            }
-
-            if ($bill->company->isLockedFor($newEntryDate)) {
-                throw PeriodLockedException::for($newEntryDate, CarbonImmutable::parse($lockDate));
-            }
-
-            $taxCodeIds = $bill->lines->pluck('tax_code_id')->merge(
-                $entry->lines->pluck('tax_code_id')
-            )->all();
-
-            $this->taxLockGuard->ensureNotFiled((int) $bill->company_id, $taxCodeIds, $originalEntryDate);
-            $this->taxLockGuard->ensureNotFiled((int) $bill->company_id, $taxCodeIds, $newEntryDate);
-
-            $bill->recalculateTotals();
-
-            if ($bill->lines->isEmpty() || $bill->total_cents <= 0) {
-                throw new RuntimeException('Bill has no lines or zero total; cannot repost.');
-            }
-
-            // The rebuild deletes and rewrites every line, so refuse it if a
-            // completed reconciliation has claimed one of them.
-            $this->reconciliationLockGuard->ensureLinesNotReconciled((int) $bill->company_id, $entry->lines);
-
-            $oldAccountIds = $entry->lines->pluck('account_id')->all();
-
-            // Reverse stock movements created by the original post before we rebuild.
-            $this->reverseStockMovementsForBill($bill, $entry);
-
-            $entry->forceFill([
-                'entry_date' => $bill->bill_date,
-                'memo' => $bill->bill_type->label().' '.$bill->bill_no.' — '.$bill->contact->display_name,
-            ])->save();
-
-            $entry->lines()->delete();
-
-            $this->writeExpenseAndControlLines($bill, $entry, 0);
-
-            $entry->refresh();
-
-            if (! $entry->isBalanced()) {
-                throw UnbalancedJournalException::from(
-                    $entry->totalDebitsCents(),
-                    $entry->totalCreditsCents(),
-                );
-            }
-
-            $this->journalPoster->ensureLineAccountsInCompany($entry);
-
-            $newAccountIds = $entry->lines->pluck('account_id')->all();
-            foreach (array_unique(array_merge($oldAccountIds, $newAccountIds)) as $id) {
-                Account::withoutGlobalScopes()->find($id)?->recomputeBalance();
-            }
-
-            $this->writeStockReceipts($bill, $entry);
-
-            $this->recomputeStatus($bill);
-            $bill->contact->recomputeApBalance();
-
-            $entry = $entry->fresh();
-
-            $this->auditRecorder->record(
-                (int) $bill->company_id,
-                AuditAction::BillReposted,
-                $bill,
-                [
-                    'bill_no' => $bill->bill_no,
-                    'total_cents' => (int) $bill->total_cents,
-                    'journal_before' => $journalBefore,
-                    'journal_after' => AccountingAuditRecorder::snapshotJournalEntry($entry),
-                ],
-                $entry,
-            );
-
-            return $entry;
-        }));
-    }
-
-    protected function recomputeStatus(Bill $bill): void
-    {
-        $settled = $bill->settledCents();
-
-        if ($bill->balanceCents() <= 0 && $settled > 0) {
-            $bill->status = BillStatus::Paid;
-        } elseif ($settled > 0) {
-            $bill->status = BillStatus::Partial;
-        } else {
-            $bill->status = BillStatus::Posted;
-        }
-
-        $bill->save();
+        throw new PostedRecordLockedException;
     }
 
     public function void(Bill $bill, ?CarbonImmutable $voidDate = null): void
@@ -362,7 +242,7 @@ class BillPoster
     }
 
     /**
-     * Lock the bill's exchange rate (reused on repost), persisting it.
+     * Lock the bill's exchange rate, persisting it.
      */
     protected function lockRate(Bill $bill): string
     {

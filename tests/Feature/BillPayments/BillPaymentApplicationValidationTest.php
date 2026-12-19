@@ -20,6 +20,7 @@ use App\Services\Posting\BillPoster;
 use Illuminate\Testing\TestResponse;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
+use Tests\Feature\Accounting\PostedLedger;
 
 /**
  * A bill payment applies only to posted bills of its own organization, payee
@@ -284,20 +285,25 @@ describe('SaveBillPayment', function () {
         ])))->toThrow(PostingValidationException::class, 'Bill OWN-1 has nothing left to pay.');
     });
 
-    it('lets an edit re-apply what the payment itself already paid, and no more', function () {
-        $payment = billPayGuardPay($this->ownBill, 10000);
+    it('limits draft applications to the open balance and locks the final distribution', function () {
+        $payment = app(SaveBillPayment::class)->handle(billPayGuardData(10000, [
+            ['bill_id' => $this->ownBill->id, 'amount_cents' => 10000],
+        ]));
+        expect(fn () => app(SaveBillPayment::class)->handle(billPayGuardData(10001, [
+            ['bill_id' => $this->ownBill->id, 'amount_cents' => 10001],
+        ]), $payment->fresh()))->toThrow(PostingValidationException::class, 'open balance of 100.00');
 
         $edited = app(SaveBillPayment::class)->handle([
             ...billPayGuardData(10000, [['bill_id' => $this->ownBill->id, 'amount_cents' => 10000]]),
             'memo' => 'Corrected memo',
         ], $payment);
-        app(BillPaymentPoster::class)->repost($edited);
+        app(BillPaymentPoster::class)->post($edited);
 
         expect($this->ownBill->fresh()->amount_paid_cents)->toBe(10000);
 
-        expect(fn () => app(SaveBillPayment::class)->handle(billPayGuardData(10001, [
+        PostedLedger::assertLocked(fn () => app(SaveBillPayment::class)->handle(billPayGuardData(10001, [
             ['bill_id' => $this->ownBill->id, 'amount_cents' => 10001],
-        ]), $edited->fresh()))->toThrow(PostingValidationException::class, 'open balance of 100.00');
+        ]), $edited->fresh()));
     });
 });
 

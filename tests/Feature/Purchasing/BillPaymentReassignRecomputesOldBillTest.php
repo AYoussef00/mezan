@@ -11,13 +11,8 @@ use App\Models\Company;
 use App\Models\Contact;
 use App\Services\Posting\BillPaymentPoster;
 use App\Services\Posting\BillPoster;
+use Tests\Feature\Accounting\PostedLedger;
 
-/**
- * The AP mirror of the receipt case: SaveBillPayment rewrites the application
- * rows before BillPaymentPoster::repost() runs, so the bills the payment USED
- * to apply to must be recomputed too, or they stay "paid" with no payment
- * behind them.
- */
 beforeEach(function () {
     $this->company = Company::factory()->create();
     app()->instance('current_company', $this->company);
@@ -52,7 +47,7 @@ function billReassignPostedBill(Contact $vendor, Account $expense, string $no, i
     return $bill->fresh();
 }
 
-it('recomputes the bill a payment no longer applies to when the application moves', function () {
+it('requires an explicit void and replacement to move a posted bill payment', function () {
     $payment = BillPayment::create([
         'contact_id' => $this->vendor->id,
         'payment_type' => BillType::Vendor,
@@ -67,15 +62,19 @@ it('recomputes the bill a payment no longer applies to when the application move
     expect($this->billA->fresh()->amount_paid_cents)->toBe(5000);
     expect($this->billA->fresh()->status)->toBe(BillStatus::Partial);
 
-    $payment = app(SaveBillPayment::class)->handle([
+    $changes = [
         'contact_id' => $this->vendor->id,
         'payment_no' => 'PAY-MOVE',
         'payment_date' => '2026-09-04',
         'paid_from_account_id' => $this->bank->id,
         'amount_cents' => 5000,
         'applications' => [['bill_id' => $this->billB->id, 'amount_cents' => 5000]],
-    ], $payment->fresh());
-    app(BillPaymentPoster::class)->repost($payment);
+    ];
+    PostedLedger::assertLocked(fn () => app(SaveBillPayment::class)->handle($changes, $payment));
+    PostedLedger::assertLocked(fn () => app(BillPaymentPoster::class)->repost($payment->fresh()));
+    app(BillPaymentPoster::class)->void($payment->fresh());
+    $replacement = app(SaveBillPayment::class)->handle(['payment_no' => 'PAY-NEW'] + $changes);
+    app(BillPaymentPoster::class)->post($replacement);
 
     expect($this->billB->fresh()->amount_paid_cents)->toBe(5000);
     expect($this->billB->fresh()->status)->toBe(BillStatus::Paid);

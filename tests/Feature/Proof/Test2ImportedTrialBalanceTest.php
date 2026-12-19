@@ -1,5 +1,7 @@
 <?php
 
+use App\Enums\DataMigrationStatus;
+use App\Models\DataMigrationRun;
 use App\Services\Proof\ProofValidator;
 use App\Services\Proof\ScenarioBuilder;
 
@@ -15,6 +17,11 @@ afterEach(function () {
  */
 it('ties the resulting reports back to the imported trial balance', function () {
     $scenario = app(ScenarioBuilder::class)->buildImportedTrialBalanceScenario();
+    $run = DataMigrationRun::query()->where('company_id', $scenario->company->id)->sole();
+    expect($run->status)->toBe(DataMigrationStatus::Completed)
+        ->and($run->step_results['trial_balance']['status'])->toBe('done')
+        ->and($scenario->company->fresh()->lock_date->toDateString())->toBe('2025-06-30');
+
     $result = app(ProofValidator::class)->validate($scenario);
 
     expect($result['checkpoints'])->toHaveCount(1);

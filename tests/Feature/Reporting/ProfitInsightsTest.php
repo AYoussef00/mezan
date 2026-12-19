@@ -1,9 +1,7 @@
 <?php
 
 use App\Enums\AccountSubtype;
-use App\Enums\BillStatus;
 use App\Enums\CompanyRole;
-use App\Enums\InvoiceStatus;
 use App\Models\Account;
 use App\Models\Bill;
 use App\Models\Company;
@@ -11,6 +9,8 @@ use App\Models\Contact;
 use App\Models\Invoice;
 use App\Models\JournalEntry;
 use App\Models\User;
+use App\Services\Posting\BillPoster;
+use App\Services\Posting\InvoicePoster;
 use App\Services\Posting\JournalPoster;
 use Carbon\CarbonImmutable;
 use Livewire\Livewire;
@@ -53,15 +53,7 @@ it('headlines profit and ranks the top movers versus the prior year', function (
     $now = CarbonImmutable::now();
     $priorYear = $now->subYear();
 
-    // KPI source — posted GL: revenue credits income, expense debits the expense account.
-    postInsightEntry($this->company, 'JE-REV-CUR', $now, [
-        ['account_id' => $this->ar->id, 'debit_cents' => 10000, 'credit_cents' => 0],
-        ['account_id' => $this->income->id, 'debit_cents' => 0, 'credit_cents' => 10000],
-    ]);
-    postInsightEntry($this->company, 'JE-EXP-CUR', $now, [
-        ['account_id' => $this->expense->id, 'debit_cents' => 4000, 'credit_cents' => 0],
-        ['account_id' => $this->ap->id, 'debit_cents' => 0, 'credit_cents' => 4000],
-    ]);
+    // The current-period GL comes from the same documents that drive the mover lists.
     postInsightEntry($this->company, 'JE-REV-PRI', $priorYear, [
         ['account_id' => $this->ar->id, 'debit_cents' => 6000, 'credit_cents' => 0],
         ['account_id' => $this->income->id, 'debit_cents' => 0, 'credit_cents' => 6000],
@@ -75,11 +67,14 @@ it('headlines profit and ranks the top movers versus the prior year', function (
     $customer = Contact::create(['company_id' => $this->company->id, 'display_name' => 'Acme', 'is_customer' => true]);
     $vendor = Contact::create(['company_id' => $this->company->id, 'display_name' => 'Supplier', 'is_vendor' => true]);
 
-    $invCur = Invoice::create(['company_id' => $this->company->id, 'contact_id' => $customer->id, 'invoice_no' => 'INV-C', 'invoice_date' => $now, 'due_date' => $now, 'status' => InvoiceStatus::Posted->value]);
+    $invCur = Invoice::create(['company_id' => $this->company->id, 'contact_id' => $customer->id, 'invoice_no' => 'INV-C', 'invoice_date' => $now, 'due_date' => $now]);
     $invCur->lines()->create(['account_id' => $this->income->id, 'description' => 'x', 'quantity' => '1', 'unit_price_cents' => 10000, 'line_subtotal_cents' => 10000, 'line_tax_cents' => 0, 'line_total_cents' => 10000, 'line_order' => 0]);
 
-    $billCur = Bill::create(['company_id' => $this->company->id, 'contact_id' => $vendor->id, 'bill_no' => 'B-C', 'bill_date' => $now, 'due_date' => $now, 'status' => BillStatus::Posted->value]);
+    app(InvoicePoster::class)->post($invCur);
+    $billCur = Bill::create(['company_id' => $this->company->id, 'contact_id' => $vendor->id, 'bill_no' => 'B-C', 'bill_date' => $now, 'due_date' => $now]);
     $billCur->lines()->create(['account_id' => $this->expense->id, 'description' => 'x', 'quantity' => '1', 'unit_price_cents' => 4000, 'line_subtotal_cents' => 4000, 'line_tax_cents' => 0, 'line_total_cents' => 4000, 'line_order' => 0]);
+
+    app(BillPoster::class)->post($billCur);
 
     $page = Livewire::test('pages::reports.profit-insights', ['company' => $this->company])
         ->assertOk()

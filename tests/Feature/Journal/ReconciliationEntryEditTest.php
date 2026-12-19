@@ -5,6 +5,7 @@ use App\Actions\Accounting\UpdateJournalEntryHeader;
 use App\Enums\AccountSubtype;
 use App\Enums\CompanyRole;
 use App\Exceptions\Posting\LinkedJournalEntryException;
+use App\Exceptions\Posting\PostedRecordLockedException;
 use App\Models\Account;
 use App\Models\Company;
 use App\Models\Deposit;
@@ -13,9 +14,9 @@ use App\Models\User;
 use App\Services\Reconciliation\BankReconciliationService;
 use Illuminate\Support\Carbon;
 use Livewire\Livewire;
+use Tests\Feature\Journal\JournalSnapshot;
 
 beforeEach(function () {
-    // Pinned: the September 2026 dates below must stay in the current fiscal year, or the back-dated warning dialog opens.
     $this->travelTo(Carbon::parse('2026-10-15 12:00:00'));
 
     $this->user = User::factory()->create();
@@ -42,9 +43,10 @@ afterEach(function () {
     app()->forgetInstance('current_company');
 });
 
-it('offers Edit alongside the reconciliation link on the show page', function () {
+it('keeps the reconciliation link without offering edits on the show page', function () {
     Livewire::test('pages::journal.show', ['company' => $this->company, 'entry' => $this->entry])
-        ->assertSeeHtml('data-test="edit-entry-button"')
+        ->assertDontSeeHtml('data-test="edit-entry-button"')
+        ->assertDontSeeHtml('data-test="edit-entry-menu-item"')
         ->assertSeeHtml('data-test="view-source-button"')
         ->assertSee('Bank reconciliation')
         ->assertDontSeeHtml('data-test="void-entry-button"');
@@ -55,57 +57,36 @@ it('links an in-progress reconciliation to the reconcile screen for its bank acc
         ->assertSet('sourceUrl', route('banking.reconcile', ['company' => $this->company->slug, 'account' => $this->bank->id]));
 });
 
-it('opens the edit form in header-only mode with the lines locked', function () {
+it('redirects the reconciliation edit URL to the read-only journal entry', function () {
     Livewire::test('pages::journal.form', ['company' => $this->company, 'entry' => $this->entry])
-        ->assertNoRedirect()
-        ->assertSet('linesLocked', true)
-        ->assertSet('isPosted', true)
-        ->assertSeeHtml('data-test="locked-lines"')
-        ->assertSeeHtml('data-test="locked-lines-callout"')
-        ->assertDontSeeHtml('data-test="entry-line-row"');
-});
-
-it('changes the date and memo in place, keeps the cleared bank line, and updates the reconciliation', function () {
-    $bankLine = $this->entry->lines->firstWhere('account_id', $this->bank->id);
-
-    Livewire::test('pages::journal.form', ['company' => $this->company, 'entry' => $this->entry])
-        ->set('entryDate', '2026-09-15')
-        ->set('memo', 'Monthly account fee')
-        ->call('saveChanges')
-        ->assertHasNoErrors()
         ->assertRedirect(route('journal.show', ['company' => $this->company->slug, 'entry' => $this->entry->id]));
-
-    $fresh = $this->entry->fresh('lines');
-    $freshBankLine = $fresh->lines->firstWhere('account_id', $this->bank->id);
-
-    expect($fresh->entry_date->toDateString())->toBe('2026-09-15')
-        ->and($fresh->memo)->toBe('Monthly account fee')
-        ->and($fresh->isPosted())->toBeTrue()
-        ->and($fresh->lines)->toHaveCount(2)
-        ->and($freshBankLine->id)->toBe($bankLine->id)
-        ->and($freshBankLine->cleared_at)->not->toBeNull()
-        ->and($freshBankLine->bank_reconciliation_id)->toBe($this->rec->id)
-        ->and($freshBankLine->entry_date->toDateString())->toBe('2026-09-15')
-        ->and($freshBankLine->credit_cents)->toBe(600)
-        ->and($this->rec->fresh()->markedLineIds())->toContain($bankLine->id)
-        ->and($this->rec->fresh()->service_charge_date->toDateString())->toBe('2026-09-15');
 });
 
-it('refuses to move the entry once its reconciliation is completed', function () {
-    $service = app(BankReconciliationService::class);
-    $this->rec->forceFill(['ending_balance_cents' => -600])->save();
-    $service->complete($this->rec->fresh());
+it('protects the header, cleared line and reconciliation even before completion', function (bool $complete) {
+    if ($complete) {
+        $this->rec->forceFill(['ending_balance_cents' => -600])->save();
+        app(BankReconciliationService::class)->complete($this->rec->fresh());
+    }
 
-    Livewire::test('pages::journal.form', ['company' => $this->company, 'entry' => $this->entry->fresh()])
-        ->set('entryDate', '2026-09-15')
-        ->call('saveChanges')
-        ->assertHasErrors('entryDate')
-        ->assertNoRedirect();
+    $before = JournalSnapshot::capture();
+    $reconciliation = $this->rec->fresh()->getRawOriginal();
+    $bankLine = $this->entry->fresh('lines')->lines->firstWhere('account_id', $this->bank->id);
+    expect($bankLine->cleared_at)->not->toBeNull()
+        ->and($bankLine->bank_reconciliation_id)->toBe($this->rec->id)
+        ->and($this->rec->fresh()->markedLineIds())->toContain($bankLine->id);
 
-    expect($this->entry->fresh()->entry_date->toDateString())->toBe('2026-09-30');
-});
+    expect(fn () => app(UpdateJournalEntryHeader::class)->handle($this->entry, [
+        'entry_date' => '2026-09-15',
+        'entry_no' => 'JE-CHANGED',
+        'memo' => 'Monthly account fee',
+    ]))->toThrow(PostedRecordLockedException::class);
+
+    expect(JournalSnapshot::capture())->toBe($before)
+        ->and($this->rec->fresh()->getRawOriginal())->toBe($reconciliation);
+})->with(['in progress' => false, 'completed' => true]);
 
 it('still refuses a full line rebuild through the save action', function () {
+    $before = JournalSnapshot::capture();
     $save = fn () => app(SaveJournalEntry::class)->handle([
         'entry_no' => $this->entry->entry_no,
         'entry_date' => '2026-09-15',
@@ -116,7 +97,8 @@ it('still refuses a full line rebuild through the save action', function () {
         ],
     ], $this->entry);
 
-    expect($save)->toThrow(LinkedJournalEntryException::class);
+    expect($save)->toThrow(PostedRecordLockedException::class);
+    expect(JournalSnapshot::capture())->toBe($before);
 });
 
 it('rejects header edits on other source-linked entries', function () {

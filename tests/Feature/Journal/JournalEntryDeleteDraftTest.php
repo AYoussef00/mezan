@@ -6,7 +6,7 @@ use App\Enums\AccountSubtype;
 use App\Enums\AuditAction;
 use App\Enums\CompanyRole;
 use App\Exceptions\Posting\LinkedJournalEntryException;
-use App\Exceptions\Posting\PostedDocumentDeletionException;
+use App\Exceptions\Posting\PostedRecordLockedException;
 use App\Models\Account;
 use App\Models\AccountingAuditLog;
 use App\Models\Company;
@@ -16,6 +16,7 @@ use App\Models\JournalLine;
 use App\Models\User;
 use App\Services\Posting\JournalPoster;
 use Livewire\Livewire;
+use Tests\Feature\Journal\JournalSnapshot;
 
 beforeEach(function () {
     $this->user = User::factory()->create();
@@ -100,24 +101,25 @@ it('records the deletion of the entry and each line in the audit trail', functio
 
 it('refuses to delete a posted entry, leaving it and the ledger untouched', function () {
     $posted = app(JournalPoster::class)->post($this->draft);
+    $before = JournalSnapshot::capture();
 
     Livewire::test('pages::journal.show', ['company' => $this->company, 'entry' => $posted->fresh()])
         ->call('deleteDraft')
         ->assertDispatched('toast-show')
         ->assertNoRedirect();
 
-    expect(JournalEntry::query()->whereKey($posted->id)->exists())->toBeTrue()
-        ->and(JournalLine::query()->where('journal_entry_id', $posted->id)->count())->toBe(2);
+    expect(JournalSnapshot::capture())->toBe($before);
 });
 
 it('refuses to delete an entry that was posted after the page loaded', function () {
     $page = Livewire::test('pages::journal.show', ['company' => $this->company, 'entry' => $this->draft]);
 
     app(JournalPoster::class)->post($this->draft->fresh());
+    $before = JournalSnapshot::capture();
 
     $page->call('deleteDraft')->assertNoRedirect();
 
-    expect(JournalEntry::query()->whereKey($this->draft->id)->exists())->toBeTrue();
+    expect(JournalSnapshot::capture())->toBe($before);
 });
 
 it('refuses posted and source-linked entries at the action', function () {
@@ -133,5 +135,5 @@ it('refuses posted and source-linked entries at the action', function () {
     $posted = app(JournalPoster::class)->post($this->draft);
 
     expect(fn () => app(DeleteDraftJournalEntry::class)->handle($posted))
-        ->toThrow(PostedDocumentDeletionException::class);
+        ->toThrow(PostedRecordLockedException::class);
 });

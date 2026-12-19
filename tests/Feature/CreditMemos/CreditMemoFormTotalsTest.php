@@ -142,20 +142,19 @@ it('refuses to post a credit memo whose total, tax included, is below zero', fun
     expect(CreditMemo::query()->count())->toBe(0);
 });
 
-it('leaves a posted credit memo untouched when an edit would take its total below zero', function () {
+it('rejects a below-zero draft edit and posts the untouched credit memo', function () {
     $memo = app(SaveCreditMemo::class)->handle([
         'contact_id' => $this->customer->id,
         'credit_memo_date' => now()->toDateString(),
         'lines' => [['account_id' => $this->income->id, 'quantity' => '1', 'unit_price_cents' => 10000]],
     ]);
-    app(CreditMemoPoster::class)->post($memo);
-
     Livewire::test('pages::credit-memos.form', ['company' => $this->company, 'credit_memo' => $memo->fresh()])
         ->set('lines.0.quantity', '-1')
         ->call('postCreditMemo')
         ->assertHasErrors(['lines' => 'The credit memo total must be greater than zero.'])
         ->assertNoRedirect();
 
+    app(CreditMemoPoster::class)->post($memo->fresh());
     $memo->refresh();
 
     expect($memo->total_cents)->toBe(10000)

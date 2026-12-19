@@ -112,8 +112,10 @@ class JournalEntry extends Model
      */
     public function isEditableInJournal(): bool
     {
-        return $this->source_type === null
-            || in_array($this->source_type, self::JOURNAL_EDITABLE_SOURCES, true);
+        return ! $this->isPosted()
+            && ! $this->isVoided()
+            && ($this->source_type === null
+                || in_array($this->source_type, self::JOURNAL_EDITABLE_SOURCES, true));
     }
 
     /**

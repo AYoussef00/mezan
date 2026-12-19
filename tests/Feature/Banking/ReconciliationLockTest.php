@@ -16,6 +16,7 @@ use App\Services\Posting\JournalPoster;
 use App\Services\Posting\ReceiptPoster;
 use App\Services\Reconciliation\BankReconciliationService;
 use Illuminate\Support\Carbon;
+use Tests\Feature\Accounting\PostedLedger;
 
 beforeEach(function () {
     $this->company = Company::factory()->create();
@@ -152,22 +153,20 @@ it('blocks editing a cheque whose bank line a completed reconciliation ticked', 
 
     claimLinesForReconciliation(completeRecThrough($this->bank, '2026-04-30'), $cheque->fresh()->journalEntry);
 
-    $cheque = $cheque->fresh();
-    $cheque->update(['payee_name' => 'Someone else']);
-
-    expect(fn () => $this->poster->repost($cheque->fresh()))
-        ->toThrow(ReconciliationLockedException::class);
+    PostedLedger::assertLocked(fn () => $cheque->fresh()->update(['payee_name' => 'Someone else']));
+    PostedLedger::assertLocked(fn () => $this->poster->repost($cheque->fresh()));
+    expect(fn () => $this->poster->void($cheque->fresh()))->toThrow(ReconciliationLockedException::class);
 });
 
-it('allows editing an uncleared cheque dated within a reconciled period', function () {
+it('allows editing an uncleared draft dated within a reconciled period but locks it on posting', function () {
     $cheque = lockTestCheque($this->bank, $this->expense, '1007', '2026-04-15');
-    $this->poster->post($cheque);
 
     completeRecThrough($this->bank, '2026-04-30');
 
     $cheque = $cheque->fresh();
     $cheque->update(['payee_name' => 'Someone else']);
-    $this->poster->repost($cheque->fresh());
+    $this->poster->post($cheque->fresh());
+    PostedLedger::assertLocked(fn () => $this->poster->repost($cheque->fresh()));
 
     expect($cheque->fresh()->journalEntry->memo)->toContain('Someone else');
 });
@@ -188,11 +187,9 @@ it('blocks editing a customer payment deposited to a reconciled bank line', func
 
     claimLinesForReconciliation(completeRecThrough($this->bank, '2026-04-30'), $receipt->fresh()->journalEntry);
 
-    $receipt = $receipt->fresh();
-    $receipt->update(['memo' => 'changed']);
-
-    expect(fn () => $receiptPoster->repost($receipt->fresh()))
-        ->toThrow(ReconciliationLockedException::class);
+    PostedLedger::assertLocked(fn () => $receipt->fresh()->update(['memo' => 'changed']));
+    PostedLedger::assertLocked(fn () => $receiptPoster->repost($receipt->fresh()));
+    expect(fn () => $receiptPoster->void($receipt->fresh()))->toThrow(ReconciliationLockedException::class);
 });
 
 it('allows posting a cheque dated after the statement date', function () {

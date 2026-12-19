@@ -14,6 +14,7 @@ use App\Models\StockAdjustment;
 use App\Models\StockMovement;
 use App\Services\Posting\InvoicePoster;
 use App\Services\Posting\StockAdjustmentPoster;
+use Tests\Feature\Accounting\PostedLedger;
 
 beforeEach(function () {
     $this->company = Company::factory()->create(['costing_method' => 'weighted_average']);
@@ -148,7 +149,7 @@ it('voiding an invoice reverses its stock movements', function () {
     expect((float) $this->item->qty_on_hand_cached)->toBe(50.0);
 });
 
-it('reposting an invoice reverses old stock issues then re-issues at current cost', function () {
+it('preserves stock and COGS on a rejected edit until explicit reversal and replacement', function () {
     seedStock($this->item, '100', 500);
 
     $invoice = makeInvoiceForItem($this->item, '20', 1000);
@@ -157,14 +158,16 @@ it('reposting an invoice reverses old stock issues then re-issues at current cos
     $this->item->refresh();
     expect((float) $this->item->qty_on_hand_cached)->toBe(80.0);
 
-    // Edit the invoice — change to 30 units.
-    $invoice->lines()->first()->update([
+    PostedLedger::assertLocked(fn () => $invoice->lines()->sole()->update([
         'quantity' => '30',
         'line_subtotal_cents' => 30000,
         'line_total_cents' => 30000,
-    ]);
-
-    $this->invoicePoster->repost($invoice->fresh('lines.item'));
+    ]));
+    PostedLedger::assertLocked(fn () => $this->invoicePoster->repost($invoice->fresh('lines.item')));
+    expect((float) $this->item->fresh()->qty_on_hand_cached)->toBe(80.0);
+    $this->invoicePoster->void($invoice->fresh());
+    expect((float) $this->item->fresh()->qty_on_hand_cached)->toBe(100.0);
+    $this->invoicePoster->post(makeInvoiceForItem($this->item, '30', 1000));
 
     $this->item->refresh();
     expect((float) $this->item->qty_on_hand_cached)->toBe(70.0);

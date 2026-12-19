@@ -2,7 +2,7 @@
 
 namespace App\Support\Assistant;
 
-use App\Enums\InvoiceStatus;
+use App\Enums\Section;
 use App\Hr\Models\EmployeeProfile;
 use App\Models\Bill;
 use App\Models\Company;
@@ -11,8 +11,7 @@ use App\Models\Invoice;
 use App\Models\User;
 use App\Scopes\CompanyScope;
 use App\Support\Navigation\SidebarNavCatalog;
-use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Log;
+use App\Support\Onboarding\CompanySetupChecklist;
 use Throwable;
 
 /**
@@ -25,74 +24,34 @@ final class PlatformAssistant
     /**
      * @param  list<array{role: string, content: string}>  $history
      */
-    public function reply(string $message, array $history, string $locale, ?Company $company, ?User $user = null): string
+    public function reply(string $message, array $history, string $locale, ?Company $company, User $user, ?string $screen = null): string
     {
-        $key = (string) config('services.openai.key');
-        $books = $this->books($company, $user);
-
-        if ($key !== '') {
-            $remote = $this->askOpenAi($key, $message, $history, $locale, $books);
+        if ($company && ! $user->belongsToCompany($company)) {
+            $company = null;
+            $history = [];
+        }
+        $sources = new AssistantSources($user, $company);
+        $books = $this->books($company, $user, $sources);
+        if (filled(config('services.openai.key'))) {
+            $remote = app(AssistantChat::class)->complete(
+                $this->instructions($locale, $books)."\nCurrent screen: ".($screen ?: 'unknown')
+                    ."\nLocal date: ".now($company?->timezone)->toDateString(),
+                $message, $history, $sources,
+            );
 
             if ($remote !== null) {
                 return $remote;
             }
         }
 
+        if ($company && $sources->allowed(Section::Customers)) {
+            $books['invoices'] = $this->invoiceLines($company, $company->currency_code);
+        }
+        if ($company && $sources->allowed(Section::Vendors)) {
+            $books['bills'] = $this->billLines($company, $company->currency_code);
+        }
+
         return $this->localReply($message, $locale, $books);
-    }
-
-    /**
-     * @param  list<array{role: string, content: string}>  $history
-     * @param  array{company: string, person: string, brief: string, menu: string, invoices: list<string>, bills: list<string>}  $books
-     */
-    private function askOpenAi(string $key, string $message, array $history, string $locale, array $books): ?string
-    {
-        $messages = [[
-            'role' => 'system',
-            'content' => $this->instructions($locale, $books),
-        ]];
-
-        foreach (array_slice($history, -16) as $turn) {
-            if (! in_array($turn['role'] ?? '', ['user', 'assistant'], true) || ($turn['content'] ?? '') === '') {
-                continue;
-            }
-
-            $messages[] = [
-                'role' => $turn['role'],
-                'content' => $turn['content'],
-            ];
-        }
-
-        $messages[] = ['role' => 'user', 'content' => $message];
-
-        try {
-            $response = Http::withToken($key)
-                ->acceptJson()
-                ->timeout(30)
-                ->post(rtrim((string) config('services.openai.base_url'), '/').'/chat/completions', [
-                    'model' => (string) config('services.openai.model', 'gpt-4o-mini'),
-                    'temperature' => 0.7,
-                    'max_tokens' => 900,
-                    'messages' => $messages,
-                ]);
-
-            if (! $response->successful()) {
-                Log::warning('Platform assistant request failed.', [
-                    'status' => $response->status(),
-                    'body' => mb_substr((string) $response->body(), 0, 300),
-                ]);
-
-                return null;
-            }
-
-            $text = $response->json('choices.0.message.content');
-
-            return is_string($text) && trim($text) !== '' ? trim($text) : null;
-        } catch (Throwable $exception) {
-            Log::warning('Platform assistant request errored.', ['message' => $exception->getMessage()]);
-
-            return null;
-        }
     }
 
     /**
@@ -101,20 +60,20 @@ final class PlatformAssistant
     private function instructions(string $locale, array $books): string
     {
         return implode("\n", [
-            'You are the assistant inside mezan, sitting with '.$books['person'].' in the organization "'.$books['company'].'".',
+            'You are the assistant inside MEZAN. Answer the actual question first. When users are stuck, reason from their current screen, prior attempts, jurisdiction and available records. If they ask for just one step, give one and wait.',
             'Talk the way ChatGPT talks: intelligent, calm, and natural. Follow the conversation. Understand what they are trying to get done, even if they say it loosely.',
-            'Match their language and tone. Casual Arabic gets casual Arabic. Default locale: '.$locale.'.',
+            'Match their language and tone. Egyptian Arabic such as عاوز، مش، فين، كام، ازيك gets Egyptian Arabic. Default locale: '.$locale.'.',
             'If a greeting or small talk arrives, answer it like a person in one or two sentences. Do not bring up invoices or menus until they do.',
             'If their request is ambiguous, ask one clear question before you give steps. Example: a quote for a new customer or an existing one, which period for a statement, which invoice they mean.',
             'When you understand the task, explain it in normal sentences and, if there is a path through the product, add a short numbered list: sidebar group, screen name, then what they do there. Use only the menu and procedures below. Do not invent screens, buttons, or figures.',
-            'When they ask about their own invoices, bills, customers, or balances, answer from the snapshot in sentences. List documents only when they asked to see them. If a document is not in the latest list, say you are looking at the latest records and name the screen.',
+            'An invoice is created from Sales → Invoices → New invoice. Estimates are only for quotes. Do not send someone who asked for an invoice to estimates.',
+            'Answer questions about this organization from the snapshot: legal name, tax number, registration number, address, phone, email, and missing setup steps. If a value is present, say it. If it is empty, say it is not recorded yet and where to add it. Never claim a stored company field is unavailable.',
+            'For invoices, bills, customers and other records use lookup. A limited result is not the full ledger. Never infer missing totals or add different currencies. Unavailable data does not mean zero. Do not suggest restricted actions as available.',
             'Keep each reply focused. Do not repeat the same offer at the end of every message.',
             'Screens they can open:',
-            $books['menu'] !== '' ? $books['menu'] : 'Sales (invoices, customers, estimates), Purchases (bills, vendors), Banking, Reports, Accounting, Human Resources.',
+            $books['menu'] !== '' ? $books['menu'] : 'No verified menu. Give general help only.',
             'Books snapshot:',
             $books['brief'],
-            $books['invoices'] === [] ? 'No invoices yet.' : "Latest invoices:\n".implode("\n", $books['invoices']),
-            $books['bills'] === [] ? 'No bills yet.' : "Latest bills:\n".implode("\n", $books['bills']),
             'Procedures:',
             $this->procedureNotes(),
         ]);
@@ -123,7 +82,7 @@ final class PlatformAssistant
     /**
      * @return array{company: string, person: string, brief: string, menu: string, invoices: list<string>, bills: list<string>}
      */
-    private function books(?Company $company, ?User $user): array
+    private function books(?Company $company, User $user, AssistantSources $sources): array
     {
         $person = $user?->name ?: 'the signed-in user';
 
@@ -135,19 +94,20 @@ final class PlatformAssistant
                 'menu' => '',
                 'invoices' => [],
                 'bills' => [],
-                'userCount' => 0,
+                'userCount' => null,
+                'tax_number' => null,
+                'profile' => false,
             ];
         }
 
         $currency = (string) ($company->currency_code ?: '');
-        $invoices = $this->invoiceLines($company, $currency);
-        $bills = $this->billLines($company, $currency);
-        $counts = $this->invoiceCounts($company);
-        $openDue = $this->money($this->openInvoiceDueCents($company));
-        $customers = $this->contactCount($company, 'is_customer');
-        $vendors = $this->contactCount($company, 'is_vendor');
-        $employees = $this->employeeCount($company);
-        $users = $this->userCount($company);
+        $sales = $sources->allowed(Section::Customers);
+        $purchases = $sources->allowed(Section::Vendors);
+        $counts = $sales ? $this->invoiceCounts($company) : [];
+        $customers = $sales ? $this->contactCount($company, 'is_customer') : null;
+        $vendors = $purchases ? $this->contactCount($company, 'is_vendor') : null;
+        $employees = $company->usesHr() && $sources->allowed(Section::Hr) ? $this->employeeCount($company) : null;
+        $users = $sources->allowed(Section::Settings) ? $this->userCount($company) : null;
 
         $countText = $counts === []
             ? 'no invoices yet'
@@ -159,16 +119,46 @@ final class PlatformAssistant
             'brief' => implode("\n", array_filter([
                 'Organization: '.$company->name,
                 'Person: '.$person,
+                'Country: '.$company->address_country.' · Fiscal year starts in month '.$company->fiscal_year_start_month,
+                'Role: '.$user->companyRole($company)?->value,
                 'Home currency: '.($currency !== '' ? $currency : 'unset'),
-                'Invoices by status: '.$countText,
-                'Open invoice balance (posted and partial, unpaid portion): '.$openDue.' '.$currency,
-                'Customers: '.$customers.' · Vendors: '.$vendors.($employees !== null ? ' · Employees: '.$employees : ''),
-                'Users who can sign in: '.$users,
+                $sales ? 'Invoices by status: '.$countText : null,
+                $sales ? 'Open invoice balances by currency: '.$this->openInvoiceBalances($company) : null,
+                $sales ? 'Customers: '.$customers : null,
+                $purchases ? 'Vendors: '.$vendors : null,
+                $employees !== null ? 'Employees: '.$employees : null,
+                $users !== null ? 'Members: '.$users : null,
+                ...$this->profileLines($company, $sources),
             ])),
             'menu' => $this->menu($company, $user),
-            'invoices' => $invoices,
-            'bills' => $bills,
+            'invoices' => [],
+            'bills' => [],
+            'sales' => $sales,
+            'purchases' => $purchases,
             'userCount' => $users,
+            'tax_number' => $sources->allowed(Section::Settings) ? $company->tax_number : null,
+            'profile' => $sources->allowed(Section::Settings),
+        ];
+    }
+
+    /** @return list<string> */
+    private function profileLines(Company $company, AssistantSources $sources): array
+    {
+        if (! $sources->allowed(Section::Settings)) {
+            return [];
+        }
+
+        $missing = array_column(CompanySetupChecklist::for($company)->snapshot()['missing'], 'label');
+        $address = trim(implode(', ', array_filter([$company->address_line1, $company->address_city, $company->address_postal_code])));
+
+        return [
+            'Legal name: '.($company->legal_name ?: 'not recorded'),
+            'Tax number: '.($company->tax_number ?: 'not recorded'),
+            'Commercial registration: '.($company->company_registration_number ?: 'not recorded'),
+            'Address: '.($address !== '' ? $address : 'not recorded'),
+            'Phone: '.($company->phone ?: 'not recorded'),
+            'Email: '.($company->email ?: 'not recorded'),
+            $missing !== [] ? 'Still missing from the organization profile: '.implode(', ', $missing) : 'Organization profile checklist is complete.',
         ];
     }
 
@@ -180,13 +170,13 @@ final class PlatformAssistant
         $rows = Invoice::query()
             ->withoutGlobalScope(CompanyScope::class)
             ->where('company_id', $company->id)
-            ->with('contact:id,display_name')
+            ->with(['contact' => fn ($q) => $q->where('company_id', $company->id)->select('id', 'display_name')])
             ->orderByDesc('invoice_date')
             ->orderByDesc('id')
             ->limit(30)
             ->get([
                 'id', 'contact_id', 'invoice_no', 'invoice_date', 'due_date', 'status',
-                'total_cents', 'amount_paid_cents', 'currency_code',
+                'total_cents', 'amount_paid_cents', 'reconciled_cents', 'currency_code',
             ]);
 
         return $rows->map(function (Invoice $invoice) use ($currency): string {
@@ -203,7 +193,7 @@ final class PlatformAssistant
                 $this->money((int) $invoice->total_cents),
                 $money,
                 $this->money((int) $invoice->amount_paid_cents),
-                $this->money(max(0, (int) $invoice->total_cents - (int) $invoice->amount_paid_cents)),
+                $this->money($invoice->status?->isOpen() ? max(0, $invoice->balanceCents()) : 0),
             );
         })->all();
     }
@@ -216,7 +206,8 @@ final class PlatformAssistant
         $rows = Bill::query()
             ->withoutGlobalScope(CompanyScope::class)
             ->where('company_id', $company->id)
-            ->with('contact:id,display_name')
+            ->vendor()
+            ->with(['contact' => fn ($q) => $q->where('company_id', $company->id)->select('id', 'display_name')])
             ->orderByDesc('bill_date')
             ->orderByDesc('id')
             ->limit(15)
@@ -257,16 +248,16 @@ final class PlatformAssistant
             ->all();
     }
 
-    private function openInvoiceDueCents(Company $company): int
+    private function openInvoiceBalances(Company $company): string
     {
-        $due = Invoice::query()
+        return Invoice::query()
             ->withoutGlobalScope(CompanyScope::class)
             ->where('company_id', $company->id)
-            ->whereIn('status', [InvoiceStatus::Posted->value, InvoiceStatus::Partial->value])
-            ->selectRaw('coalesce(sum(total_cents - amount_paid_cents), 0) as due')
-            ->value('due');
-
-        return (int) $due;
+            ->openWithBalance()
+            ->selectRaw("COALESCE(NULLIF(currency_code, ''), ?) AS currency, SUM(total_cents - amount_paid_cents - reconciled_cents) AS due", [$company->currency_code])
+            ->groupBy('currency')->get()
+            ->map(fn ($row) => $this->money((int) $row->due).' '.$row->currency)
+            ->implode(', ') ?: 'none';
     }
 
     private function contactCount(Company $company, string $flag): int
@@ -349,8 +340,22 @@ final class PlatformAssistant
                 : "Hi{$name}. I'm good. What do you want to do in {$company}?";
         }
 
+        if (preg_match('/رقم.*(ضريب|القيمة المضافة)|ضريب.*رقم|tax number|vat number|numéro.*(tva|taxe)/iu', $message) === 1) {
+            if (empty($books['profile'])) {
+                return trans('assistant.no_access');
+            }
+            $tax = $books['tax_number'] ?? null;
+
+            return $tax
+                ? ($arabic ? 'الرقم الضريبي لـ '.$company.' هو '.$tax.'.' : 'The tax number for '.$company.' is '.$tax.'.')
+                : ($arabic ? 'الرقم الضريبي لسه مش متسجل في ملف '.$company.'. تقدر تضيفه من إعدادات المنشأة.' : 'The tax number for '.$company.' is not recorded yet. You can add it in organization settings.');
+        }
+
         if ($this->asksForUserCount($message)) {
-            $count = (int) ($books['userCount'] ?? 0);
+            if ($books['userCount'] === null) {
+                return trans('assistant.no_access');
+            }
+            $count = (int) $books['userCount'];
 
             return $arabic
                 ? 'عدد المستخدمين في '.$company.' هو '.$count.'.'
@@ -367,6 +372,10 @@ final class PlatformAssistant
             str_contains($haystack, 'عميل') || str_contains($haystack, 'customer') => 'customers',
             default => 'general',
         };
+
+        if (($topic === 'invoices' && empty($books['sales'])) || ($topic === 'bills' && empty($books['purchases']))) {
+            return trans('assistant.no_access');
+        }
 
         if ($topic === 'invoices') {
             if ($books['invoices'] === []) {
@@ -441,6 +450,11 @@ final class PlatformAssistant
         }
 
         return 'شايف أحدث '.$count.' فاتورة.';
+    }
+
+    public function localHelp(string $message, string $locale): ?string
+    {
+        return $this->procedure($message, $locale === 'ar' || preg_match('/\p{Arabic}/u', $message) === 1);
     }
 
     private function procedure(string $message, bool $arabic): ?string

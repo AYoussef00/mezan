@@ -15,11 +15,12 @@ use App\Http\Resources\Api\V1\ReceiptResource;
 use App\Models\CreditMemo;
 use App\Models\CustomerReceipt;
 use App\Services\Posting\CreditMemoPoster;
+use App\Services\Posting\PostingGuard;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 
-class CreditMemoController extends ApiController
+class CreditMemoController extends DraftDocumentController
 {
     use AppliesApiListFilters;
 
@@ -62,38 +63,16 @@ class CreditMemoController extends ApiController
 
     public function update(UpdateCreditMemoRequest $request, CreditMemo $creditMemo): CreditMemoResource
     {
-        if ($creditMemo->status === CreditMemoStatus::Void) {
-            $this->conflict('A voided credit memo cannot be edited.');
-        }
-
-        $wasPosted = $creditMemo->journal_entry_id !== null;
-
-        $creditMemo = $this->posting(function () use ($request, $creditMemo, $wasPosted): CreditMemo {
-            $creditMemo = app(SaveCreditMemo::class)->handle($request->validated(), $creditMemo);
-
-            if ($wasPosted) {
-                $this->poster->repost($creditMemo);
-            }
-
-            return $creditMemo->fresh(['lines']);
-        });
+        $creditMemo = $this->posting(fn () => app(SaveCreditMemo::class)
+            ->handle($request->validated(), $creditMemo)->fresh(['lines']));
 
         return new CreditMemoResource($creditMemo);
     }
 
-    /**
-     * Post a draft, or repost edits to an already-posted credit memo.
-     */
     public function post(CreditMemo $creditMemo): CreditMemoResource
     {
-        if ($creditMemo->status === CreditMemoStatus::Void) {
-            $this->conflict('A voided credit memo cannot be posted.');
-        }
-
         $creditMemo = $this->posting(function () use ($creditMemo): CreditMemo {
-            $creditMemo->journal_entry_id !== null
-                ? $this->poster->repost($creditMemo)
-                : $this->poster->post($creditMemo);
+            $this->poster->post($creditMemo);
 
             return $creditMemo->fresh(['lines']);
         });
@@ -101,23 +80,13 @@ class CreditMemoController extends ApiController
         return new CreditMemoResource($creditMemo);
     }
 
-    /**
-     * Void a posted credit memo (reversing JE) or hard-delete a draft.
-     */
     public function destroy(CreditMemo $creditMemo): JsonResponse
     {
-        if ($creditMemo->status === CreditMemoStatus::Void) {
-            $this->conflict('Credit memo is already voided.');
-        }
-
-        if ($creditMemo->journal_entry_id !== null) {
-            $this->posting(fn () => $this->poster->void($creditMemo));
-
-            return (new CreditMemoResource($creditMemo->fresh(['lines'])))->response()->setStatusCode(200);
-        }
-
-        $creditMemo->lines()->delete();
-        $creditMemo->delete();
+        $this->posting(function () use ($creditMemo): void {
+            PostingGuard::lockDraft($creditMemo);
+            $creditMemo->lines()->delete();
+            $creditMemo->delete();
+        });
 
         return response()->json(null, 204);
     }

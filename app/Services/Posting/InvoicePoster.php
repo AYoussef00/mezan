@@ -10,9 +10,8 @@ use App\Enums\JurisdictionCapability;
 use App\Enums\ReceiptStatus;
 use App\Enums\ZatcaSubmissionStatus;
 use App\Exceptions\Inventory\InsufficientStockException;
-use App\Exceptions\Posting\AlreadyPostedException;
 use App\Exceptions\Posting\PeriodLockedException;
-use App\Exceptions\Posting\UnbalancedJournalException;
+use App\Exceptions\Posting\PostedRecordLockedException;
 use App\Jobs\Zatca\SubmitZatcaInvoiceJob;
 use App\Models\Account;
 use App\Models\Company;
@@ -26,7 +25,6 @@ use App\Services\Audit\AuditMute;
 use App\Services\Currency\ExchangeRateService;
 use App\Services\Inventory\InventoryCostingFactory;
 use App\Services\Inventory\MovementContext;
-use App\Services\Reconciliation\BankReconciliationLockGuard;
 use App\Services\Tax\TaxPeriodLockGuard;
 use App\Support\Currency;
 use Carbon\CarbonImmutable;
@@ -53,19 +51,14 @@ class InvoicePoster
         protected InventoryCostingFactory $costingFactory,
         protected ControlAccountResolver $controlAccounts,
         protected ExchangeRateService $exchangeRates,
-        protected ReceiptPoster $receipts,
-        protected BankReconciliationLockGuard $reconciliationLockGuard,
         protected ReleaseEstimateFromInvoice $releaseEstimates,
     ) {}
 
     public function post(Invoice $invoice): JournalEntry
     {
         return DB::transaction(fn () => AuditMute::silence(function () use ($invoice) {
-            $invoice->loadMissing('lines.taxCode.agency', 'lines.secondaryTaxCode.agency', 'lines.item', 'company');
-
-            if ($invoice->journal_entry_id) {
-                throw AlreadyPostedException::for((int) $invoice->journal_entry_id);
-            }
+            PostingGuard::lockDraft($invoice);
+            $invoice->load('lines.taxCode.agency', 'lines.secondaryTaxCode.agency', 'lines.item', 'company', 'contact');
 
             if ($invoice->company->isLockedFor(CarbonImmutable::parse($invoice->invoice_date))) {
                 throw PeriodLockedException::for(
@@ -164,131 +157,9 @@ class InvoicePoster
         SubmitZatcaInvoiceJob::dispatch((int) $invoice->id);
     }
 
-    /**
-     * Re-post a posted invoice in place after the user edits it.
-     *
-     * Mutates the existing journal entry: deletes its lines, rebuilds them
-     * from the current invoice state, and recomputes balances on every
-     * account that was touched (old + new). Payment applications are NOT
-     * disturbed — the invoice keeps its amount_paid and the status is
-     * recomputed (paid/partial/posted) against the new total, which may not
-     * drop below what receipts already applied.
-     *
-     * Use this when the user wants to edit a posted invoice without the
-     * void+recreate ceremony. Caller is responsible for the trade-off of
-     * mutating posted ledger data; lock-date is still respected on both
-     * the original posting date and the (possibly new) invoice date.
-     */
     public function repost(Invoice $invoice): JournalEntry
     {
-        return DB::transaction(fn () => AuditMute::silence(function () use ($invoice) {
-            $invoice->loadMissing('lines.taxCode.agency', 'lines.secondaryTaxCode.agency', 'lines.item', 'company', 'journalEntry.lines', 'contact');
-
-            if (! $invoice->journal_entry_id) {
-                throw new RuntimeException('Invoice has not been posted yet — call post() instead.');
-            }
-
-            if ($invoice->status === InvoiceStatus::Void) {
-                throw new RuntimeException('Cannot repost a voided invoice.');
-            }
-
-            $entry = $invoice->journalEntry;
-            $journalBefore = AccountingAuditRecorder::snapshotJournalEntry($entry);
-            $lockDate = $invoice->company->lock_date;
-
-            $originalEntryDate = CarbonImmutable::parse($entry->entry_date);
-            $newEntryDate = CarbonImmutable::parse($invoice->invoice_date);
-
-            if ($invoice->company->isLockedFor($originalEntryDate)) {
-                throw PeriodLockedException::for($originalEntryDate, CarbonImmutable::parse($lockDate));
-            }
-
-            if ($invoice->company->isLockedFor($newEntryDate)) {
-                throw PeriodLockedException::for($newEntryDate, CarbonImmutable::parse($lockDate));
-            }
-
-            $taxCodeIds = $invoice->lines->pluck('tax_code_id')->merge(
-                $entry->lines->pluck('tax_code_id')
-            )->all();
-
-            $this->taxLockGuard->ensureNotFiled((int) $invoice->company_id, $taxCodeIds, $originalEntryDate);
-            $this->taxLockGuard->ensureNotFiled((int) $invoice->company_id, $taxCodeIds, $newEntryDate);
-
-            $invoice->recalculateTotals();
-
-            if ($invoice->lines->isEmpty() || $invoice->total_cents <= 0) {
-                throw new RuntimeException('Invoice has no lines or zero total; cannot repost.');
-            }
-
-            $this->receipts->ensureTotalCoversApplications($invoice);
-
-            // The rebuild deletes and rewrites every line, so refuse it if a
-            // completed reconciliation has claimed one of them.
-            $this->reconciliationLockGuard->ensureLinesNotReconciled((int) $invoice->company_id, $entry->lines);
-
-            // Capture every account id touched by the old lines so we can
-            // recompute their balances after we wipe and rebuild.
-            $oldAccountIds = $entry->lines->pluck('account_id')->all();
-
-            // Reverse stock movements created by the original post so on-hand /
-            // FIFO layers reflect the state right before this invoice posted.
-            $this->reverseStockMovementsForInvoice($invoice, $entry);
-
-            // Now run the pre-flight check against the restored state for the
-            // edited line set. If it fails, the transaction rolls back and the
-            // stock movement reversals are undone too.
-            $this->preflightStockCheck($invoice);
-
-            $entry->forceFill([
-                'entry_date' => $invoice->invoice_date,
-                'memo' => 'Invoice '.$invoice->invoice_no.' — '.$invoice->contact->display_name,
-            ])->save();
-
-            $entry->lines()->delete();
-
-            $order = $this->writeArAndRevenueLines($invoice, $entry, 0);
-
-            $order = $this->writeCogsAndIssues($invoice, $entry, $order);
-
-            $entry->refresh();
-
-            if (! $entry->isBalanced()) {
-                throw UnbalancedJournalException::from(
-                    $entry->totalDebitsCents(),
-                    $entry->totalCreditsCents(),
-                );
-            }
-
-            $this->journalPoster->ensureLineAccountsInCompany($entry);
-
-            // Recompute balances for every touched account (old + new).
-            $newAccountIds = $entry->lines->pluck('account_id')->all();
-            foreach (array_unique(array_merge($oldAccountIds, $newAccountIds)) as $id) {
-                Account::withoutGlobalScopes()->find($id)?->recomputeBalance();
-            }
-
-            // Recompute invoice status against the new total. It can't be
-            // lower than what receipts already applied (guarded above).
-            $this->recomputeStatus($invoice);
-            $invoice->contact->recomputeArBalance();
-
-            $entry = $entry->fresh();
-
-            $this->auditRecorder->record(
-                (int) $invoice->company_id,
-                AuditAction::InvoiceReposted,
-                $invoice,
-                [
-                    'invoice_no' => $invoice->invoice_no,
-                    'total_cents' => (int) $invoice->total_cents,
-                    'journal_before' => $journalBefore,
-                    'journal_after' => AccountingAuditRecorder::snapshotJournalEntry($entry),
-                ],
-                $entry,
-            );
-
-            return $entry;
-        }));
+        throw new PostedRecordLockedException;
     }
 
     /**
@@ -433,8 +304,8 @@ class InvoicePoster
     }
 
     /**
-     * Lock the invoice's exchange rate: reuse the stored rate if present (so a
-     * repost keeps the original rate), else resolve it for the invoice date and
+     * Lock the invoice's exchange rate: reuse the stored rate if present; otherwise
+     * resolve it for the invoice date and
      * persist it on the invoice.
      */
     protected function lockRate(Invoice $invoice): string

@@ -4,8 +4,8 @@ use App\Actions\Sales\SaveSalesReceipt;
 use App\Enums\AccountSubtype;
 use App\Enums\AccountType;
 use App\Enums\ItemType;
-use App\Enums\SalesReceiptStatus;
 use App\Exceptions\Posting\PeriodLockedException;
+use App\Livewire\Concerns\EditsDraftDocument;
 use App\Livewire\Concerns\GuardsEditLockedForm;
 use App\Livewire\Concerns\HandlesPeriodLockOverride;
 use App\Models\Account;
@@ -31,6 +31,7 @@ use Livewire\Attributes\Title;
 use Livewire\Component;
 
 new #[Title('Sales receipt')] class extends Component {
+    use EditsDraftDocument;
     use GuardsEditLockedForm;
     use HandlesPeriodLockOverride;
 
@@ -73,7 +74,9 @@ new #[Title('Sales receipt')] class extends Component {
         $this->company = $company;
 
         if ($receipt && $receipt->exists) {
-            abort_if($receipt->status === SalesReceiptStatus::Void, 403, 'Voided sales receipts cannot be edited.');
+            if ($this->redirectIfPosted($receipt, 'sales-receipts.show', 'receipt')) {
+                return;
+            }
 
             $this->receipt = $receipt->load('lines');
             $this->contact_id = $receipt->contact_id;
@@ -307,27 +310,23 @@ new #[Title('Sales receipt')] class extends Component {
 
     public function saveDraft(): void
     {
-        if ($this->receipt?->journal_entry_id) {
-            $this->addError('lines', __('This sales receipt is posted. Use Save to update it in place.'));
-
+        if (! $this->withDraftLock(fn () => $this->persist())) {
             return;
         }
 
-        $this->persist();
         Flux::toast(variant: 'success', text: __('Draft saved.'));
         $this->redirectRoute('sales-receipts.edit', ['company' => $this->company->slug, 'receipt' => $this->receipt->id], navigate: true);
     }
 
     public function post(SalesReceiptPoster $poster): void
     {
-        $wasPosted = $this->receipt?->journal_entry_id !== null;
-
-        if (! $this->persist()) {
-            return;
-        }
-
         try {
-            $wasPosted ? $poster->repost($this->receipt) : $poster->post($this->receipt);
+            if (! $this->withDraftLock(function () use ($poster): void {
+                $this->persist();
+                $poster->post($this->receipt);
+            })) {
+                return;
+            }
         } catch (PeriodLockedException $e) {
             if (! $this->offerPeriodLockOverride($e, 'post')) {
                 $this->addError('lines', $e->getMessage());
@@ -340,11 +339,11 @@ new #[Title('Sales receipt')] class extends Component {
             return;
         }
 
-        Flux::toast(variant: 'success', text: $wasPosted ? __('Sales receipt updated.') : __('Sales receipt posted.'));
+        Flux::toast(variant: 'success', text: __('Sales receipt posted.'));
         $this->redirectRoute('sales-receipts.show', ['company' => $this->company->slug, 'receipt' => $this->receipt->id], navigate: true);
     }
 
-    protected function persist(): bool
+    protected function persist(): void
     {
         $companyId = $this->company->id;
 
@@ -408,8 +407,6 @@ new #[Title('Sales receipt')] class extends Component {
                 'secondary_tax_code_id' => $line['secondary_tax_code_id'] ?? null,
             ], $validated['lines']),
         ], $this->receipt);
-
-        return true;
     }
 
     #[Computed]
@@ -713,12 +710,8 @@ new #[Title('Sales receipt')] class extends Component {
             <flux:button variant="filled" type="button" icon="plus" wire:click="addLine">{{ __('Add line') }}</flux:button>
 
             <div class="flex gap-2">
-                @if ($receipt?->journal_entry_id)
-                    <flux:button variant="primary" type="submit" data-test="post-sales-receipt-button">{{ __('Save changes') }}</flux:button>
-                @else
-                    <flux:button variant="filled" type="button" wire:click="saveDraft" data-test="save-sales-receipt-draft-button">{{ __('Save draft') }}</flux:button>
-                    <flux:button variant="primary" type="submit" data-test="post-sales-receipt-button">{{ __('Save & post') }}</flux:button>
-                @endif
+                <flux:button variant="filled" type="button" wire:click="saveDraft" data-test="save-sales-receipt-draft-button">{{ __('Save draft') }}</flux:button>
+                <flux:button variant="primary" type="submit" data-test="post-sales-receipt-button">{{ __('Save & post') }}</flux:button>
             </div>
         </div>
     </form>

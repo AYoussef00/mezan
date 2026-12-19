@@ -8,6 +8,9 @@ use App\Enums\DataMigrationStatus;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use RuntimeException;
 
 #[Fillable([
     'company_id', 'status', 'mode', 'conversion_date', 'history_start_date', 'current_step', 'step_results',
@@ -18,6 +21,63 @@ use Illuminate\Database\Eloquent\Model;
 class DataMigrationRun extends Model
 {
     use BelongsToCompany;
+
+    protected static function booted(): void
+    {
+        // The schema has one row per company. A row ID alone cannot identify
+        // which generation a queued upload or an old browser tab belongs to.
+        static::creating(function (self $run): void {
+            $run->status ??= DataMigrationStatus::InProgress;
+            $run->step_results = ['_generation' => (string) Str::uuid()] + $run->step_results;
+        });
+    }
+
+    public function generation(): ?string
+    {
+        return $this->step_results['_generation'] ?? null;
+    }
+
+    public function reviewFingerprint(): string
+    {
+        return hash('sha256', json_encode([
+            $this->company_id, $this->modeEnum()->value, $this->conversion_date->toDateString(),
+            $this->history_start_date?->toDateString(), $this->step_results,
+        ], JSON_THROW_ON_ERROR));
+    }
+
+    public function editable(): bool
+    {
+        if ($this->status !== DataMigrationStatus::InProgress || ! Str::isUuid($this->generation())) {
+            return false;
+        }
+
+        $results = $this->step_results;
+        foreach (['general_ledger', 'open_invoices', 'open_bills', 'inventory_opening_balance', 'fixed_assets', 'trial_balance'] as $key) {
+            $step = $results[$key] ?? [];
+            if (! empty($step['committed']) || ! empty($step['created']) || ($step['status'] ?? null) === 'done') {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    public function lockedForImport(): self
+    {
+        if (DB::transactionLevel() === 0 || ! $this->exists || ! $this->editable()
+            || (app()->bound('current_company') && (int) app('current_company')->id !== (int) $this->company_id)) {
+            throw new RuntimeException('This import is read-only. Historical postings must be retained.');
+        }
+
+        $current = self::withoutGlobalScopes()->where('company_id', $this->company_id)
+            ->lockForUpdate()->findOrFail($this->getKey());
+
+        if (! $current->editable() || $current->generation() !== $this->generation()) {
+            throw new RuntimeException('This import has changed or closed. Reload the wizard.');
+        }
+
+        return $current;
+    }
 
     /**
      * The opening-balance step map. Kept as a constant for backwards compatibility;
@@ -85,7 +145,7 @@ class DataMigrationRun extends Model
     {
         $results = $this->step_results ?? [];
 
-        return isset($results[$stepKey]['committed_at']);
+        return isset($results[$stepKey]['committed_at']) || isset($results[$stepKey]['staged_at']);
     }
 
     /**
@@ -95,9 +155,16 @@ class DataMigrationRun extends Model
      */
     public function recordStepResult(string $stepKey, array $payload): void
     {
-        $results = $this->step_results ?? [];
-        $results[$stepKey] = array_merge($payload, ['committed_at' => now()->toIso8601String()]);
-        $this->forceFill(['step_results' => $results])->save();
+        DB::transaction(function () use ($stepKey, $payload): void {
+            $current = $this->lockedForImport();
+            $results = $current->step_results;
+            if (str_starts_with($stepKey, '_') || isset($results[$stepKey]['source']) || ($results[$stepKey]['status'] ?? null) === 'running') {
+                throw new RuntimeException('Cannot overwrite an active import step.');
+            }
+            $results[$stepKey] = array_merge($payload, ['committed_at' => now()->toIso8601String()]);
+            $current->forceFill(['step_results' => $results])->save();
+            $this->refresh();
+        });
     }
 
     /**

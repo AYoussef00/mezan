@@ -17,6 +17,7 @@ use App\Services\Posting\ExpensePoster;
 use App\Services\Posting\TransferPoster;
 use App\Support\Banking\BankLineMemo;
 use Livewire\Livewire;
+use Tests\Feature\Accounting\PostedLedger;
 
 beforeEach(function () {
     $this->company = Company::factory()->create();
@@ -71,13 +72,13 @@ it('leaves the bare label when the deposit has no memo', function () {
     expect(bankLineMemoOnBankLeg(bankLineMemoDeposit('   ', 'DEP-M-2')))->toBe('Deposit');
 });
 
-it('keeps the memo in step when a posted deposit is edited', function () {
+it('keeps the original memo on the bank leg when a posted deposit edit is rejected', function () {
     $deposit = bankLineMemoDeposit('First wording');
 
-    $deposit->update(['memo' => 'Second wording']);
-    app(DepositPoster::class)->repost($deposit->fresh('lines'));
+    PostedLedger::assertLocked(fn () => $deposit->update(['memo' => 'Second wording']));
+    PostedLedger::assertLocked(fn () => app(DepositPoster::class)->repost($deposit->fresh('lines')));
 
-    expect(bankLineMemoOnBankLeg($deposit->fresh()))->toBe('Deposit: Second wording');
+    expect(bankLineMemoOnBankLeg($deposit->fresh()))->toBe('Deposit: First wording');
 });
 
 it('carries the document memo onto every other subledger that hits a bank account', function () {
@@ -169,38 +170,27 @@ it('shows the composed memo in the bank register', function () {
         ->assertSee('Deposit: August 2026 Interac Deposits');
 });
 
-it('backfills bank line memos posted before the memo was carried across', function () {
+it('identifies legacy bank memos without rewriting the posted deposit', function () {
+    // Reproduce the old wording at line creation, before the journal is sealed.
+    JournalLine::creating(function (JournalLine $line) {
+        if ($line->account_id === test()->bank->id) {
+            $line->memo = 'Deposit';
+        }
+    });
     $deposit = bankLineMemoDeposit('August 2026 Interac Deposits');
-
-    // Rewind to what the old poster wrote.
-    JournalLine::query()
-        ->where('journal_entry_id', $deposit->journal_entry_id)
-        ->where('account_id', $this->bank->id)
-        ->update(['memo' => 'Deposit']);
-
-    $result = app(BankLineMemoBackfiller::class)->backfill($this->company->id);
-
-    expect($result['updated'])->toBe(1)
-        ->and(bankLineMemoOnBankLeg($deposit))->toBe('Deposit: August 2026 Interac Deposits');
-
-    // Idempotent: a second pass has nothing left to match.
-    expect(app(BankLineMemoBackfiller::class)->backfill($this->company->id)['updated'])->toBe(0);
+    $before = PostedLedger::snapshot();
+    $backfill = app(BankLineMemoBackfiller::class);
+    expect($backfill->backfill($this->company->id, dryRun: true)['skipped'])->toBe(1);
+    expect($backfill->backfill($this->company->id))->toBe(['updated' => 0, 'skipped' => 1]);
+    expect(bankLineMemoOnBankLeg($deposit))->toBe('Deposit')
+        ->and(PostedLedger::snapshot())->toBe($before);
 });
 
 it('backfill leaves the other legs and hand-edited memos alone', function () {
+    JournalLine::creating(function (JournalLine $line) {
+        $line->memo = $line->account_id === test()->bank->id ? 'Hand written' : 'Deposit';
+    });
     $deposit = bankLineMemoDeposit('August 2026 Interac Deposits');
-
-    // The income leg happens to be worded "Deposit" too, and an operator has
-    // already reworded the bank leg by hand.
-    JournalLine::query()
-        ->where('journal_entry_id', $deposit->journal_entry_id)
-        ->where('account_id', $this->income->id)
-        ->update(['memo' => 'Deposit']);
-
-    JournalLine::query()
-        ->where('journal_entry_id', $deposit->journal_entry_id)
-        ->where('account_id', $this->bank->id)
-        ->update(['memo' => 'Hand written']);
 
     expect(app(BankLineMemoBackfiller::class)->backfill($this->company->id)['updated'])->toBe(0)
         ->and(bankLineMemoOnBankLeg($deposit))->toBe('Hand written');

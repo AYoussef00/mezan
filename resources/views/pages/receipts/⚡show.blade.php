@@ -112,6 +112,12 @@ new #[Title('Receipt')] class extends Component {
 
 <section class="w-full">
     <x-edit-lock.banner :lock="$this->editLockBanner" />
+    @php
+        $isDraft = $receipt->status === ReceiptStatus::Draft && $receipt->journal_entry_id === null && $receipt->posted_at === null;
+    @endphp
+    @unless ($isDraft)
+        <x-posted-document-lock />
+    @endunless
 
     <div class="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
@@ -157,7 +163,7 @@ new #[Title('Receipt')] class extends Component {
                         {{ __('Print') }}
                     </flux:menu.item>
                     {{-- A refund is removed and recorded again rather than edited. --}}
-                    @if ($receipt->status !== ReceiptStatus::Void && ! $receipt->isRefund())
+                    @if ($isDraft && ! $receipt->isRefund())
                         <flux:menu.item icon="pencil" :href="route('receipts.edit', ['company' => $company->slug, 'receipt' => $receipt->id])" wire:navigate data-test="edit-receipt-button">
                             {{ __('Edit') }}
                         </flux:menu.item>

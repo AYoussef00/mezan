@@ -10,6 +10,7 @@ use App\Models\Contact;
 use App\Models\CustomerReceipt;
 use App\Models\Invoice;
 use App\Services\Posting\InvoicePoster;
+use Tests\Feature\Accounting\PostedLedger;
 
 beforeEach(function () {
     $this->company = Company::factory()->create();
@@ -120,9 +121,7 @@ it('reports the invoice balance and the receipt\'s unapplied remainder as the re
         ->assertJsonPath('data.amount_paid_cents', 5000)
         ->assertJsonPath('data.balance_cents', 15000);
 
-    // Re-saving the receipt with a larger application — the full header plus
-    // the complete applications list — moves credit onto the invoice.
-    $this->patchJson("/api/v1/receipts/{$receiptId}", [
+    PostedLedger::assertConflict(fn () => $this->patchJson("/api/v1/receipts/{$receiptId}", [
         'contact_id' => $this->customer->id,
         'receipt_date' => '2026-05-20',
         'deposit_to_account_id' => $this->undeposited->id,
@@ -130,8 +129,17 @@ it('reports the invoice balance and the receipt\'s unapplied remainder as the re
         'applications' => [
             ['invoice_id' => $this->invoice->id, 'amount_cents' => 15000],
         ],
-    ], $headers)
-        ->assertOk()
+    ], $headers));
+    $this->getJson("/api/v1/receipts/{$receiptId}", $headers)->assertOk()->assertJsonPath('data.unapplied_cents', 10000);
+
+    // A new payment can still settle more of the invoice.
+    $this->postJson('/api/v1/receipts', [
+        'contact_id' => $this->customer->id,
+        'receipt_date' => '2026-05-21',
+        'deposit_to_account_id' => $this->undeposited->id,
+        'amount_cents' => 10000,
+        'applications' => [['invoice_id' => $this->invoice->id, 'amount_cents' => 10000]],
+    ], $headers)->assertCreated()
         ->assertJsonPath('data.unapplied_cents', 0);
 
     $this->getJson("/api/v1/invoices/{$this->invoice->id}", $headers)

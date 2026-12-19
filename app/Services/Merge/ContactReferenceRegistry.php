@@ -45,6 +45,7 @@ final class ContactReferenceRegistry
 
             // GL memo lines (AR/AP sub-ledger dimension).
             ['table' => 'journal_lines', 'column' => 'contact_id'],
+            ['table' => 'opening_balance_details', 'column' => 'contact_id'],
 
             // Sales documents.
             ['table' => 'invoices', 'column' => 'contact_id'],

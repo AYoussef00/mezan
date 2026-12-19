@@ -8,6 +8,7 @@ use App\Models\Cheque;
 use App\Models\Contact;
 use App\Models\TaxCode;
 use App\Services\Posting\CustomerRefundGuard;
+use App\Services\Posting\PostingGuard;
 use App\Support\Accounting\ControlAccountRoles;
 use Illuminate\Support\Facades\DB;
 
@@ -15,10 +16,6 @@ use Illuminate\Support\Facades\DB;
  * Builds or updates an expense cheque header and its line items, recalculating
  * the cheque amount. Shared by the Livewire form and the API. Does NOT post —
  * the caller decides whether to hand the result to ChequePoster.
- *
- * Drafts are rebuilt in place; a posted cheque is rebuilt here too and its GL
- * entry brought back into step by ChequePoster::repost(). Only a voided cheque
- * is frozen.
  *
  * Expected $data shape (cents-based, framework-agnostic):
  *   bank_account_id:  int
@@ -57,6 +54,10 @@ final class SaveCheque
     public function handle(array $data, ?Cheque $cheque = null): Cheque
     {
         return DB::transaction(function () use ($data, $cheque): Cheque {
+            if ($cheque?->exists) {
+                PostingGuard::lockDraft($cheque);
+            }
+
             $payeeName = $data['payee_name'] ?? null;
 
             if (! $payeeName && ! empty($data['payee_contact_id'])) {

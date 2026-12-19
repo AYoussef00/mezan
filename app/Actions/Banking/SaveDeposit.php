@@ -6,15 +6,13 @@ use App\Enums\DepositStatus;
 use App\Models\Deposit;
 use App\Services\Posting\DepositPoster;
 use App\Services\Posting\DocumentNumberGenerator;
+use App\Services\Posting\PostingGuard;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Builds or updates a deposit slip header and its lines, recalculating the
  * deposit amount. Shared by the Livewire form and the API. Does NOT post —
  * the caller decides whether to hand the result to DepositPoster.
- *
- * Editing a posted deposit rebuilds its lines here, then the caller hands the
- * deposit to DepositPoster::repost() to rebuild the GL entry in place.
  *
  * Each line is one of two kinds:
  *   - receipt-source: { customer_receipt_id | sales_receipt_id: int, amount_cents?: int, description?: string }
@@ -46,6 +44,10 @@ final class SaveDeposit
     public function handle(array $data, ?Deposit $deposit = null): Deposit
     {
         return DB::transaction(function () use ($data, $deposit): Deposit {
+            if ($deposit?->exists) {
+                PostingGuard::lockDraft($deposit);
+            }
+
             $company = app('current_company');
 
             // Before anything is written, and with the receipts row-locked: each

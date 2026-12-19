@@ -177,10 +177,7 @@ class CheckLedgerIntegrity extends Command
      * an unrealized gain or loss, and the AR/AP reconcilers, which compare a
      * foreign customer or vendor in foreign units, misread what is owed.
      *
-     * Report-only, with no --fix: nothing here is a cache to recompute. Voids
-     * written before reversals carried the memo are repaired by
-     * `currency:backfill-reversal-memos`, which app:upgrade runs; a reversal it
-     * lists as skipped no longer mirrors its original and needs a look by hand.
+     * Report-only: neither --fix nor app:upgrade rewrites posted reversals.
      *
      * @return list<string>
      */
@@ -251,7 +248,7 @@ class CheckLedgerIntegrity extends Command
                 ->implode(', ');
 
             $issues[] = sprintf(
-                'Voided entry %s (#%d) and its reversal %s (#%d) do not cancel in foreign units: %s foreign cents are left over. Run `currency:backfill-reversal-memos %d` (app:upgrade runs it); if it lists this reversal as skipped, check it by hand.',
+                'Voided entry %s (#%d) and its reversal %s (#%d) do not cancel in foreign units: %s foreign cents are left over. Run `currency:backfill-reversal-memos %d` for details and review the affected balances. Posted lines cannot be rewritten.',
                 $entry->entry_no ?? '?',
                 (int) $entryId,
                 $entry->reversal_no ?? '?',

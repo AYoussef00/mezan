@@ -2,14 +2,17 @@
 
 use App\Enums\SalesReceiptStatus;
 use App\Exceptions\Posting\PeriodLockedException;
+use App\Exceptions\Posting\PostedRecordLockedException;
 use App\Livewire\Attributes\GuardsEditLock;
 use App\Livewire\Concerns\ShowsEditLock;
 use App\Models\Company;
 use App\Models\SalesReceipt;
+use App\Services\Posting\PostingGuard;
 use App\Services\Posting\SalesReceiptPoster;
 use App\Support\Tax\LineTaxBreakdown;
 use Flux\Flux;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
@@ -49,13 +52,16 @@ new #[Title('Sales receipt')] class extends Component {
     #[GuardsEditLock]
     public function deleteDraft(): void
     {
-        if ($this->receipt->journal_entry_id) {
-            Flux::toast(variant: 'danger', text: __('A posted sales receipt cannot be deleted. Void it instead.'));
+        try {
+            DB::transaction(function (): void {
+                PostingGuard::lockDraft($this->receipt);
+                $this->receipt->delete();
+            });
+        } catch (PostedRecordLockedException $e) {
+            Flux::toast(variant: 'danger', text: $e->getMessage());
 
             return;
         }
-
-        $this->receipt->delete();
 
         Flux::toast(variant: 'success', text: __('Draft deleted.'));
         $this->redirectRoute('sales-receipts.index', ['company' => $this->company->slug], navigate: true);
@@ -64,6 +70,12 @@ new #[Title('Sales receipt')] class extends Component {
 
 <section class="w-full">
     <x-edit-lock.banner :lock="$this->editLockBanner" />
+    @php
+        $isDraft = $receipt->status === SalesReceiptStatus::Draft && $receipt->journal_entry_id === null && $receipt->posted_at === null;
+    @endphp
+    @unless ($isDraft)
+        <x-posted-document-lock />
+    @endunless
 
     <div class="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
@@ -97,7 +109,7 @@ new #[Title('Sales receipt')] class extends Component {
                     <flux:menu.item icon="printer" :href="route('sales-receipts.print', ['company' => $company->slug, 'receipt' => $receipt->id])" target="_blank" data-test="print-sales-receipt-button">
                         {{ __('Print') }}
                     </flux:menu.item>
-                    @if ($receipt->status !== SalesReceiptStatus::Void)
+                    @if ($isDraft)
                         <flux:menu.item icon="pencil" :href="route('sales-receipts.edit', ['company' => $company->slug, 'receipt' => $receipt->id])" wire:navigate data-test="edit-sales-receipt-button">
                             {{ __('Edit') }}
                         </flux:menu.item>
@@ -107,7 +119,7 @@ new #[Title('Sales receipt')] class extends Component {
                         <flux:menu.item icon="x-circle" variant="danger" wire:click="void" wire:confirm="{{ __('Void this sales receipt? A reversing GL entry will be posted.') }}" data-test="void-sales-receipt-button">
                             {{ __('Void') }}
                         </flux:menu.item>
-                    @elseif ($receipt->status === SalesReceiptStatus::Draft)
+                    @elseif ($isDraft)
                         <flux:menu.separator />
                         <flux:menu.item icon="trash" variant="danger" wire:click="deleteDraft" wire:confirm="{{ __('Delete this draft sales receipt?') }}" data-test="delete-sales-receipt-button">
                             {{ __('Delete draft') }}

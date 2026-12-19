@@ -4,9 +4,12 @@ use App\Enums\ChequeStatus;
 use App\Models\Account;
 use App\Models\Cheque;
 use App\Models\Company;
+use App\Models\Deposit;
+use App\Models\JournalEntry;
 use App\Models\OpeningBalanceRow;
 use App\Models\OpeningBalanceState;
 use App\Services\OpeningBalances\DepositInTransitSync;
+use App\Services\OpeningBalances\OpeningBalanceJournalSynchronizer;
 use App\Services\OpeningBalances\OpeningBalanceStatusBuilder;
 use App\Services\OpeningBalances\OutstandingChequeSync;
 use Carbon\CarbonImmutable;
@@ -42,10 +45,16 @@ function bankTarget($state, Account $bank, int $debit): void
         ['opening_balance_state_id' => $state->id, 'account_id' => $bank->id],
         ['company_id' => $state->company_id, 'debit_cents' => $debit, 'credit_cents' => 0],
     );
+    $state->rows()->create([
+        'company_id' => $state->company_id,
+        'account_id' => Account::query()->where('code', '3000')->firstOrFail()->id,
+        'debit_cents' => 0,
+        'credit_cents' => $debit,
+    ]);
 }
 
 it('posts an outstanding cheque as DR OBE / CR Bank at its original date, uncleared', function () {
-    $cheque = chequeSync()->create($this->state, [
+    chequeSync()->create($this->state, [
         'bank_account_id' => $this->bank->id,
         'cheque_no' => '4021',
         'cheque_date' => CarbonImmutable::parse('2026-05-14'),
@@ -53,6 +62,10 @@ it('posts an outstanding cheque as DR OBE / CR Bank at its original date, unclea
         'amount_cents' => 20000,
     ]);
 
+    expect(Cheque::query()->count())->toBe(0);
+    bankTarget($this->state, $this->bank, 100000);
+    app(OpeningBalanceJournalSynchronizer::class)->finalize($this->state);
+    $cheque = Cheque::query()->sole();
     expect($cheque->is_opening_balance)->toBeTrue();
     expect($cheque->journal_entry_id)->not->toBeNull();
 
@@ -84,6 +97,10 @@ it('folds outstanding items into the maintained entry so the bank lands on its b
         'amount_cents' => 5000,
     ]);
 
+    $preview = app(OpeningBalanceStatusBuilder::class)->build($this->state->fresh());
+    expect($preview['banks'][0]['statement_side'])->toBe(115000)
+        ->and(JournalEntry::query()->count())->toBe(0);
+    app(OpeningBalanceJournalSynchronizer::class)->finalize($this->state);
     $state = $this->state->refresh();
     $entry = $state->journalEntry()->with('lines')->first();
     $bankLine = $entry->lines->firstWhere('account_id', $this->bank->id);
@@ -112,7 +129,7 @@ it('folds outstanding items into the maintained entry so the bank lands on its b
     expect($status['dirty'])->toBeFalse();
 });
 
-it('reposts a cheque edit on the same journal entry and re-nets the bank', function () {
+it('edits a staged cheque and rejects updates or removal after posting', function () {
     bankTarget($this->state, $this->bank, 100000);
 
     $cheque = chequeSync()->create($this->state, [
@@ -123,18 +140,20 @@ it('reposts a cheque edit on the same journal entry and re-nets the bank', funct
         'amount_cents' => 20000,
     ]);
 
-    $entryId = $cheque->journal_entry_id;
-
     $cheque = chequeSync()->update($this->state, $cheque, ['amount_cents' => 25000]);
-
-    expect($cheque->journal_entry_id)->toBe($entryId);
-    expect((int) $cheque->amount_cents)->toBe(25000);
+    expect($cheque->amount_cents)->toBe(25000)->and(Cheque::query()->count())->toBe(0);
+    app(OpeningBalanceJournalSynchronizer::class)->finalize($this->state);
+    $posted = Cheque::query()->sole();
+    expect(fn () => chequeSync()->update($this->state, $cheque, ['amount_cents' => 9000]))->toThrow(RuntimeException::class, 'finalized');
+    expect(fn () => chequeSync()->remove($this->state, $posted))->toThrow(RuntimeException::class, 'finalized');
+    expect($posted->fresh()->getAttributes())->toBe($posted->getAttributes())
+        ->and(JournalEntry::query()->count())->toBe(2);
 
     $maintained = $this->state->refresh()->journalEntry()->with('lines')->first();
     expect($maintained->lines->firstWhere('account_id', $this->bank->id)->debit_cents)->toBe(125000);
 });
 
-it('voids a removed cheque at its original date and re-nets the bank', function () {
+it('removes unposted bank drafts without creating reversals', function () {
     bankTarget($this->state, $this->bank, 100000);
 
     $cheque = chequeSync()->create($this->state, [
@@ -147,7 +166,15 @@ it('voids a removed cheque at its original date and re-nets the bank', function 
 
     chequeSync()->remove($this->state, $cheque);
 
-    expect($cheque->fresh()->status)->toBe(ChequeStatus::Void);
+    $deposit = depositSync()->create($this->state, [
+        'bank_account_id' => $this->bank->id, 'deposit_date' => CarbonImmutable::parse('2026-06-12'), 'amount_cents' => 9900,
+    ]);
+    depositSync()->remove($this->state, $deposit);
+    expect($this->state->details()->count())->toBe(0)
+        ->and(Cheque::query()->count())->toBe(0)
+        ->and(Deposit::query()->count())->toBe(0)
+        ->and(JournalEntry::query()->count())->toBe(0);
+    app(OpeningBalanceJournalSynchronizer::class)->finalize($this->state);
 
     $maintained = $this->state->refresh()->journalEntry()->with('lines')->first();
     expect($maintained->lines->firstWhere('account_id', $this->bank->id)->debit_cents)->toBe(100000);
@@ -161,6 +188,13 @@ it('creates a deposit in transit as DR Bank / CR OBE with an OBD number', functi
         'amount_cents' => 5000,
     ]);
 
+    depositSync()->update($this->state, $deposit, ['description' => 'Updated daily takings']);
+    expect(Deposit::query()->count())->toBe(0);
+    bankTarget($this->state, $this->bank, 100000);
+    app(OpeningBalanceJournalSynchronizer::class)->finalize($this->state);
+    $deposit = Deposit::query()->sole();
+    expect($deposit->lines->sole()->description)->toBe('Updated daily takings');
+    expect(fn () => depositSync()->remove($this->state, $deposit))->toThrow(RuntimeException::class, 'finalized');
     expect(str_starts_with($deposit->deposit_no, 'OBD-'))->toBeTrue();
     expect($deposit->is_opening_balance)->toBeTrue();
 
@@ -184,6 +218,8 @@ it('carries over two outstanding cheques sharing a number', function () {
     $first = chequeSync()->create($this->state, $data);
     $second = chequeSync()->create($this->state, [...$data, 'amount_cents' => 15000]);
 
+    bankTarget($this->state, $this->bank, 100000);
+    app(OpeningBalanceJournalSynchronizer::class)->finalize($this->state);
     expect($second->id)->not->toBe($first->id)
         ->and(Cheque::query()->where('cheque_no', 'DD')->count())->toBe(2);
 });

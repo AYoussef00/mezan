@@ -49,7 +49,8 @@ class StockAdjustmentPoster
     public function post(StockAdjustment $adjustment): JournalEntry
     {
         return DB::transaction(fn () => AuditMute::silence(function () use ($adjustment) {
-            $adjustment->loadMissing('lines.item', 'company');
+            PostingGuard::lockDraft($adjustment);
+            $adjustment->load('lines.item', 'company');
 
             if ($adjustment->journal_entry_id) {
                 throw AlreadyPostedException::for((int) $adjustment->journal_entry_id);

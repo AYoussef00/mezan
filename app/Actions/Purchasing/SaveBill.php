@@ -10,6 +10,7 @@ use App\Models\Contact;
 use App\Models\PaymentTerm;
 use App\Models\TaxCode;
 use App\Services\Posting\DocumentNumberGenerator;
+use App\Services\Posting\PostingGuard;
 use App\Services\Posting\TaxCalculator;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -52,6 +53,10 @@ final class SaveBill
     public function handle(array $data, ?Bill $bill = null): Bill
     {
         return DB::transaction(function () use ($data, $bill): Bill {
+            if ($bill?->exists) {
+                PostingGuard::lockDraft($bill);
+            }
+
             $company = app('current_company');
             $billType = isset($data['bill_type'])
                 ? BillType::from($data['bill_type'])

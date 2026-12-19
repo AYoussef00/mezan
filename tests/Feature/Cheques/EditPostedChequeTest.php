@@ -11,6 +11,7 @@ use App\Models\JournalLine;
 use App\Models\User;
 use App\Services\Posting\ChequePoster;
 use Livewire\Livewire;
+use Tests\Feature\Accounting\PostedLedger;
 
 beforeEach(function () {
     $this->user = User::factory()->create();
@@ -29,7 +30,7 @@ afterEach(function () {
     app()->forgetInstance('current_company');
 });
 
-function editablePostedCheque(int $cents = 10000): Cheque
+function chequeForEdit(bool $post = false): Cheque
 {
     $cheque = Cheque::create([
         'bank_account_id' => test()->bank->id,
@@ -41,11 +42,13 @@ function editablePostedCheque(int $cents = 10000): Cheque
     $cheque->lines()->create([
         'account_id' => test()->expense->id,
         'description' => 'Service call',
-        'amount_cents' => $cents,
+        'amount_cents' => 10000,
         'line_order' => 0,
     ]);
 
-    app(ChequePoster::class)->post($cheque->fresh('lines'));
+    if ($post) {
+        app(ChequePoster::class)->post($cheque->fresh('lines'));
+    }
 
     return $cheque->fresh('lines');
 }
@@ -70,21 +73,20 @@ function editChequeFormLine(int $accountId, string $amount): array
     ]];
 }
 
-it('opens a posted cheque in the edit form pre-filled', function () {
-    $cheque = editablePostedCheque();
+it('opens a draft cheque in the edit form pre-filled', function () {
+    $cheque = chequeForEdit();
 
     Livewire::test('pages::cheques.form', ['company' => $this->company, 'cheque' => $cheque])
         ->assertSet('cheque_no', '1001')
         ->assertSet('bank_account_id', $this->bank->id)
         ->assertSet('payee_name', 'Acme Services')
         ->assertSet('lines.0.amount', '100.00')
-        ->assertSee('Save changes')
-        ->assertDontSee('Save draft');
+        ->assertSee('Save draft');
 });
 
-it('reposts an edited cheque onto the same journal entry', function () {
-    $cheque = editablePostedCheque();
-    $entryId = $cheque->journal_entry_id;
+it('posts an edited draft cheque to a single journal entry', function () {
+    $cheque = chequeForEdit();
+    expect($cheque->journal_entry_id)->toBeNull();
 
     Livewire::test('pages::cheques.form', ['company' => $this->company, 'cheque' => $cheque])
         ->set('payee_name', 'Acme Services Ltd.')
@@ -95,7 +97,8 @@ it('reposts an edited cheque onto the same journal entry', function () {
 
     $cheque->refresh();
 
-    expect($cheque->journal_entry_id)->toBe($entryId)
+    $entryId = $cheque->journal_entry_id;
+    expect($entryId)->not->toBeNull()
         ->and($cheque->status)->toBe(ChequeStatus::Posted)
         ->and($cheque->amount_cents)->toBe(25000)
         ->and($cheque->payee_name)->toBe('Acme Services Ltd.');
@@ -114,32 +117,21 @@ it('reposts an edited cheque onto the same journal entry', function () {
     expect(JournalEntry::query()->where('source_type', Cheque::class)->where('source_id', $cheque->id)->count())->toBe(1);
 });
 
-it('recomputes the bank balance after a repost', function () {
-    $cheque = editablePostedCheque();
+it('rejects a stale cheque form without moving the bank balance', function (string $action) {
+    $cheque = chequeForEdit();
+    $form = Livewire::test('pages::cheques.form', ['company' => $this->company, 'cheque' => $cheque])
+        ->set('lines', editChequeFormLine($this->expense->id, '150.00'));
+    app(ChequePoster::class)->post($cheque->fresh());
+    $before = PostedLedger::snapshot();
+    $form->call($action)->assertHasErrors('lines');
+    expect(PostedLedger::snapshot())->toBe($before)
+        ->and($cheque->fresh()->status)->toBe(ChequeStatus::Posted)
+        ->and((int) $this->bank->fresh()->balance_cents)->toBe(-10000);
+})->with(['postCheque', 'saveDraft']);
 
-    $opening = (int) $this->bank->fresh()->balance_cents;
-
-    Livewire::test('pages::cheques.form', ['company' => $this->company, 'cheque' => $cheque])
-        ->set('lines', editChequeFormLine($this->expense->id, '150.00'))
-        ->call('postCheque')
-        ->assertHasNoErrors();
-
-    // The cheque grew by $50, so the bank is $50 further down than before.
-    expect((int) $this->bank->fresh()->balance_cents)->toBe($opening - 5000);
-});
-
-it('refuses to save a posted cheque as a draft', function () {
-    $cheque = editablePostedCheque();
-
-    Livewire::test('pages::cheques.form', ['company' => $this->company, 'cheque' => $cheque])
-        ->call('saveDraft')
-        ->assertHasErrors('lines');
-
-    expect($cheque->fresh()->status)->toBe(ChequeStatus::Posted);
-});
-
-it('blocks editing a posted cheque into a locked period and leaves the ledger untouched', function () {
-    $cheque = editablePostedCheque();
+it('blocks posting an edited draft cheque into a locked period and leaves the ledger untouched', function () {
+    $cheque = chequeForEdit();
+    $cheque->update(['amount_cents' => 10000]);
 
     $this->company->forceFill(['lock_date' => now()->addDay()->toDateString()])->save();
     app()->instance('current_company', $this->company->fresh());
@@ -151,24 +143,26 @@ it('blocks editing a posted cheque into a locked period and leaves the ledger un
         ->assertSet('periodLockRetryAction', 'postCheque')
         ->assertNoRedirect();
 
-    // The rewrite rolled back with the failed repost.
+    // The rewrite rolled back with the failed post.
     expect($cheque->fresh()->amount_cents)->toBe(10000)
         ->and($cheque->fresh('lines')->lines->first()->amount_cents)->toBe(10000);
 });
 
 it('still refuses to edit a voided cheque', function () {
-    $cheque = editablePostedCheque();
+    $cheque = chequeForEdit(true);
     app(ChequePoster::class)->void($cheque->fresh());
 
     Livewire::test('pages::cheques.form', ['company' => $this->company, 'cheque' => $cheque->fresh()])
-        ->assertStatus(403);
+        ->assertRedirect(route('cheques.show', [$this->company->slug, $cheque->id]));
 });
 
-it('offers Edit on a posted cheque and hides it once voided', function () {
-    $cheque = editablePostedCheque();
+it('hides Edit on posted and voided cheques and redirects direct edit URLs', function () {
+    $cheque = chequeForEdit(true);
+    $this->get(route('cheques.edit', [$this->company->slug, $cheque->id]))
+        ->assertRedirect(route('cheques.show', [$this->company->slug, $cheque->id]));
 
     Livewire::test('pages::cheques.show', ['company' => $this->company, 'cheque' => $cheque])
-        ->assertSeeHtml(route('cheques.edit', ['company' => $this->company->slug, 'cheque' => $cheque->id]));
+        ->assertDontSeeHtml(route('cheques.edit', ['company' => $this->company->slug, 'cheque' => $cheque->id]));
 
     app(ChequePoster::class)->void($cheque->fresh());
 

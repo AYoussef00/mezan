@@ -1,10 +1,12 @@
 <?php
 
+use App\Actions\Purchasing\SaveVendorCredit;
+use App\Actions\Sales\SaveInvoice;
+use App\Actions\Sales\SaveSalesReceipt;
 use App\Enums\AccountSubtype;
 use App\Enums\BillStatus;
 use App\Enums\BillType;
 use App\Enums\InvoiceStatus;
-use App\Exceptions\Posting\PostingValidationException;
 use App\Models\Account;
 use App\Models\Bill;
 use App\Models\BillPayment;
@@ -17,6 +19,9 @@ use App\Services\Posting\BillPaymentPoster;
 use App\Services\Posting\BillPoster;
 use App\Services\Posting\InvoicePoster;
 use App\Services\Posting\ReceiptPoster;
+use App\Services\Posting\SalesReceiptPoster;
+use App\Services\Posting\VendorCreditPoster;
+use Tests\Feature\Accounting\PostedLedger;
 
 beforeEach(function () {
     $this->company = Company::factory()->create();
@@ -44,7 +49,35 @@ function ledgerTotals(Company $company): array
     return ['dr' => (int) $row->dr, 'cr' => (int) $row->cr];
 }
 
-it('reposts an invoice and the GL ties out to the new total', function () {
+it('locks the final draft, its lines and its posting against stale writers', function (string $action, string $poster) {
+    $sale = $action === SaveSalesReceipt::class;
+    $account = Account::where('subtype', ($sale ? AccountSubtype::Income : AccountSubtype::Expense)->value)->firstOrFail();
+    $data = $sale ? [
+        'contact_id' => Contact::factory()->customer()->create()->id,
+        'receipt_date' => '2026-06-01',
+        'deposit_to_account_id' => Account::where('subtype', AccountSubtype::UndepositedFunds->value)->firstOrFail()->id,
+    ] : [
+        'contact_id' => Contact::factory()->vendor()->create()->id,
+        'vendor_credit_date' => '2026-06-01',
+    ];
+    $data['lines'] = [['account_id' => $account->id, 'quantity' => '1', 'unit_price_cents' => 5000]];
+    $draft = app($action)->handle($data);
+    $edited = app($action)->handle(['memo' => 'Edited draft'] + $data, $draft->fresh());
+    $entry = app($poster)->post($edited);
+    expect($entry->isBalanced())->toBeTrue()
+        ->and($entry->totalDebitsCents())->toBe(5000)
+        ->and($draft->fresh()->journal_entry_id)->toBe($entry->id)
+        ->and($draft->fresh()->memo)->toBe('Edited draft');
+    PostedLedger::assertLocked(fn () => app($action)->handle($data, $draft));
+    PostedLedger::assertLocked(fn () => app($poster)->post($draft));
+    PostedLedger::assertLocked(fn () => app($poster)->repost($draft->fresh()));
+    PostedLedger::assertLocked(fn () => $draft->lines()->sole()->update(['quantity' => 3]));
+})->with([
+    'sales receipt' => [SaveSalesReceipt::class, SalesReceiptPoster::class],
+    'vendor credit' => [SaveVendorCredit::class, VendorCreditPoster::class],
+]);
+
+it('posts the edited draft total once and preserves the GL on a rejected repost', function () {
     $customer = Contact::create(['display_name' => 'Edit Customer', 'is_customer' => true]);
     $income = Account::query()->where('subtype', AccountSubtype::Income->value)->first();
     $ar = Account::query()->where('subtype', AccountSubtype::AccountsReceivable->value)->first();
@@ -66,10 +99,7 @@ it('reposts an invoice and the GL ties out to the new total', function () {
         'line_order' => 0,
     ]);
 
-    app(InvoicePoster::class)->post($invoice);
-    $invoice->refresh();
-
-    expect($ar->fresh()->balance_cents)->toBe(10000);
+    expect($ar->fresh()->balance_cents)->toBe(0);
 
     // Edit: bump amount, swap account stays same, change date
     $invoice->lines()->delete();
@@ -85,7 +115,8 @@ it('reposts an invoice and the GL ties out to the new total', function () {
     ]);
     $invoice->update(['invoice_date' => now()->subDay()->toDateString()]);
 
-    app(InvoicePoster::class)->repost($invoice->fresh('lines'));
+    app(InvoicePoster::class)->post($invoice->fresh('lines'));
+    PostedLedger::assertLocked(fn () => app(InvoicePoster::class)->repost($invoice->fresh('lines')));
 
     $invoice->refresh();
 
@@ -98,7 +129,7 @@ it('reposts an invoice and the GL ties out to the new total', function () {
     expect($totals['dr'])->toBe($totals['cr']); // Always balanced
 });
 
-it('reposting a partly paid invoice down to the amount paid recomputes status (partial → paid)', function () {
+it('requires a second payment to settle a partially paid invoice instead of rewriting its total', function () {
     $customer = Contact::create(['display_name' => 'Paid Customer', 'is_customer' => true]);
     $income = Account::query()->where('subtype', AccountSubtype::Income->value)->first();
     $undep = Account::query()->where('subtype', AccountSubtype::UndepositedFunds->value)->first();
@@ -131,20 +162,17 @@ it('reposting a partly paid invoice down to the amount paid recomputes status (p
 
     expect($invoice->fresh()->status)->toBe(InvoiceStatus::Partial);
 
-    // Edit: reduce total to exactly what was paid — invoice becomes paid
-    $invoice->lines()->delete();
-    $invoice->lines()->create([
-        'account_id' => $income->id, 'description' => 'reduced', 'quantity' => '1',
-        'unit_price_cents' => 5000,
-        'line_subtotal_cents' => 5000, 'line_tax_cents' => 0, 'line_total_cents' => 5000,
-        'line_order' => 0,
-    ]);
-
-    app(InvoicePoster::class)->repost($invoice->fresh('lines'));
+    PostedLedger::assertLocked(fn () => app(SaveInvoice::class)->handle([
+        'contact_id' => $customer->id,
+        'invoice_date' => now()->toDateString(),
+        'lines' => [['account_id' => $income->id, 'quantity' => '1', 'unit_price_cents' => 5000]],
+    ], $invoice->fresh()));
+    expect($invoice->fresh()->amount_paid_cents)->toBe(5000);
+    overpaymentReceipt($customer, 5000, $invoice, now()->toDateString());
 
     $invoice->refresh();
-    expect($invoice->total_cents)->toBe(5000);
-    expect($invoice->amount_paid_cents)->toBe(5000);
+    expect($invoice->total_cents)->toBe(10000);
+    expect($invoice->amount_paid_cents)->toBe(10000);
     expect($invoice->status)->toBe(InvoiceStatus::Paid);
 
     $totals = ledgerTotals($this->company);
@@ -181,16 +209,9 @@ it('refuses to repost a paid invoice below what its receipts applied', function 
     $receipt->applications()->create(['invoice_id' => $invoice->id, 'amount_cents' => 10000]);
     app(ReceiptPoster::class)->post($receipt->fresh('applications'));
 
-    $invoice->lines()->delete();
-    $invoice->lines()->create([
-        'account_id' => $income->id, 'description' => 'reduced', 'quantity' => '1',
-        'unit_price_cents' => 5000,
-        'line_subtotal_cents' => 5000, 'line_tax_cents' => 0, 'line_total_cents' => 5000,
-        'line_order' => 0,
-    ]);
-
-    expect(fn () => app(InvoicePoster::class)->repost($invoice->fresh('lines')))
-        ->toThrow(PostingValidationException::class, 'Receipts have already applied 100.00 to this invoice');
+    $edited = $invoice->fresh('lines');
+    $edited->lines->sole()->line_total_cents = 5000;
+    PostedLedger::assertLocked(fn () => app(InvoicePoster::class)->repost($edited));
 
     // The repost rolled back: the header and the ledger still say 100.00 paid in full.
     $invoice->refresh();
@@ -200,7 +221,7 @@ it('refuses to repost a paid invoice below what its receipts applied', function 
     expect($ar->fresh()->balance_cents)->toBe(0);
 });
 
-it('reposts a receipt and re-applies to invoices correctly', function () {
+it('protects the original receipt and applies a second receipt correctly', function () {
     $customer = Contact::create(['display_name' => 'Recpt Customer', 'is_customer' => true]);
     $income = Account::query()->where('subtype', AccountSubtype::Income->value)->first();
     $undep = Account::query()->where('subtype', AccountSubtype::UndepositedFunds->value)->first();
@@ -232,12 +253,9 @@ it('reposts a receipt and re-applies to invoices correctly', function () {
     expect($invoice->fresh()->amount_paid_cents)->toBe(5000);
     expect($invoice->fresh()->status->value)->toBe('partial');
 
-    // Edit receipt: bump amount and apply more
-    $receipt->update(['amount_cents' => 10000]);
-    $receipt->applications()->delete();
-    $receipt->applications()->create(['invoice_id' => $invoice->id, 'amount_cents' => 10000]);
-
-    app(ReceiptPoster::class)->repost($receipt->fresh('applications'));
+    PostedLedger::assertLocked(fn () => $receipt->fresh()->update(['amount_cents' => 10000]));
+    PostedLedger::assertLocked(fn () => app(ReceiptPoster::class)->repost($receipt->fresh('applications')));
+    overpaymentReceipt($customer, 5000, $invoice, now()->toDateString());
 
     $invoice->refresh();
     expect($invoice->amount_paid_cents)->toBe(10000);
@@ -247,7 +265,7 @@ it('reposts a receipt and re-applies to invoices correctly', function () {
     expect($totals['dr'])->toBe($totals['cr']);
 });
 
-it('reposts a bill and the GL ties out', function () {
+it('posts the edited draft bill and preserves the GL on a rejected repost', function () {
     $vendor = Contact::create(['display_name' => 'Edit Vendor', 'is_vendor' => true]);
     $expense = Account::query()->where('subtype', AccountSubtype::Expense->value)->orderBy('code')->first();
     $ap = Account::query()->where('subtype', AccountSubtype::AccountsPayable->value)->where('is_system', true)->first();
@@ -265,9 +283,7 @@ it('reposts a bill and the GL ties out', function () {
         'line_subtotal_cents' => 5000, 'line_tax_cents' => 0, 'line_total_cents' => 5000,
         'line_order' => 0,
     ]);
-    app(BillPoster::class)->post($bill);
-
-    expect($ap->fresh()->balance_cents)->toBe(5000);
+    expect($ap->fresh()->balance_cents)->toBe(0);
 
     // Edit: bump amount
     $bill->lines()->delete();
@@ -277,7 +293,8 @@ it('reposts a bill and the GL ties out', function () {
         'line_subtotal_cents' => 8000, 'line_tax_cents' => 0, 'line_total_cents' => 8000,
         'line_order' => 0,
     ]);
-    app(BillPoster::class)->repost($bill->fresh('lines'));
+    app(BillPoster::class)->post($bill->fresh('lines'));
+    PostedLedger::assertLocked(fn () => app(BillPoster::class)->repost($bill->fresh('lines')));
 
     $bill->refresh();
     expect($bill->total_cents)->toBe(8000);
@@ -289,7 +306,7 @@ it('reposts a bill and the GL ties out', function () {
     expect($totals['dr'])->toBe($totals['cr']);
 });
 
-it('reposts a bill payment and bills are recomputed from the live application ledger', function () {
+it('protects the original bill payment and settles the balance from a second application', function () {
     $vendor = Contact::create(['display_name' => 'Pay Vendor', 'is_vendor' => true]);
     $expense = Account::query()->where('subtype', AccountSubtype::Expense->value)->orderBy('code')->first();
     $bank = Account::query()->where('subtype', AccountSubtype::Bank->value)->orderBy('code')->first();
@@ -323,12 +340,18 @@ it('reposts a bill payment and bills are recomputed from the live application le
     expect($bill->fresh()->amount_paid_cents)->toBe(5000);
     expect($bill->fresh()->status)->toBe(BillStatus::Partial);
 
-    // Edit payment: pay it in full now
-    $payment->update(['amount_cents' => 20000]);
-    $payment->applications()->delete();
-    $payment->applications()->create(['bill_id' => $bill->id, 'amount_cents' => 20000]);
-
-    app(BillPaymentPoster::class)->repost($payment->fresh('applications'));
+    PostedLedger::assertLocked(fn () => $payment->fresh()->update(['amount_cents' => 20000]));
+    PostedLedger::assertLocked(fn () => app(BillPaymentPoster::class)->repost($payment->fresh('applications')));
+    $second = BillPayment::create([
+        'contact_id' => $vendor->id,
+        'payment_type' => BillType::Vendor,
+        'payment_no' => 'EDIT-PAY-2',
+        'payment_date' => now()->toDateString(),
+        'paid_from_account_id' => $bank->id,
+        'amount_cents' => 15000,
+    ]);
+    $second->applications()->create(['bill_id' => $bill->id, 'amount_cents' => 15000]);
+    app(BillPaymentPoster::class)->post($second->fresh('applications'));
 
     $bill->refresh();
     expect($bill->amount_paid_cents)->toBe(20000);

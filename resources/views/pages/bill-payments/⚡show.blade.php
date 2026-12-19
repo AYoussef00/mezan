@@ -49,6 +49,12 @@ new #[Title('Payment')] class extends Component {
 
 <section class="w-full">
     <x-edit-lock.banner :lock="$this->editLockBanner" />
+    @php
+        $isDraft = $payment->status === BillPaymentStatus::Draft && $payment->journal_entry_id === null && $payment->posted_at === null;
+    @endphp
+    @unless ($isDraft)
+        <x-posted-document-lock />
+    @endunless
 
     <div class="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
@@ -88,7 +94,7 @@ new #[Title('Payment')] class extends Component {
                             {{ $company->jurisdiction->chequeLabel('print') }}
                         </flux:menu.item>
                     @endif
-                    @if ($payment->status !== BillPaymentStatus::Void)
+                    @if ($isDraft)
                         <flux:menu.item icon="pencil" :href="route('bill-payments.edit', ['company' => $company->slug, 'payment' => $payment->id])" wire:navigate data-test="edit-payment-button">
                             {{ __('Edit') }}
                         </flux:menu.item>

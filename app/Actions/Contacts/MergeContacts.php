@@ -7,6 +7,7 @@ use App\Models\Contact;
 use App\Services\Audit\AccountingAuditRecorder;
 use App\Services\Audit\AuditMute;
 use App\Services\Merge\ContactReferenceRegistry;
+use App\Services\Merge\PostedHistory;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -22,9 +23,7 @@ use Illuminate\Validation\ValidationException;
  * operation — handle(loser, survivor) — following the ReverseJournalEntry
  * precedent of an Action whose subject is a relationship between two records.
  *
- * The company lock_date deliberately does NOT block a merge: no GL amounts or
- * dates change — journal lines keep their debits/credits and only their
- * contact dimension moves — so locked-period totals are unaffected.
+ * Posted references block a merge independently of the company lock date.
  */
 final class MergeContacts
 {
@@ -106,6 +105,15 @@ final class MergeContacts
         }
 
         return DB::transaction(function () use ($loser, $survivor): Contact {
+            PostedHistory::guardMerge($loser->company_id, $loser->id, ContactReferenceRegistry::columns());
+            if (DB::table('opening_balance_details as a')
+                ->join('opening_balance_details as b', 'a.opening_balance_state_id', '=', 'b.opening_balance_state_id')
+                ->whereColumn('a.kind', 'b.kind')
+                ->where('a.contact_id', $loser->id)->where('b.contact_id', $survivor->id)->exists()) {
+                throw ValidationException::withMessages([
+                    'merge' => __('Resolve the duplicate draft opening balances before merging these contacts.'),
+                ]);
+            }
             $moved = [];
 
             AuditMute::silence(function () use ($loser, $survivor, &$moved): void {

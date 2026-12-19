@@ -7,8 +7,8 @@ use App\Jobs\ReplayGeneralLedgerImport;
 use App\Models\Account;
 use App\Models\Company;
 use App\Models\DataMigrationRun;
-use App\Services\Migration\ContactLinkBackfiller;
 use App\Services\Migration\Importers\GeneralLedgerReplayImporter;
+use App\Services\Migration\QuickBooksMigrationService;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Storage;
 
@@ -31,7 +31,7 @@ afterEach(function () {
     app()->forgetInstance('current_company');
 });
 
-it('runs the replay job, marks the step complete, and deletes the source file', function () {
+it('validates in the worker and deletes transient uploads without posting until finalization', function () {
     Storage::fake('local');
 
     $bank = Account::withoutGlobalScopes()->where('company_id', $this->company->id)->where('subtype', AccountSubtype::Bank->value)->orderBy('code')->first();
@@ -50,13 +50,18 @@ it('runs the replay job, marks the step complete, and deletes the source file', 
         sourceFormat: 'csv',
         autoCreateAccounts: false,
         linkContactNames: true,
-    ))->handle(app(GeneralLedgerReplayImporter::class), app(ContactLinkBackfiller::class));
+        jobId: app(QuickBooksMigrationService::class)->reserveLedger($this->run, 1),
+    ))->handle(app(GeneralLedgerReplayImporter::class));
 
     $run = $this->run->fresh();
     expect($run->isStepComplete('general_ledger'))->toBeTrue()
-        ->and($run->step_results['general_ledger']['committed'])->toBe(1);
+        ->and($run->step_results['general_ledger']['pending'])->toBe(1)
+        ->and($run->step_results['general_ledger']['committed'])->toBe(0)
+        ->and((int) $bank->fresh()->balance_cents)->toBe(0);
 
     Storage::disk('local')->assertMissing('migrations/gl.csv');
+    $finalized = app(QuickBooksMigrationService::class)->finalize($run);
+    expect($finalized->step_results['general_ledger']['committed'])->toBe(1);
 
     $bank->recomputeBalance();
     expect((int) $bank->balance_cents)->toBe(75000);
@@ -67,6 +72,7 @@ it('reads source files staged on object storage and deletes them there', functio
     // share no filesystem on a multi-container host; only the bucket.
     Storage::fake('local');
     Storage::fake('s3');
+    config(['filesystems.roles.backups' => 's3']);
 
     $bank = Account::withoutGlobalScopes()->where('company_id', $this->company->id)->where('subtype', AccountSubtype::Bank->value)->orderBy('code')->first();
     $income = Account::withoutGlobalScopes()->where('company_id', $this->company->id)->where('subtype', AccountSubtype::Income->value)->orderBy('code')->first();
@@ -85,9 +91,45 @@ it('reads source files staged on object storage and deletes them there', functio
         autoCreateAccounts: false,
         linkContactNames: true,
         disk: 's3',
-    ))->handle(app(GeneralLedgerReplayImporter::class), app(ContactLinkBackfiller::class));
+        jobId: app(QuickBooksMigrationService::class)->reserveLedger($this->run, 1),
+    ))->handle(app(GeneralLedgerReplayImporter::class));
 
-    expect($this->run->fresh()->step_results['general_ledger']['committed'])->toBe(1);
+    expect($this->run->fresh()->step_results['general_ledger']['pending'])->toBe(1);
 
     Storage::disk('s3')->assertMissing('migrations/gl.csv');
+    $finalized = app(QuickBooksMigrationService::class)->finalize($this->run->fresh());
+    expect($finalized->step_results['general_ledger']['committed'])->toBe(1)
+        ->and((int) $bank->fresh()->balance_cents)->toBe(75000);
+});
+
+it('rejects a stale queued upload after abandon and reuse of the company run row', function () {
+    Storage::fake('local');
+    $service = app(QuickBooksMigrationService::class);
+    $job = new ReplayGeneralLedgerImport(
+        $this->company->id, $this->run->id, ['migrations/stale.csv'], 'csv', false, true,
+        jobId: $service->reserveLedger($this->run, 1),
+    );
+    $service->abandon($this->run);
+    $new = $service->startOrResume($this->company, mode: DataMigrationMode::FullHistory);
+    $job->handle(app(GeneralLedgerReplayImporter::class));
+    expect($new->fresh()->step_results)->toBe($new->step_results);
+});
+
+it('blocks finalization during validation and when any file contains errors', function () {
+    Storage::fake('local');
+    $service = app(QuickBooksMigrationService::class);
+    $jobId = $service->reserveLedger($this->run, 2);
+    expect(fn () => $service->finalize($this->run->fresh()))->toThrow(RuntimeException::class);
+    $header = "trans_no,type,date,num,name,memo,account,debit,credit\n";
+    Storage::disk('local')->put('migrations/a.csv', $header."1,JE,2024-01-01,,,,Brand new account,1.00,\n,,,,,,Offset,,1.00\n");
+    Storage::disk('local')->put('migrations/b.csv', $header."2,JE,2024-01-02,,,,Brand new account,1.00,\n,,,,,,Offset,,2.00\n");
+    (new ReplayGeneralLedgerImport(
+        $this->company->id, $this->run->id, ['migrations/a.csv', 'migrations/b.csv'], 'csv', true, true, jobId: $jobId,
+    ))->handle(app(GeneralLedgerReplayImporter::class));
+    $failed = $this->run->fresh();
+    expect($failed->isStepComplete('general_ledger'))->toBeFalse()
+        ->and($failed->step_results['general_ledger']['status'])->toBe('failed')
+        ->and($failed->step_results['general_ledger']['errors'][0]['message'])->toContain('does not balance')
+        ->and(fn () => $service->finalize($failed))->toThrow(RuntimeException::class)
+        ->and(Account::withoutGlobalScopes()->where('company_id', $this->company->id)->where('name', 'Brand new account')->exists())->toBeFalse();
 });

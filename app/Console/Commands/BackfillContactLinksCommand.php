@@ -13,7 +13,7 @@ class BackfillContactLinksCommand extends Command
 
     protected $signature = 'migration:backfill-contact-links {company? : Company ID or slug; all companies when omitted}';
 
-    protected $description = 'Backfill contact_id onto AR/AP journal lines from their source documents so GL-driven statements match the aging.';
+    protected $description = 'Report missing AR/AP contact links without rewriting historical journal lines.';
 
     public function __construct(private ContactLinkBackfiller $backfiller)
     {
@@ -37,7 +37,7 @@ class BackfillContactLinksCommand extends Command
         foreach ($companies as $company) {
             $result = $this->backfiller->backfill($company->id);
 
-            $this->line(sprintf('Company %s — tagged %d journal line(s).', $company->slug, $result['updated']));
+            $this->line(sprintf('Company %s — left %d journal line(s) with missing contact links unchanged.', $company->slug, $result['skipped']));
         }
 
         return self::SUCCESS;

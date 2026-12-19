@@ -16,6 +16,7 @@ use App\Services\Posting\DepositPoster;
 use App\Services\Posting\InvoicePoster;
 use App\Services\Posting\ReceiptPoster;
 use Livewire\Livewire;
+use Tests\Feature\Accounting\PostedLedger;
 
 beforeEach(function () {
     $this->user = User::factory()->create();
@@ -54,15 +55,15 @@ beforeEach(function () {
         'amount_cents' => 15000,
     ]);
     $this->receipt->applications()->create(['invoice_id' => $inv->fresh()->id, 'amount_cents' => 15000]);
-    app(ReceiptPoster::class)->post($this->receipt->fresh('applications'));
 });
 
 afterEach(function () {
     app()->forgetInstance('current_company');
 });
 
-function postedReceiptDeposit(): Deposit
+function receiptDeposit(bool $post = true): Deposit
 {
+    app(ReceiptPoster::class)->post(test()->receipt->fresh('applications'));
     $deposit = Deposit::create([
         'bank_account_id' => test()->bank->id,
         'deposit_no' => 'DEP-EDIT-1',
@@ -76,13 +77,15 @@ function postedReceiptDeposit(): Deposit
         'line_order' => 0,
     ]);
 
-    app(DepositPoster::class)->post($deposit->fresh('lines'));
+    if ($post) {
+        app(DepositPoster::class)->post($deposit->fresh('lines'));
+    }
 
     return $deposit->fresh('lines');
 }
 
-it('opens the edit form pre-filled with the deposit and its included receipt', function () {
-    $deposit = postedReceiptDeposit();
+it('opens the edit form pre-filled with the draft deposit and its included receipt', function () {
+    $deposit = receiptDeposit(false);
 
     Livewire::test('pages::deposits.form', ['company' => $this->company, 'deposit' => $deposit])
         ->assertSet('deposit_no', 'DEP-EDIT-1')
@@ -92,11 +95,9 @@ it('opens the edit form pre-filled with the deposit and its included receipt', f
         ->assertSee('Edit deposit');
 });
 
-it('edits a posted deposit and reposts the GL on the same journal entry', function () {
-    $deposit = postedReceiptDeposit();
-    $entryId = $deposit->journal_entry_id;
-
-    expect($this->bank->fresh()->balance_cents)->toBe(15000);
+it('edits a draft deposit and posts its final amount once', function () {
+    $deposit = receiptDeposit(false);
+    expect($this->bank->fresh()->balance_cents)->toBe(0);
 
     Livewire::test('pages::deposits.form', ['company' => $this->company, 'deposit' => $deposit])
         ->call('addOtherLine')
@@ -110,15 +111,15 @@ it('edits a posted deposit and reposts the GL on the same journal entry', functi
 
     expect($deposit->status)->toBe(DepositStatus::Posted)
         ->and($deposit->amount_cents)->toBe(20000)
-        ->and($deposit->journal_entry_id)->toBe($entryId)
+        ->and($deposit->journal_entry_id)->not->toBeNull()
         ->and($this->bank->fresh()->balance_cents)->toBe(20000);
 });
 
-it('releases a receipt back to Undeposited Funds when removed from the deposit', function () {
-    $deposit = postedReceiptDeposit();
+it('leaves a receipt in Undeposited Funds when removed from the draft deposit', function () {
+    $deposit = receiptDeposit(false);
 
-    expect($this->undep->fresh()->balance_cents)->toBe(0)
-        ->and($this->bank->fresh()->balance_cents)->toBe(15000);
+    expect($this->undep->fresh()->balance_cents)->toBe(15000)
+        ->and($this->bank->fresh()->balance_cents)->toBe(0);
 
     Livewire::test('pages::deposits.form', ['company' => $this->company, 'deposit' => $deposit])
         ->set('availableReceipts.0.included', false)
@@ -137,7 +138,10 @@ it('releases a receipt back to Undeposited Funds when removed from the deposit',
 });
 
 it('blocks editing a deposit whose bank line a completed reconciliation ticked', function () {
-    $deposit = postedReceiptDeposit();
+    $deposit = receiptDeposit(false);
+    $form = Livewire::test('pages::deposits.form', ['company' => $this->company, 'deposit' => $deposit])
+        ->set('memo', 'changed');
+    app(DepositPoster::class)->post($deposit->fresh());
 
     $rec = BankReconciliation::factory()->completed()->create([
         'company_id' => $this->company->id,
@@ -146,45 +150,48 @@ it('blocks editing a deposit whose bank line a completed reconciliation ticked',
     ]);
     claimLinesForReconciliation($rec, $deposit->fresh()->journalEntry);
 
-    Livewire::test('pages::deposits.form', ['company' => $this->company, 'deposit' => $deposit])
-        ->set('memo', 'changed')
-        ->call('save')
+    $before = PostedLedger::snapshot();
+    $form->call('save')
         ->assertHasErrors('deposit')
         ->assertNoRedirect();
 
+    expect(PostedLedger::snapshot())->toBe($before);
     expect($this->bank->fresh()->balance_cents)->toBe(15000);
 });
 
 it('forbids editing a voided deposit', function () {
-    $deposit = postedReceiptDeposit();
+    $deposit = receiptDeposit();
     app(DepositPoster::class)->void($deposit);
 
     Livewire::test('pages::deposits.form', ['company' => $this->company, 'deposit' => $deposit->fresh()])
-        ->assertStatus(403);
+        ->assertRedirect(route('deposits.show', [$this->company->slug, $deposit->id]));
 });
 
-it('shows an Edit button on a posted deposit', function () {
-    $deposit = postedReceiptDeposit();
+it('hides Edit and redirects the owner to the posted deposit', function () {
+    $deposit = receiptDeposit();
+    $this->get(route('deposits.edit', [$this->company->slug, $deposit->id]))
+        ->assertRedirect(route('deposits.show', [$this->company->slug, $deposit->id]));
 
     Livewire::test('pages::deposits.show', ['company' => $this->company, 'deposit' => $deposit])
-        ->assertSeeHtml('data-test="edit-deposit-button"');
+        ->assertDontSeeHtml('data-test="edit-deposit-button"');
 });
 
 it('shows a Duplicate button on the deposit page', function () {
-    $deposit = postedReceiptDeposit();
+    $deposit = receiptDeposit();
 
     Livewire::test('pages::deposits.show', ['company' => $this->company, 'deposit' => $deposit])
         ->assertSeeHtml('data-test="duplicate-deposit-button"');
 });
 
 it('prefills a fresh draft from a source deposit, copying other lines but not receipts', function () {
-    $deposit = postedReceiptDeposit();
+    $deposit = receiptDeposit(false);
     $deposit->lines()->create([
         'account_id' => $this->owner->id,
         'description' => 'Owner top-up',
         'amount_cents' => 5000,
         'line_order' => 1,
     ]);
+    app(DepositPoster::class)->post($deposit->fresh());
 
     $component = Livewire::withQueryParams(['from' => $deposit->id])
         ->test('pages::deposits.form', ['company' => $this->company]);
@@ -222,6 +229,7 @@ it('ignores from= when the source deposit belongs to another company', function 
 it('shows each undeposited receipt\'s payment type after the payer', function () {
     $method = PaymentMethod::query()->where('is_active', true)->firstOrFail();
     $this->receipt->update(['payment_method_id' => $method->id]);
+    app(ReceiptPoster::class)->post($this->receipt->fresh());
 
     Livewire::test('pages::deposits.form', ['company' => $this->company])
         ->assertSet('availableReceipts.0.receipt_id', $this->receipt->id)
@@ -233,6 +241,7 @@ it('shows each undeposited receipt\'s payment type after the payer', function ()
 
 it('shows a dash when an undeposited receipt has no payment type', function () {
     $this->receipt->update(['payment_method_id' => null]);
+    app(ReceiptPoster::class)->post($this->receipt->fresh());
 
     Livewire::test('pages::deposits.form', ['company' => $this->company])
         ->assertSet('availableReceipts.0.payment_method', null)

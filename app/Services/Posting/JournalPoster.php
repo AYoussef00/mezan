@@ -5,6 +5,7 @@ namespace App\Services\Posting;
 use App\Enums\AuditAction;
 use App\Exceptions\Posting\AlreadyPostedException;
 use App\Exceptions\Posting\PeriodLockedException;
+use App\Exceptions\Posting\PostedRecordLockedException;
 use App\Exceptions\Posting\PostingValidationException;
 use App\Exceptions\Posting\UnbalancedJournalException;
 use App\Models\Account;
@@ -41,7 +42,8 @@ class JournalPoster
     public function post(JournalEntry $entry, bool $recompute = true): JournalEntry
     {
         return DB::transaction(function () use ($entry, $recompute) {
-            $entry->loadMissing('lines', 'company');
+            PostingGuard::lock($entry);
+            $entry->load('lines', 'company');
 
             if ($entry->isPosted()) {
                 throw AlreadyPostedException::for((int) $entry->id);
@@ -186,6 +188,10 @@ class JournalPoster
      */
     public function ensurePostedEntryEditable(JournalEntry $entry, CarbonImmutable $newDate): void
     {
+        if ($entry->isPosted()) {
+            throw new PostedRecordLockedException;
+        }
+
         $entry->loadMissing('lines', 'company');
 
         foreach ([CarbonImmutable::parse($entry->entry_date), $newDate] as $date) {

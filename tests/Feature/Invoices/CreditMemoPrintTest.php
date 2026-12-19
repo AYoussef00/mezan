@@ -28,7 +28,7 @@ afterEach(function () {
     app()->forgetInstance('current_company');
 });
 
-function makePostedCreditMemo(object $test): CreditMemo
+function makePostedCreditMemo(object $test, array $line = []): CreditMemo
 {
     $customer = Contact::create([
         'display_name' => 'Chavez, Isaac Jr.',
@@ -45,7 +45,7 @@ function makePostedCreditMemo(object $test): CreditMemo
         'credit_memo_date' => CarbonImmutable::create(2026, 5, 24),
     ]);
 
-    $memo->lines()->create([
+    $memo->lines()->create($line + [
         'account_id' => $test->income->id,
         'tax_code_id' => $test->gst->id,
         'description' => 'Embalming services',
@@ -88,8 +88,7 @@ it('404s when the credit memo belongs to another company', function () {
 });
 
 it('hides the service date line when the service date column is toggled off', function () {
-    $memo = makePostedCreditMemo($this);
-    $memo->lines()->update(['service_date' => CarbonImmutable::create(2026, 5, 20)]);
+    $memo = makePostedCreditMemo($this, ['service_date' => CarbonImmutable::create(2026, 5, 20)]);
     $memo = $memo->fresh()->load('lines.taxCode', 'lines.item', 'contact');
 
     $render = fn (bool $show) => view('pdf.credit-memos.credit-memo', [

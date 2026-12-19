@@ -10,7 +10,9 @@ use App\Models\BillPayment;
 use App\Models\Company;
 use App\Models\CompanyApiKey;
 use App\Models\Contact;
+use App\Services\Posting\BillPaymentPoster;
 use App\Services\Posting\BillPoster;
+use Tests\Feature\Accounting\PostedLedger;
 
 beforeEach(function () {
     $this->company = Company::factory()->create();
@@ -123,16 +125,14 @@ it('edits a draft via update', function () {
         ->assertJsonPath('data.status', 'draft');
 });
 
-it('reposts a posted payment in place via update', function () {
+it('rejects updating or posting a posted payment again', function () {
     $id = $this->postJson('/api/v1/bill-payments', billPaymentPayload(), billPaymentAuthHeader())->json('data.id');
 
-    $this->patchJson("/api/v1/bill-payments/{$id}", billPaymentPayload([
+    PostedLedger::assertConflict(fn () => $this->patchJson("/api/v1/bill-payments/{$id}", billPaymentPayload([
         'amount_cents' => 7000,
         'applications' => [['bill_id' => $this->bill->id, 'amount_cents' => 7000]],
-    ]), billPaymentAuthHeader())
-        ->assertStatus(200)
-        ->assertJsonPath('data.amount_cents', 7000)
-        ->assertJsonPath('data.status', 'posted');
+    ]), billPaymentAuthHeader()));
+    PostedLedger::assertConflict(fn () => $this->postJson("/api/v1/bill-payments/{$id}/post", [], billPaymentAuthHeader()));
 });
 
 it('rejects applications exceeding the payment amount', function () {
@@ -144,13 +144,12 @@ it('rejects applications exceeding the payment amount', function () {
         ->assertJsonValidationErrors('applications');
 });
 
-it('voids a posted payment and restores the bill balance', function () {
+it('requires an explicit void to restore the bill balance', function () {
     $id = $this->postJson('/api/v1/bill-payments', billPaymentPayload(), billPaymentAuthHeader())->json('data.id');
 
-    $this->deleteJson("/api/v1/bill-payments/{$id}", [], billPaymentAuthHeader())
-        ->assertStatus(200)
-        ->assertJsonPath('data.status', 'void');
-
+    PostedLedger::assertConflict(fn () => $this->deleteJson("/api/v1/bill-payments/{$id}", [], billPaymentAuthHeader()));
+    app()->instance('current_company', $this->company);
+    app(BillPaymentPoster::class)->void(BillPayment::findOrFail($id));
     expect(BillPayment::withoutGlobalScopes()->find($id)->status)->toBe(BillPaymentStatus::Void);
     expect(Bill::withoutGlobalScopes()->find($this->bill->id)->status)->toBe(BillStatus::Posted);
 });

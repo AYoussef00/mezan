@@ -24,9 +24,12 @@ use App\Services\Migration\Importers\OpenBillsImporter;
 use App\Services\Migration\Importers\OpenInvoicesImporter;
 use App\Services\Migration\Importers\TrialBalanceImporter;
 use App\Services\Migration\Importers\VendorsImporter;
+use App\Services\Migration\QuickBooksMigrationService;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Storage;
 
 beforeEach(function () {
+    Storage::fake('local');
     $this->company = Company::factory()->create();
     app()->instance('current_company', $this->company);
 
@@ -447,7 +450,9 @@ it('imports open AR invoices and posts them to AR / OBE only', function () {
     $result = app(OpenInvoicesImporter::class)->commit($path, $this->ctx);
 
     expect($result->isOk())->toBeTrue();
-    expect($result->summary['created'])->toBe(2);
+    expect(Invoice::withoutGlobalScopes()->where('company_id', $this->company->id)->count())->toBe(0);
+    $final = app(QuickBooksMigrationService::class)->finalize($this->run->fresh());
+    expect($final->step_results['open_invoices']['created'])->toBe(2);
     expect($result->summary['total_ar_cents'])->toBe(175000);
 
     $invoices = Invoice::withoutGlobalScopes()->where('company_id', $this->company->id)->get();
@@ -486,6 +491,8 @@ it('imports open AP bills and posts to OBE / AP only', function () {
     $result = app(OpenBillsImporter::class)->commit($path, $this->ctx);
 
     expect($result->isOk())->toBeTrue();
+    expect(Bill::withoutGlobalScopes()->where('company_id', $this->company->id)->count())->toBe(0);
+    app(QuickBooksMigrationService::class)->finalize($this->run->fresh());
     $bill = Bill::withoutGlobalScopes()->where('company_id', $this->company->id)->first();
     expect($bill->is_opening_balance)->toBeTrue();
     expect((int) $bill->total_cents)->toBe(42500);
@@ -523,6 +530,9 @@ it('imports inventory opening balance via a stock adjustment with OpeningBalance
     $result = app(InventoryOpeningBalanceImporter::class)->commit($path, $this->ctx);
 
     expect($result->isOk())->toBeTrue();
+    expect(StockAdjustment::withoutGlobalScopes()->where('company_id', $this->company->id)->count())->toBe(0)
+        ->and((float) $item->fresh()->qty_on_hand_cached)->toBe(0.0);
+    app(QuickBooksMigrationService::class)->finalize($this->run->fresh());
     $adj = StockAdjustment::withoutGlobalScopes()->where('company_id', $this->company->id)->first();
     expect($adj)->not->toBeNull();
     expect($adj->reason)->toBe(StockAdjustmentReason::OpeningBalance);
@@ -546,6 +556,8 @@ it('imports fixed assets with cost & accumulated depreciation posting to OBE', f
     $result = app(FixedAssetsImporter::class)->commit($path, $this->ctx);
 
     expect($result->isOk())->toBeTrue();
+    expect(Asset::withoutGlobalScopes()->where('company_id', $this->company->id)->count())->toBe(0);
+    app(QuickBooksMigrationService::class)->finalize($this->run->fresh());
     expect(Asset::withoutGlobalScopes()->where('company_id', $this->company->id)->count())->toBe(1);
 
     $assetAcct->recomputeBalance();
@@ -572,6 +584,8 @@ it('imports a balanced trial balance, plugging any imbalance to OBE', function (
     $result = app(TrialBalanceImporter::class)->commit($path, $this->ctx);
 
     expect($result->isOk())->toBeTrue();
+    expect((int) $bank->fresh()->balance_cents)->toBe(0);
+    app(QuickBooksMigrationService::class)->finalize($this->run->fresh());
     $bank->recomputeBalance();
     expect((int) $bank->balance_cents)->toBe(1250000);
 });
@@ -587,6 +601,7 @@ it('dates the opening trial-balance entry on the conversion date, not today', fu
     $result = app(TrialBalanceImporter::class)->commit($path, $this->ctx);
 
     expect($result->isOk())->toBeTrue();
+    app(QuickBooksMigrationService::class)->finalize($this->run->fresh());
 
     $entry = JournalEntry::withoutGlobalScopes()
         ->where('company_id', $this->company->id)
@@ -612,6 +627,7 @@ it('skips trial-balance rows with zero on both sides without erroring', function
 
     expect($result->hasErrors())->toBeFalse()
         ->and($result->summary['accepted'])->toBe(1);
+    app(QuickBooksMigrationService::class)->finalize($this->run->fresh());
 
     $bank->recomputeBalance();
     expect((int) $bank->balance_cents)->toBe(1250000);

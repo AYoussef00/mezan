@@ -7,6 +7,7 @@ use App\Models\Bill;
 use App\Models\Company;
 use App\Models\CompanyApiKey;
 use App\Models\Contact;
+use Tests\Feature\Accounting\PostedLedger;
 
 beforeEach(function () {
     $this->company = Company::factory()->create();
@@ -107,27 +108,22 @@ it('edits a draft via update', function () {
         ->assertJsonPath('data.status', 'draft');
 });
 
-it('reposts a posted bill in place via update', function () {
+it('rejects updating or posting a posted bill again', function () {
     $id = $this->postJson('/api/v1/bills', billPayload(), billAuthHeader())->json('data.id');
 
-    $this->patchJson("/api/v1/bills/{$id}", billPayload([
+    PostedLedger::assertConflict(fn () => $this->patchJson("/api/v1/bills/{$id}", billPayload([
         'lines' => [[
             'quantity' => '1', 'unit_price_cents' => 12300, 'account_id' => $this->expense->id,
         ]],
-    ]), billAuthHeader())
-        ->assertStatus(200)
-        ->assertJsonPath('data.total_cents', 12300)
-        ->assertJsonPath('data.status', 'posted');
+    ]), billAuthHeader()));
+    PostedLedger::assertConflict(fn () => $this->postJson("/api/v1/bills/{$id}/post", [], billAuthHeader()));
 });
 
-it('voids a posted bill and writes a reversing entry', function () {
+it('does not void a posted bill on delete', function () {
     $id = $this->postJson('/api/v1/bills', billPayload(), billAuthHeader())->json('data.id');
 
-    $this->deleteJson("/api/v1/bills/{$id}", [], billAuthHeader())
-        ->assertStatus(200)
-        ->assertJsonPath('data.status', 'void');
-
-    expect(Bill::withoutGlobalScopes()->find($id)->status)->toBe(BillStatus::Void);
+    PostedLedger::assertConflict(fn () => $this->deleteJson("/api/v1/bills/{$id}", [], billAuthHeader()));
+    expect(Bill::withoutGlobalScopes()->findOrFail($id)->status)->toBe(BillStatus::Posted);
 });
 
 it('deletes a draft bill', function () {

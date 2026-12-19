@@ -42,7 +42,8 @@ class TransferPoster
     public function post(Transfer $transfer): JournalEntry
     {
         return DB::transaction(fn () => AuditMute::silence(function () use ($transfer) {
-            $transfer->loadMissing('fromAccount', 'toAccount', 'company');
+            PostingGuard::lockDraft($transfer);
+            $transfer->load('fromAccount', 'toAccount', 'company');
 
             if ($transfer->journal_entry_id) {
                 throw AlreadyPostedException::for((int) $transfer->journal_entry_id);

@@ -2,7 +2,6 @@
 
 use App\Actions\Sales\SaveCreditMemo;
 use App\Enums\AccountSubtype;
-use App\Enums\BillStatus;
 use App\Enums\InvoiceStatus;
 use App\Models\Account;
 use App\Models\Bill;
@@ -14,6 +13,7 @@ use App\Models\Invoice;
 use App\Models\Item;
 use App\Models\StockLayer;
 use App\Models\StockMovement;
+use App\Services\Posting\BillPoster;
 use App\Services\Posting\CreditMemoPoster;
 use App\Services\Posting\InvoicePoster;
 use App\Services\Reporting\InventoryReportBuilder;
@@ -33,13 +33,14 @@ beforeEach(function () {
 
 afterEach(fn () => app()->forgetInstance('current_company'));
 
-function salesLine(Invoice|CreditMemo $doc, Account $account, int $subtotalCents, float $qty = 1): void
+function salesLine(Invoice|CreditMemo|Bill $doc, Account $account, int $subtotalCents, int $qty = 1, ?Item $item = null): void
 {
     $doc->lines()->create([
         'account_id' => $account->id,
+        'item_id' => $item?->id,
         'description' => 'x',
         'quantity' => (string) $qty,
-        'unit_price_cents' => $subtotalCents,
+        'unit_price_cents' => intdiv($subtotalCents, $qty),
         'line_subtotal_cents' => $subtotalCents,
         'line_tax_cents' => 0,
         'line_total_cents' => $subtotalCents,
@@ -47,21 +48,39 @@ function salesLine(Invoice|CreditMemo $doc, Account $account, int $subtotalCents
     ]);
 }
 
+function reportSale(Contact $customer, string $number, int $cents, ?CarbonImmutable $date = null, ?Item $item = null, int $quantity = 1): Invoice
+{
+    $date ??= CarbonImmutable::now();
+    $invoice = Invoice::create(['contact_id' => $customer->id, 'invoice_no' => $number, 'invoice_date' => $date, 'due_date' => $date]);
+    salesLine($invoice, test()->income, $cents, $quantity, $item);
+    app(InvoicePoster::class)->post($invoice);
+
+    return $invoice->fresh();
+}
+
+function reportPurchase(Contact $vendor, string $number, int $cents): void
+{
+    $bill = Bill::create(['contact_id' => $vendor->id, 'bill_no' => $number, 'bill_date' => CarbonImmutable::now(), 'due_date' => CarbonImmutable::now()]);
+    salesLine($bill, test()->expense, $cents);
+    app(BillPoster::class)->post($bill);
+}
+
 it('sums sales by customer and nets credit memos, excluding drafts and voids', function () {
     $customer = Contact::create(['company_id' => $this->company->id, 'display_name' => 'Acme', 'is_customer' => true]);
 
-    $posted = Invoice::create(['company_id' => $this->company->id, 'contact_id' => $customer->id, 'invoice_no' => 'INV-1', 'invoice_date' => CarbonImmutable::now(), 'due_date' => CarbonImmutable::now(), 'status' => InvoiceStatus::Posted->value]);
-    salesLine($posted, $this->income, 10000);
-
-    $paid = Invoice::create(['company_id' => $this->company->id, 'contact_id' => $customer->id, 'invoice_no' => 'INV-2', 'invoice_date' => CarbonImmutable::now(), 'due_date' => CarbonImmutable::now(), 'status' => InvoiceStatus::Paid->value]);
-    salesLine($paid, $this->income, 5000);
+    reportSale($customer, 'INV-1', 10000);
+    $paid = reportSale($customer, 'INV-2', 5000);
+    overpaymentReceipt($customer, 5000, $paid, now()->toDateString());
+    expect($paid->fresh()->status)->toBe(InvoiceStatus::Paid);
 
     // Draft and void must be ignored.
     $draft = Invoice::create(['company_id' => $this->company->id, 'contact_id' => $customer->id, 'invoice_no' => 'INV-3', 'invoice_date' => CarbonImmutable::now(), 'due_date' => CarbonImmutable::now(), 'status' => InvoiceStatus::Draft->value]);
     salesLine($draft, $this->income, 99999);
+    app(InvoicePoster::class)->void(reportSale($customer, 'INV-4', 8000));
 
-    $credit = CreditMemo::create(['company_id' => $this->company->id, 'contact_id' => $customer->id, 'credit_memo_no' => 'CM-1', 'credit_memo_date' => CarbonImmutable::now(), 'status' => InvoiceStatus::Posted->value]);
+    $credit = CreditMemo::create(['company_id' => $this->company->id, 'contact_id' => $customer->id, 'credit_memo_no' => 'CM-1', 'credit_memo_date' => CarbonImmutable::now()]);
     salesLine($credit, $this->income, 2000);
+    app(CreditMemoPoster::class)->post($credit);
 
     $rows = app(SalesPurchaseReportBuilder::class)->salesByDimension($this->company, $this->start, $this->end, 'contact');
 
@@ -73,8 +92,7 @@ it('sums sales by customer and nets credit memos, excluding drafts and voids', f
 it('sums purchases by vendor netting vendor credits', function () {
     $vendor = Contact::create(['company_id' => $this->company->id, 'display_name' => 'Supplier', 'is_vendor' => true]);
 
-    $bill = Bill::create(['company_id' => $this->company->id, 'contact_id' => $vendor->id, 'bill_no' => 'B-1', 'bill_date' => CarbonImmutable::now(), 'due_date' => CarbonImmutable::now(), 'status' => BillStatus::Posted->value]);
-    $bill->lines()->create(['account_id' => $this->expense->id, 'description' => 'x', 'quantity' => '1', 'unit_price_cents' => 8000, 'line_subtotal_cents' => 8000, 'line_tax_cents' => 0, 'line_total_cents' => 8000, 'line_order' => 0]);
+    reportPurchase($vendor, 'B-1', 8000);
 
     $rows = app(SalesPurchaseReportBuilder::class)->purchasesByDimension($this->company, $this->start, $this->end, 'contact');
 
@@ -120,11 +138,8 @@ it('merges current and prior comparison rows, outer-joined by key', function () 
 it('shows prior-year comparison columns on sales-by-customer and toggles them off', function () {
     $acme = Contact::create(['company_id' => $this->company->id, 'display_name' => 'Acme', 'is_customer' => true, 'is_active' => true]);
 
-    $cur = Invoice::create(['company_id' => $this->company->id, 'contact_id' => $acme->id, 'invoice_no' => 'INV-CUR', 'invoice_date' => CarbonImmutable::now(), 'due_date' => CarbonImmutable::now(), 'status' => InvoiceStatus::Posted->value]);
-    salesLine($cur, $this->income, 10000);
-
-    $prior = Invoice::create(['company_id' => $this->company->id, 'contact_id' => $acme->id, 'invoice_no' => 'INV-PRI', 'invoice_date' => CarbonImmutable::now()->subYear(), 'due_date' => CarbonImmutable::now()->subYear(), 'status' => InvoiceStatus::Posted->value]);
-    salesLine($prior, $this->income, 6000);
+    reportSale($acme, 'INV-CUR', 10000);
+    reportSale($acme, 'INV-PRI', 6000, CarbonImmutable::now()->subYear());
 
     $page = Livewire::test('pages::reports.sales-by-customer', ['company' => $this->company])
         ->assertOk()
@@ -156,11 +171,8 @@ it('compares quantity and amount on sales-by-item with the prior period', functi
     $item = Item::factory()->create(['company_id' => $this->company->id, 'name' => 'Widget']);
     $customer = Contact::create(['company_id' => $this->company->id, 'display_name' => 'Acme', 'is_customer' => true]);
 
-    $cur = Invoice::create(['company_id' => $this->company->id, 'contact_id' => $customer->id, 'invoice_no' => 'INV-CUR', 'invoice_date' => CarbonImmutable::now(), 'due_date' => CarbonImmutable::now(), 'status' => InvoiceStatus::Posted->value]);
-    $cur->lines()->create(['account_id' => $this->income->id, 'item_id' => $item->id, 'description' => 'x', 'quantity' => '5', 'unit_price_cents' => 2000, 'line_subtotal_cents' => 10000, 'line_tax_cents' => 0, 'line_total_cents' => 10000, 'line_order' => 0]);
-
-    $prior = Invoice::create(['company_id' => $this->company->id, 'contact_id' => $customer->id, 'invoice_no' => 'INV-PRI', 'invoice_date' => CarbonImmutable::now()->subYear(), 'due_date' => CarbonImmutable::now()->subYear(), 'status' => InvoiceStatus::Posted->value]);
-    $prior->lines()->create(['account_id' => $this->income->id, 'item_id' => $item->id, 'description' => 'x', 'quantity' => '3', 'unit_price_cents' => 2000, 'line_subtotal_cents' => 6000, 'line_tax_cents' => 0, 'line_total_cents' => 6000, 'line_order' => 0]);
+    reportSale($customer, 'INV-CUR', 10000, CarbonImmutable::now(), $item, 5);
+    reportSale($customer, 'INV-PRI', 6000, CarbonImmutable::now()->subYear(), $item, 3);
 
     Livewire::test('pages::reports.sales-by-item', ['company' => $this->company])
         ->assertOk()
@@ -181,8 +193,7 @@ it('counts a negative-quantity credit memo line as sold on sales by item', funct
     $premium = Item::factory()->create(['company_id' => $this->company->id, 'name' => 'Premium service']);
     $customer = Contact::create(['company_id' => $this->company->id, 'display_name' => 'Acme', 'is_customer' => true]);
 
-    $invoice = Invoice::create(['company_id' => $this->company->id, 'contact_id' => $customer->id, 'invoice_no' => 'INV-1', 'invoice_date' => CarbonImmutable::now(), 'due_date' => CarbonImmutable::now(), 'status' => InvoiceStatus::Posted->value]);
-    $invoice->lines()->create(['account_id' => $this->income->id, 'item_id' => $standard->id, 'description' => 'x', 'quantity' => '2', 'unit_price_cents' => 19500, 'line_subtotal_cents' => 39000, 'line_tax_cents' => 0, 'line_total_cents' => 39000, 'line_order' => 0]);
+    reportSale($customer, 'INV-1', 39000, CarbonImmutable::now(), $standard, 2);
 
     $memo = app(SaveCreditMemo::class)->handle([
         'contact_id' => $customer->id,
@@ -208,8 +219,7 @@ it('counts a negative-quantity credit memo line as sold on sales by item', funct
 it('exports the comparison reports to xlsx and pdf in both single and comparison modes', function () {
     $item = Item::factory()->create(['company_id' => $this->company->id, 'name' => 'Widget']);
     $customer = Contact::create(['company_id' => $this->company->id, 'display_name' => 'Acme', 'is_customer' => true]);
-    $inv = Invoice::create(['company_id' => $this->company->id, 'contact_id' => $customer->id, 'invoice_no' => 'INV-X', 'invoice_date' => CarbonImmutable::now(), 'due_date' => CarbonImmutable::now(), 'status' => InvoiceStatus::Posted->value]);
-    $inv->lines()->create(['account_id' => $this->income->id, 'item_id' => $item->id, 'description' => 'x', 'quantity' => '5', 'unit_price_cents' => 2000, 'line_subtotal_cents' => 10000, 'line_tax_cents' => 0, 'line_total_cents' => 10000, 'line_order' => 0]);
+    reportSale($customer, 'INV-X', 10000, CarbonImmutable::now(), $item, 5);
 
     foreach (['sales-by-customer', 'sales-by-item'] as $page) {
         foreach (['off', 'prior_year'] as $basis) {
@@ -259,11 +269,8 @@ it('filters the sales-by-customer page to a single customer and clears back to a
     $acme = Contact::create(['company_id' => $this->company->id, 'display_name' => 'Acme', 'is_customer' => true, 'is_active' => true]);
     $beta = Contact::create(['company_id' => $this->company->id, 'display_name' => 'Beta Industries', 'is_customer' => true, 'is_active' => true]);
 
-    $invoiceA = Invoice::create(['company_id' => $this->company->id, 'contact_id' => $acme->id, 'invoice_no' => 'INV-A', 'invoice_date' => CarbonImmutable::now(), 'due_date' => CarbonImmutable::now(), 'status' => InvoiceStatus::Posted->value]);
-    salesLine($invoiceA, $this->income, 10000);
-
-    $invoiceB = Invoice::create(['company_id' => $this->company->id, 'contact_id' => $beta->id, 'invoice_no' => 'INV-B', 'invoice_date' => CarbonImmutable::now(), 'due_date' => CarbonImmutable::now(), 'status' => InvoiceStatus::Posted->value]);
-    salesLine($invoiceB, $this->income, 5000);
+    reportSale($acme, 'INV-A', 10000);
+    reportSale($beta, 'INV-B', 5000);
 
     $page = Livewire::test('pages::reports.sales-by-customer', ['company' => $this->company])
         ->assertOk()
@@ -294,11 +301,8 @@ it('filters the purchases-by-vendor page to a single vendor and clears back to a
     $supplier = Contact::create(['company_id' => $this->company->id, 'display_name' => 'Supplier One', 'is_vendor' => true, 'is_active' => true]);
     $other = Contact::create(['company_id' => $this->company->id, 'display_name' => 'Other Vendor', 'is_vendor' => true, 'is_active' => true]);
 
-    $billA = Bill::create(['company_id' => $this->company->id, 'contact_id' => $supplier->id, 'bill_no' => 'B-A', 'bill_date' => CarbonImmutable::now(), 'due_date' => CarbonImmutable::now(), 'status' => BillStatus::Posted->value]);
-    $billA->lines()->create(['account_id' => $this->expense->id, 'description' => 'x', 'quantity' => '1', 'unit_price_cents' => 8000, 'line_subtotal_cents' => 8000, 'line_tax_cents' => 0, 'line_total_cents' => 8000, 'line_order' => 0]);
-
-    $billB = Bill::create(['company_id' => $this->company->id, 'contact_id' => $other->id, 'bill_no' => 'B-B', 'bill_date' => CarbonImmutable::now(), 'due_date' => CarbonImmutable::now(), 'status' => BillStatus::Posted->value]);
-    $billB->lines()->create(['account_id' => $this->expense->id, 'description' => 'x', 'quantity' => '1', 'unit_price_cents' => 3000, 'line_subtotal_cents' => 3000, 'line_tax_cents' => 0, 'line_total_cents' => 3000, 'line_order' => 0]);
+    reportPurchase($supplier, 'B-A', 8000);
+    reportPurchase($other, 'B-B', 3000);
 
     $page = Livewire::test('pages::reports.purchases-by-vendor', ['company' => $this->company])
         ->assertOk()
@@ -352,8 +356,7 @@ it('filters the trial balance by account type', function () {
 it('includes pay-now expenses in purchases by vendor but not by item', function () {
     $vendor = Contact::create(['company_id' => $this->company->id, 'display_name' => 'Direct Supplier', 'is_vendor' => true]);
 
-    $bill = Bill::create(['company_id' => $this->company->id, 'contact_id' => $vendor->id, 'bill_no' => 'B-9', 'bill_date' => CarbonImmutable::now(), 'due_date' => CarbonImmutable::now(), 'status' => BillStatus::Posted->value]);
-    $bill->lines()->create(['account_id' => $this->expense->id, 'description' => 'x', 'quantity' => '1', 'unit_price_cents' => 8000, 'line_subtotal_cents' => 8000, 'line_tax_cents' => 0, 'line_total_cents' => 8000, 'line_order' => 0]);
+    reportPurchase($vendor, 'B-9', 8000);
 
     $expense = Expense::create([
         'company_id' => $this->company->id,

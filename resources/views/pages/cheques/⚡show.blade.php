@@ -127,6 +127,12 @@ new #[Title('Cheque')] class extends Component {
 
 <section class="w-full">
     <x-edit-lock.banner :lock="$this->editLockBanner" />
+    @php
+        $isDraft = $cheque->status === ChequeStatus::Draft && $cheque->journal_entry_id === null && $cheque->posted_at === null;
+    @endphp
+    @unless ($isDraft)
+        <x-posted-document-lock />
+    @endunless
 
     @php($j = $company->jurisdiction)
     <div class="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
@@ -169,7 +175,7 @@ new #[Title('Cheque')] class extends Component {
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
-            @if ($cheque->status !== ChequeStatus::Void)
+            @if ($isDraft)
                 <flux:button variant="primary" class="!hidden lg:!inline-flex" :href="route('cheques.edit', ['company' => $company->slug, 'cheque' => $cheque->id])" wire:navigate data-test="edit-cheque-button">
                     {{ __('Edit') }}
                 </flux:button>
@@ -178,7 +184,7 @@ new #[Title('Cheque')] class extends Component {
             <flux:dropdown align="end">
                 <flux:button icon:trailing="chevron-down" data-test="cheque-actions-menu">{{ __('Actions') }}</flux:button>
                 <flux:menu>
-                    @if ($cheque->status !== ChequeStatus::Void)
+                    @if ($isDraft)
                         <flux:menu.item class="lg:hidden" icon="pencil" :href="route('cheques.edit', ['company' => $company->slug, 'cheque' => $cheque->id])" wire:navigate data-test="edit-cheque-menu-item">
                             {{ __('Edit') }}
                         </flux:menu.item>

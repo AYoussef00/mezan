@@ -11,6 +11,7 @@ use App\Services\Accounting\OpeningBalanceAccountResolver;
 use App\Services\Migration\Csv\CsvParser;
 use App\Services\Migration\ImportContext;
 use App\Services\Migration\ImportResult;
+use App\Services\Migration\QuickBooksMigrationService;
 use App\Services\Posting\BillPoster;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -59,7 +60,9 @@ class OpenBillsImporter implements Importer
 
     public function commit(string $csvPath, ImportContext $ctx): ImportResult
     {
-        return $this->run($csvPath, $ctx, false);
+        return $ctx->isFinalizing()
+            ? $this->run($csvPath, $ctx, false)
+            : app(QuickBooksMigrationService::class)->stage('open_bills', [$csvPath], $ctx);
     }
 
     protected function run(string $csvPath, ImportContext $ctx, bool $dryRun): ImportResult

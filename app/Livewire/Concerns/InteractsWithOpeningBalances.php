@@ -3,14 +3,14 @@
 namespace App\Livewire\Concerns;
 
 use App\Models\OpeningBalanceState;
-use App\Services\OpeningBalances\OpeningBalanceJournalSynchronizer;
+use Closure;
 use Flux\Flux;
 use Illuminate\Support\Facades\Auth;
+use Livewire\Attributes\Computed;
+use RuntimeException;
 
 /**
- * Shared behaviour for the Opening Balances workspace pages: resolves (or
- * creates) the company's one OpeningBalanceState, runs the auto-apply after a
- * mutation, and exposes the Retry action the blocked-apply banner binds to.
+ * Shared owner-only workspace. Draft edits never post to the ledger.
  * The host component must expose `public Company $company` and call
  * {@see resolveObState()} in mount().
  */
@@ -29,39 +29,38 @@ trait InteractsWithOpeningBalances
         );
     }
 
-    /**
-     * Auto-apply after a mutation. Lock errors are recorded on the state and
-     * surfaced by the heading banner rather than failing the save.
-     */
-    protected function applyToBooks(): void
+    public function hydrateInteractsWithOpeningBalances(): void
     {
-        app(OpeningBalanceJournalSynchronizer::class)->applyQuietly($this->obState->refresh());
-        $this->obState->refresh();
+        abort_unless(auth()->user()?->ownsCompany($this->company)
+            && (int) $this->company->id === (int) $this->obState->company_id, 403);
     }
 
-    public function retryApply(): void
+    #[Computed]
+    public function obReadOnly(): bool
     {
-        $this->obState->refresh();
-
-        if ($this->obState->isFinalized()) {
-            return;
-        }
-
-        app(OpeningBalanceJournalSynchronizer::class)->applyQuietly($this->obState);
-        $this->obState->refresh();
-
-        if ($this->obState->apply_error) {
-            Flux::toast(variant: 'danger', text: $this->obState->apply_error);
-        } else {
-            Flux::toast(variant: 'success', text: __('Books updated to match the draft.'));
-        }
+        return $this->obState->readOnlyReason() !== null;
     }
 
-    /** True when edits are allowed; toasts and returns false when finalized. */
+    protected function editDraft(Closure $operation): bool
+    {
+        try {
+            $this->obState->withDraft($operation);
+        } catch (RuntimeException $e) {
+            Flux::toast(variant: 'danger', text: $e->getMessage());
+
+            return false;
+        } finally {
+            $this->obState->refresh();
+            unset($this->obReadOnly);
+        }
+
+        return true;
+    }
+
     protected function obEditable(): bool
     {
-        if ($this->obState->refresh()->isFinalized()) {
-            Flux::toast(variant: 'danger', text: __('Opening balances are finalized. Un-finalize them on the Overview tab first.'));
+        if ($reason = $this->obState->refresh()->readOnlyReason()) {
+            Flux::toast(variant: 'danger', text: $reason);
 
             return false;
         }

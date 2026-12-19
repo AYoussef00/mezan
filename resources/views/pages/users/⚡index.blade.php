@@ -6,6 +6,7 @@ use App\Enums\CompanyRole;
 use App\Enums\Section;
 use App\Enums\SecurityEvent;
 use App\Enums\SubscriptionBillingCycle;
+use App\Livewire\Concerns\ManagesUserAssistant;
 use App\Models\Company;
 use App\Models\Membership;
 use App\Models\SubscriptionPlan;
@@ -23,6 +24,7 @@ use Livewire\Component;
 use Livewire\WithPagination;
 
 new #[Title('Users')] class extends Component {
+    use ManagesUserAssistant;
     use WithPagination;
 
     public Company $company;
@@ -144,21 +146,9 @@ new #[Title('Users')] class extends Component {
         return $this->redirect(route('dashboard', ['company' => $this->company->slug]), navigate: false);
     }
 
-    public function toggleAssistant(int $userId): void
+    protected function assistantTarget(int $userId): User
     {
-        abort_unless(Auth::user()?->can('access-site-admin'), 404);
-
-        $user = $this->companyMember($userId);
-        $enabled = ! $user->assistant_enabled;
-        $user->forceFill(['assistant_enabled' => $enabled])->save();
-        unset($this->users);
-
-        Flux::toast(
-            variant: 'success',
-            text: $enabled
-                ? __('Chat is on for :name.', ['name' => $user->name])
-                : __('Chat is off for :name.', ['name' => $user->name]),
-        );
+        return $this->companyMember($userId);
     }
 
     public function openSidebarAccess(int $userId): void
@@ -539,19 +529,7 @@ new #[Title('Users')] class extends Component {
                             {{ $user->created_at?->timezone(config('app.timezone'))->format('Y-m-d') }}
                         </td>
                         <td class="px-4 py-3 align-top" data-test="user-chat-toggle">
-                            <div class="inline-flex items-center gap-2" wire:key="assistant-toggle-{{ $user->id }}-{{ $user->assistant_enabled ? 'on' : 'off' }}">
-                                <flux:switch
-                                    :checked="$user->assistant_enabled"
-                                    wire:click="toggleAssistant({{ $user->id }})"
-                                    data-test="assistant-enabled-toggle"
-                                    aria-label="{{ $user->assistant_enabled ? __('Chat is on') : __('Chat is off') }}"
-                                />
-                                <span @class([
-                                    'text-xs font-medium',
-                                    'text-emerald-700 dark:text-emerald-400' => $user->assistant_enabled,
-                                    'text-zinc-500' => ! $user->assistant_enabled,
-                                ])>{{ $user->assistant_enabled ? __('On') : __('Off') }}</span>
-                            </div>
+                            @include('pages.admin.partials.user-assistant')
                         </td>
                         <td class="px-4 py-3 align-top text-right" data-test="user-actions-cell">
                             <flux:dropdown align="end">

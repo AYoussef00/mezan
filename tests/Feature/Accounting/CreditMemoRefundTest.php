@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Sales\SaveCreditMemo;
 use App\Enums\AccountSubtype;
 use App\Enums\CompanyRole;
 use App\Enums\CreditMemoStatus;
@@ -17,6 +18,7 @@ use App\Services\Posting\ChequePoster;
 use App\Services\Posting\CreditMemoPoster;
 use App\Services\Posting\ReceiptPoster;
 use Livewire\Livewire;
+use Tests\Feature\Accounting\PostedLedger;
 
 beforeEach(function () {
     $this->user = User::factory()->create();
@@ -408,7 +410,7 @@ it('refuses to void a credit memo with a refund cheque, even an unposted draft',
     expect($memo->fresh()->status)->toBe(CreditMemoStatus::Posted);
 });
 
-it('refuses to edit a refunded credit memo below what was refunded, but allows down to it', function () {
+it('locks a partially refunded credit memo and permits refunding the remaining balance', function () {
     $memo = postedCreditMemo(10000);
 
     Livewire::test('pages::credit-memos.show', ['company' => $this->company, 'credit_memo' => $memo])
@@ -418,11 +420,15 @@ it('refuses to edit a refunded credit memo below what was refunded, but allows d
         ->call('submitRefund');
 
     Livewire::test('pages::credit-memos.form', ['company' => $this->company, 'credit_memo' => $memo->fresh()])
-        ->set('lines.0.unit_price', '50.00')
-        ->set('memo', 'Reduced')
-        ->call('postCreditMemo')
-        ->assertHasErrors('lines')
-        ->assertNoRedirect();
+        ->assertRedirect(route('credit-memos.show', [$this->company->slug, $memo->id]));
+    foreach ([5000, 6000] as $price) {
+        PostedLedger::assertLocked(fn () => app(SaveCreditMemo::class)->handle([
+            'contact_id' => $this->customer->id,
+            'credit_memo_date' => now()->toDateString(),
+            'memo' => 'Reduced',
+            'lines' => [['account_id' => $this->income->id, 'quantity' => '1', 'unit_price_cents' => $price]],
+        ], $memo->fresh()));
+    }
 
     // Nothing saved: header, line and ledger all still carry the 100.00 credit.
     $memo->refresh();
@@ -431,13 +437,14 @@ it('refuses to edit a refunded credit memo below what was refunded, but allows d
         ->and($memo->lines()->sole()->unit_price_cents)->toBe(10000);
     expect($this->customer->fresh()->ar_balance_cents)->toBe(-4000);
 
-    Livewire::test('pages::credit-memos.form', ['company' => $this->company, 'credit_memo' => $memo->fresh()])
-        ->set('lines.0.unit_price', '60.00')
-        ->call('postCreditMemo')
-        ->assertHasNoErrors()
-        ->assertRedirect();
+    Livewire::test('pages::credit-memos.show', ['company' => $this->company, 'credit_memo' => $memo->fresh()])
+        ->call('openRefund')
+        ->set('refundMethod', 'card')
+        ->set('refundAmount', '40.00')
+        ->call('submitRefund')
+        ->assertHasNoErrors();
 
-    expect($memo->fresh()->total_cents)->toBe(6000);
+    expect($memo->fresh()->total_cents)->toBe(10000);
     expect($memo->fresh()->remainingRefundableCents())->toBe(0);
     expect($this->customer->fresh()->ar_balance_cents)->toBe(0);
 });
@@ -451,10 +458,8 @@ it('refuses to repost a credit memo below its refunds even when the Action is sk
         ->set('refundAmount', '60.00')
         ->call('submitRefund');
 
-    $memo->lines()->update(['unit_price_cents' => 5000, 'line_subtotal_cents' => 5000, 'line_total_cents' => 5000]);
-
-    expect(fn () => app(CreditMemoPoster::class)->repost($memo->fresh()))
-        ->toThrow(PostingValidationException::class, '60.00 of this credit memo has already been refunded');
+    PostedLedger::assertLocked(fn () => $memo->lines()->sole()->update(['unit_price_cents' => 5000, 'line_subtotal_cents' => 5000, 'line_total_cents' => 5000]));
+    PostedLedger::assertLocked(fn () => app(CreditMemoPoster::class)->repost($memo->fresh()));
 
     expect($memo->fresh()->total_cents)->toBe(10000);
     expect($this->ar->fresh()->balance_cents)->toBe(-10000);

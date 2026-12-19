@@ -25,12 +25,13 @@ use App\Support\Accounting\ControlAccountRoles;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Reconstructs a native source document (Invoice, Credit Memo, Customer Receipt,
  * Bill, Bill Payment, Deposit, Cheque) from a replayed QuickBooks transaction.
  *
- * The exact QuickBooks journal entry is posted by the caller and passed in; this
+ * The exact QuickBooks journal entry is drafted by the caller and passed in; this
  * service only builds the document "shell" with account-level lines and links it
  * to that entry (document.journal_entry_id ↔ entry.source_type/source_id). It
  * never re-derives the GL, so financial statements are unaffected. Documents whose
@@ -46,7 +47,7 @@ class QuickBooksDocumentReconstructor
     protected array $usedNumbers = [];
 
     /**
-     * Build the document for a posted entry. Returns the created model, or null to
+     * Build the draft document. Returns the created model, or null to
      * leave the transaction as a plain journal entry.
      *
      * @param  array<string, mixed>  $block
@@ -54,6 +55,11 @@ class QuickBooksDocumentReconstructor
      */
     public function build(JournalEntry $entry, array $block, array $resolved, ?int $contactId): ?Model
     {
+        if (DB::transactionLevel() === 0 || $entry->isPosted() || $entry->posted_at !== null || $entry->source_id !== null
+            || $entry->source_type !== 'qbd_import' || ! $entry->wasRecentlyCreated) {
+            throw new \RuntimeException('Document reconstruction requires an unlinked draft journal.');
+        }
+
         $category = $this->category((string) ($block['type'] ?? ''));
 
         if ($category === null) {
@@ -74,17 +80,31 @@ class QuickBooksDocumentReconstructor
         };
 
         if ($document !== null) {
-            // Point the journal entry at the document it now belongs to, and the
-            // document back at its entry, so each is reachable from the other.
+            // Link the draft journal first. Its reverse link is set when the
+            // document is sealed, after all lines and applications exist.
             $entry->forceFill([
                 'source_type' => $document->getMorphClass(),
                 'source_id' => $document->getKey(),
             ])->save();
-
-            $document->forceFill(['journal_entry_id' => $entry->id])->save();
         }
 
         return $document;
+    }
+
+    public function seal(Model $document, JournalEntry $entry): void
+    {
+        if (DB::transactionLevel() === 0 || $entry->isPosted() || $document->status->value !== 'draft'
+            || $entry->source_type !== $document->getMorphClass() || (int) $entry->source_id !== (int) $document->id
+            || (int) $entry->company_id !== (int) $document->company_id) {
+            throw new \RuntimeException('Invalid document or journal for import.');
+        }
+
+        $document->forceFill([
+            'journal_entry_id' => $entry->id,
+            'status' => 'posted',
+            'posted_at' => now(),
+            'posted_by_user_id' => Auth::id(),
+        ])->save();
     }
 
     /**
@@ -120,7 +140,7 @@ class QuickBooksDocumentReconstructor
             return null;
         }
 
-        $key = ($create ? $role : 'match').'|'.mb_strtolower($name);
+        $key = $companyId.'|'.($create ? $role : 'match').'|'.mb_strtolower($name);
 
         if (array_key_exists($key, $this->contactCache)) {
             return $this->contactCache[$key];
@@ -235,15 +255,13 @@ class QuickBooksDocumentReconstructor
             'invoice_no' => $this->docNo($block, $entry, 'INV'),
             'invoice_date' => $entry->entry_date,
             'due_date' => $entry->entry_date,
-            'status' => InvoiceStatus::Posted,
+            'status' => InvoiceStatus::Draft,
             'subtotal_cents' => $subtotal,
             'tax_cents' => $tax,
             'total_cents' => $total,
             'amount_paid_cents' => 0,
             'memo' => $block['memo'] ?? null,
             'is_opening_balance' => false,
-            'posted_at' => now(),
-            'posted_by_user_id' => Auth::id(),
         ]);
 
         $this->writeLines($invoice->lines(), $lines['other'], 'credit_cents');
@@ -265,13 +283,11 @@ class QuickBooksDocumentReconstructor
             'contact_id' => $contactId,
             'credit_memo_no' => $this->docNo($block, $entry, 'CM'),
             'credit_memo_date' => $entry->entry_date,
-            'status' => CreditMemoStatus::Posted,
+            'status' => CreditMemoStatus::Draft,
             'subtotal_cents' => $this->sumDebit($lines['other']),
             'tax_cents' => $this->sumDebit($lines['tax']),
             'total_cents' => $total,
             'memo' => $block['memo'] ?? null,
-            'posted_at' => now(),
-            'posted_by_user_id' => Auth::id(),
         ]);
 
         $this->writeLines($memo->lines(), $lines['other'], 'debit_cents');
@@ -301,9 +317,7 @@ class QuickBooksDocumentReconstructor
             'reference' => $block['num'] ?? null,
             'amount_cents' => $amount,
             'memo' => $block['memo'] ?? null,
-            'status' => ReceiptStatus::Posted,
-            'posted_at' => now(),
-            'posted_by_user_id' => Auth::id(),
+            'status' => ReceiptStatus::Draft,
         ]);
     }
 
@@ -324,15 +338,13 @@ class QuickBooksDocumentReconstructor
             'vendor_reference' => $block['num'] ?? null,
             'bill_date' => $entry->entry_date,
             'due_date' => $entry->entry_date,
-            'status' => BillStatus::Posted,
+            'status' => BillStatus::Draft,
             'subtotal_cents' => $this->sumDebit($lines['other']),
             'tax_cents' => $this->sumDebit($lines['tax']),
             'total_cents' => $total,
             'amount_paid_cents' => 0,
             'memo' => $block['memo'] ?? null,
             'is_opening_balance' => false,
-            'posted_at' => now(),
-            'posted_by_user_id' => Auth::id(),
         ]);
 
         $this->writeLines($bill->lines(), $lines['other'], 'debit_cents');
@@ -359,9 +371,7 @@ class QuickBooksDocumentReconstructor
             'reference' => $block['num'] ?? null,
             'amount_cents' => $amount,
             'memo' => $block['memo'] ?? null,
-            'status' => BillPaymentStatus::Posted,
-            'posted_at' => now(),
-            'posted_by_user_id' => Auth::id(),
+            'status' => BillPaymentStatus::Draft,
         ]);
     }
 
@@ -383,9 +393,7 @@ class QuickBooksDocumentReconstructor
             'deposit_date' => $entry->entry_date,
             'amount_cents' => $amount,
             'memo' => $block['memo'] ?? null,
-            'status' => DepositStatus::Posted,
-            'posted_at' => now(),
-            'posted_by_user_id' => Auth::id(),
+            'status' => DepositStatus::Draft,
         ]);
 
         $order = 0;
@@ -426,9 +434,7 @@ class QuickBooksDocumentReconstructor
             'payee_name' => $block['name'] ?? 'Imported',
             'amount_cents' => $amount,
             'memo' => $block['memo'] ?? null,
-            'status' => ChequeStatus::Posted,
-            'posted_at' => now(),
-            'posted_by_user_id' => Auth::id(),
+            'status' => ChequeStatus::Draft,
         ]);
 
         $order = 0;

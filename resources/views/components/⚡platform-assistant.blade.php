@@ -1,26 +1,62 @@
 <?php
 
+use App\Livewire\Concerns\GuidesOrganizationSetup;
+use App\Models\Company;
 use App\Support\Assistant\PlatformAssistant;
+use App\Support\SiteSettings;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\RateLimiter;
 use Livewire\Attributes\Computed;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 new class extends Component
 {
+    use GuidesOrganizationSetup;
+
     public bool $open = false;
 
     public string $draft = '';
 
+    #[Locked]
     public bool $awaitingReply = false;
 
+    #[Locked]
+    public ?string $screen = null;
+
+    #[Locked]
+    public ?int $workspaceId = null;
+
+    #[Locked]
+    public string $accessKey = '';
+
     /** @var list<array{role: string, content: string, at?: string}> */
+    #[Locked]
     public array $messages = [];
 
     public function mount(): void
     {
-        $stored = session($this->sessionKey(), []);
+        $this->screen = request()->route()?->getName();
+        $this->workspaceId = app()->bound('current_company')
+            ? app('current_company')->id
+            : Auth::user()?->current_company_id;
+        $this->accessKey = $this->workspaceAccess();
+        $this->loadSetup();
+        $this->registeredSlug = session()->pull($this->sessionKey().'.registered');
+        $this->open = $this->open || $this->registeredSlug !== null;
+        // Older unscoped chat history cannot reliably be attributed to a company.
+        session()->forget('platform-assistant.messages.'.$this->assistantUser);
+        foreach (array_keys(session('platform-assistant.'.$this->assistantUser, [])) as $version) {
+            if ((int) $version < $this->generation) {
+                session()->forget('platform-assistant.'.$this->assistantUser.'.'.$version);
+            }
+        }
+        $stored = session($this->threadKey().'.messages', []);
+        if ($this->registeredSlug && $this->workspace()?->slug === $this->registeredSlug) {
+            $stored = [$this->entry('assistant', session()->pull($this->sessionKey().'.success'))];
+            session([$this->threadKey().'.messages' => $stored]);
+        }
         $this->messages = is_array($stored) ? array_values($stored) : [];
 
         $dirty = false;
@@ -54,6 +90,7 @@ new class extends Component
 
     public function clear(): void
     {
+        $this->registeredSlug = null;
         $this->awaitingReply = false;
         $this->draft = '';
         $this->messages = [$this->entry('assistant', $this->welcome())];
@@ -76,6 +113,12 @@ new class extends Component
         }
 
         if (mb_strlen($message) > 1000) {
+            return;
+        }
+
+        if ($this->guiding) {
+            $this->discussSetup($message);
+
             return;
         }
 
@@ -108,7 +151,7 @@ new class extends Component
     {
         $user = Auth::user();
 
-        if ($user === null || ! $user->assistant_enabled || ! $this->awaitingReply) {
+        if ($user === null || ! $user->assistant_enabled || ! $this->awaitingReply || $this->guiding) {
             return;
         }
 
@@ -121,17 +164,14 @@ new class extends Component
         }
 
         $history = array_slice($this->messages, 0, -1);
-        $company = app()->bound('current_company')
-            ? app('current_company')
-            : $user->currentCompany;
-
         $started = microtime(true);
         $answer = $assistant->reply(
             (string) $last['content'],
             $history,
             (string) ($user->locale ?: app()->getLocale()),
-            $company,
+            $this->workspace(),
             $user,
+            $this->screen,
         );
         $wait = max(0, ((int) config('assistant.min_reply_ms', 1100)) / 1000 - (microtime(true) - $started));
         if ($wait > 0) {
@@ -238,12 +278,36 @@ new class extends Component
 
     private function sessionKey(): string
     {
-        return 'platform-assistant.messages.'.(Auth::id() ?? 'guest');
+        return 'platform-assistant.'.$this->assistantUser.'.'.$this->generation;
+    }
+
+    private function workspace(): ?Company
+    {
+        return $this->workspaceId ? Auth::user()->companies()->whereKey($this->workspaceId)->first() : null;
+    }
+
+    private function workspaceAccess(): string
+    {
+        $company = $this->workspace();
+        if (! $company) {
+            return 'none';
+        }
+        $membership = Auth::user()->companyMembership($company);
+
+        return hash('sha256', json_encode([
+            $company->id, $membership?->role, $membership?->sections, $membership?->allowed_sections,
+            SiteSettings::disabledSections(), Auth::user()->site_admin,
+        ]));
+    }
+
+    private function threadKey(): string
+    {
+        return $this->sessionKey().'.'.$this->accessKey;
     }
 
     private function remember(): void
     {
-        session([$this->sessionKey() => $this->messages]);
+        session([$this->threadKey().'.messages' => $this->messages]);
     }
 };
 ?>
@@ -265,12 +329,19 @@ new class extends Component
                 <div class="platform-assistant__brand">
                     <img src="{{ asset(config('brand.logo_dark')) }}" alt="mezan" class="platform-assistant__wordmark">
                     <p id="platform-assistant-title" class="platform-assistant__title">{{ __('mezan assistant') }}</p>
-                    <p class="platform-assistant__subtitle">{{ __('Answers stay inside your signed-in workspace.') }}</p>
+                    <p class="platform-assistant__subtitle">{{ $guiding ? trans('assistant.title') : __('Answers stay inside your signed-in workspace.') }}</p>
                 </div>
                 <div class="platform-assistant__header-actions">
-                    <button type="button" class="platform-assistant__clear" wire:click="clear" data-test="platform-assistant-clear">
-                        {{ __('Clear chat') }}
-                    </button>
+                    @if ($setup)
+                        <button type="button" class="platform-assistant__clear" wire:click="switchGuide">
+                            {{ $guiding ? trans('assistant.pause') : trans('assistant.resume') }}
+                        </button>
+                    @endif
+                    @if (! $guiding)
+                        <button type="button" class="platform-assistant__clear" wire:click="clear" data-test="platform-assistant-clear">
+                            {{ __('Clear chat') }}
+                        </button>
+                    @endif
                     <button type="button" class="platform-assistant__icon-btn" wire:click="close" aria-label="{{ __('Close') }}">
                         <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
                             <path d="M5 5l10 10M15 5L5 15" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
@@ -279,6 +350,9 @@ new class extends Component
                 </div>
             </header>
 
+            @if ($guiding)
+                @include('partials.assistant-setup', ['guide' => $this->guide])
+            @else
             <div
                 class="platform-assistant__thread"
                 dir="{{ \App\Support\Locales::dir() }}"
@@ -308,6 +382,12 @@ new class extends Component
                         </div>
                     @endif
                 @endforeach
+                @if ($registeredSlug)
+                    <nav class="platform-assistant__next">
+                        <a href="{{ route('companies.edit', ['company' => $registeredSlug]) }}">{{ trans('assistant.profile') }}</a>
+                        <a href="{{ route('opening-balances.index', ['company' => $registeredSlug]) }}">{{ __('Opening balances') }}</a>
+                    </nav>
+                @endif
                 <div class="platform-assistant__row platform-assistant__row--in" wire:loading.flex wire:target="reply" data-test="assistant-typing">
                     <div class="platform-assistant__bubble platform-assistant__typing" dir="ltr" aria-label="{{ __('Typing') }}">
                         <span class="platform-assistant__dots"><i></i><i></i><i></i></span>
@@ -351,6 +431,7 @@ new class extends Component
                     </svg>
                 </button>
             </form>
+            @endif
         </section>
     @endif
 
@@ -364,7 +445,10 @@ new class extends Component
         <span class="platform-assistant__launcher-mark" aria-hidden="true">
             <img src="{{ asset(config('brand.logo_mark')) }}" alt="">
         </span>
-        <span>{{ $open ? __('Hide') : __('Assistant') }}</span>
+        <span>{{ $open ? __('Hide') : trans('assistant.label') }}</span>
+        @if (! $open && $setup)
+            <span dir="ltr">{{ $this->guide->score() }}%</span>
+        @endif
     </button>
 
     <style>
@@ -433,8 +517,9 @@ new class extends Component
         }
 
         .platform-assistant__panel {
-            width: min(30rem, calc(100vw - 2rem));
+            width: min(30rem, calc(100vw - 2.5rem));
             height: min(44rem, calc(100vh - 6.25rem));
+            height: min(44rem, calc(100dvh - 6.25rem));
             display: flex;
             flex-direction: column;
             overflow: hidden;
@@ -567,6 +652,23 @@ new class extends Component
 
         .platform-assistant__row--out {
             text-align: end;
+        }
+
+        .platform-assistant__next {
+            display: flex;
+            flex-wrap: wrap;
+            gap: .5rem;
+            margin-block: .5rem;
+        }
+
+        .platform-assistant__next a {
+            color: #076954;
+            background: #fff;
+            border-radius: .75rem;
+            padding: .5rem .75rem;
+            font-size: .86rem;
+            font-weight: 600;
+            text-decoration: underline;
         }
 
         .platform-assistant__bubble {

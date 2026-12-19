@@ -15,7 +15,7 @@ class BackfillReversalForeignMemosCommand extends Command
         {company? : Company ID or slug; all companies when omitted}
         {--dry-run : Report what would change without writing}';
 
-    protected $description = 'Copy the foreign-currency memo onto void and accrual reversal lines written without it, so a voided foreign document leaves no foreign units behind, and re-open the invoices and bills a voided foreign credit had closed.';
+    protected $description = 'Fill missing foreign-currency memos on draft reversals only. Report posted discrepancies without changing them.';
 
     public function __construct(private ReversalForeignMemoBackfiller $backfiller)
     {
@@ -56,19 +56,8 @@ class BackfillReversalForeignMemosCommand extends Command
                 $result['reversals'],
             ));
 
-            if ($dryRun && $result['contacts'] > 0) {
-                $this->line(sprintf(
-                    '  Would then re-check %d customer or vendor balance(s) and re-open any invoice or bill a voided credit had closed.',
-                    $result['contacts'],
-                ));
-            }
-
-            if (! $dryRun && $result['invoices'] + $result['bills'] > 0) {
-                $this->line(sprintf(
-                    '  Re-opened %d invoice(s) and %d bill(s) that a voided credit had closed.',
-                    $result['invoices'],
-                    $result['bills'],
-                ));
+            if ($result['protected'] > 0) {
+                $this->warn(sprintf('  Left %d posted reversal line(s) unchanged. Review the affected balances.', $result['protected']));
             }
 
             if ($result['revaluations'] > 0) {

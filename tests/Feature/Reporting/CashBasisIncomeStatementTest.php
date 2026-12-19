@@ -227,7 +227,6 @@ it('converts a foreign invoice slice at the invoice locked rate', function () {
         'due_date' => $this->p1Start->addDays(32),
         'currency_code' => 'USD',
         'fx_rate' => '1.35',
-        'status' => 'posted',
         'subtotal_cents' => 100000,
         'total_cents' => 100000,
     ]);
@@ -242,6 +241,8 @@ it('converts a foreign invoice slice at the invoice locked rate', function () {
         'line_order' => 0,
     ]);
 
+    $invoice->update(['status' => 'posted']);
+
     $receipt = CustomerReceipt::create([
         'contact_id' => $this->customer->id,
         'receipt_no' => 'RCPT-FX',
@@ -249,10 +250,10 @@ it('converts a foreign invoice slice at the invoice locked rate', function () {
         'amount_cents' => 100000,
         'currency_code' => 'USD',
         'fx_rate' => '1.40',
-        'status' => 'posted',
         'deposit_to_account_id' => Account::query()->where('subtype', AccountSubtype::UndepositedFunds->value)->value('id'),
     ]);
     $receipt->applications()->create(['invoice_id' => $invoice->id, 'amount_cents' => 100000]);
+    $receipt->update(['status' => 'posted']);
 
     $p2 = cashBasisMap($this->company, $this->p2Start, $this->p2End);
 

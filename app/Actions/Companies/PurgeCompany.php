@@ -6,10 +6,12 @@ use App\Models\Attachment;
 use App\Models\Company;
 use App\Models\CompanyBackup;
 use App\Services\Backup\BackupTableRegistry;
+use App\Services\Merge\PostedHistory;
 use App\Support\Storage\StorageDisks;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Permanently destroy an already-soft-deleted company: every row it owns and
@@ -91,7 +93,13 @@ class PurgeCompany
 
         $logoPaths = array_values(array_filter([$company->logo_path, $company->document_logo_path]));
 
-        DB::transaction(function () use ($company, $companyId) {
+        DB::transaction(function () use ($companyId) {
+            $company = Company::withTrashed()->lockForUpdate()->findOrFail($companyId);
+            if (! $company->trashed()) {
+                throw ValidationException::withMessages(['purgeName' => __('Only a deleted organization can be purged.')]);
+            }
+            PostedHistory::guardPurge($companyId);
+
             foreach ($this->purgeOrder() as $table) {
                 // Line tables (invoice_lines, journal_lines, …) carry no
                 // company_id — they cascade from the parent document, which the

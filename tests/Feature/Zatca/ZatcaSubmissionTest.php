@@ -87,8 +87,6 @@ it('builds local TLV QR and XML when a Saudi invoice is processed without CSID',
         'invoice_date' => now()->toDateString(),
         'due_date' => now()->addDays(7)->toDateString(),
         'currency_code' => 'SAR',
-        'status' => InvoiceStatus::Posted,
-        'posted_at' => now(),
     ]);
 
     $invoice->lines()->create([
@@ -102,6 +100,8 @@ it('builds local TLV QR and XML when a Saudi invoice is processed without CSID',
         'line_order' => 0,
     ]);
     $invoice->forceFill([
+        'status' => InvoiceStatus::Posted,
+        'posted_at' => now(),
         'subtotal_cents' => 10000,
         'tax_cents' => 1500,
         'total_cents' => 11500,
@@ -179,8 +179,6 @@ it('reports signed simplified invoices to Fatoora when CSID credentials are conf
         'invoice_date' => now()->toDateString(),
         'due_date' => now()->addDays(7)->toDateString(),
         'currency_code' => 'SAR',
-        'status' => InvoiceStatus::Posted,
-        'posted_at' => now(),
         'subtotal_cents' => 10000,
         'tax_cents' => 1500,
         'total_cents' => 11500,
@@ -196,6 +194,7 @@ it('reports signed simplified invoices to Fatoora when CSID credentials are conf
         'line_order' => 0,
     ]);
 
+    $invoice->forceFill(['status' => InvoiceStatus::Posted, 'posted_at' => now()])->save();
     $result = app(ZatcaSubmissionService::class)->processPostedInvoice($invoice->fresh());
 
     expect($result->zatca_status)->toBe(ZatcaSubmissionStatus::Reported)
@@ -240,8 +239,6 @@ it('clears standard B2B invoices when the buyer has a VAT number', function () {
         'invoice_date' => now()->toDateString(),
         'due_date' => now()->addDays(7)->toDateString(),
         'currency_code' => 'SAR',
-        'status' => InvoiceStatus::Posted,
-        'posted_at' => now(),
         'subtotal_cents' => 10000,
         'tax_cents' => 1500,
         'total_cents' => 11500,
@@ -257,6 +254,7 @@ it('clears standard B2B invoices when the buyer has a VAT number', function () {
         'line_order' => 0,
     ]);
 
+    $invoice->forceFill(['status' => InvoiceStatus::Posted, 'posted_at' => now()])->save();
     $result = app(ZatcaSubmissionService::class)->processPostedInvoice($invoice->fresh());
 
     expect($result->zatca_status)->toBe(ZatcaSubmissionStatus::Cleared)
@@ -278,8 +276,6 @@ it('fails standard invoices when CSID credentials are missing', function () {
         'invoice_date' => now()->toDateString(),
         'due_date' => now()->addDays(7)->toDateString(),
         'currency_code' => 'SAR',
-        'status' => InvoiceStatus::Posted,
-        'posted_at' => now(),
         'subtotal_cents' => 10000,
         'tax_cents' => 1500,
         'total_cents' => 11500,
@@ -295,6 +291,7 @@ it('fails standard invoices when CSID credentials are missing', function () {
         'line_order' => 0,
     ]);
 
+    $invoice->forceFill(['status' => InvoiceStatus::Posted, 'posted_at' => now()])->save();
     $result = app(ZatcaSubmissionService::class)->processPostedInvoice($invoice->fresh());
 
     expect($result->zatca_status)->toBe(ZatcaSubmissionStatus::Failed)

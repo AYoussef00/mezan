@@ -3,9 +3,9 @@
 use App\Actions\Sales\SaveInvoice;
 use App\Actions\Sales\SaveInvoiceTemplate;
 use App\Enums\AccountType;
-use App\Enums\InvoiceStatus;
 use App\Enums\ItemType;
 use App\Exceptions\Posting\PeriodLockedException;
+use App\Livewire\Concerns\EditsDraftDocument;
 use App\Livewire\Concerns\GuardsEditLockedForm;
 use App\Livewire\Concerns\HandlesPeriodLockOverride;
 use App\Models\Account;
@@ -39,6 +39,7 @@ use Livewire\Component;
 
 new #[Title('Invoice')] class extends Component
 {
+    use EditsDraftDocument;
     use GuardsEditLockedForm;
     use HandlesPeriodLockOverride;
 
@@ -132,7 +133,9 @@ new #[Title('Invoice')] class extends Component
         $this->loadFieldVisibility();
 
         if ($invoice && $invoice->exists) {
-            abort_if($invoice->status === InvoiceStatus::Void, 403, 'Voided invoices cannot be edited.');
+            if ($this->redirectIfPosted($invoice, 'invoices.show', 'invoice')) {
+                return;
+            }
 
             $this->invoice = $invoice->load('lines');
             $this->contact_id = $invoice->contact_id;
@@ -684,29 +687,23 @@ new #[Title('Invoice')] class extends Component
 
     public function saveDraft(): void
     {
-        // Disallow "save as draft" once the invoice has been posted — that
-        // would unpost the GL. Use the in-place Save button below instead.
-        if ($this->invoice?->journal_entry_id) {
-            $this->addError('lines', __('This invoice is posted. Use Save to update it in place.'));
-
+        if (! $this->withDraftLock(fn () => $this->persist())) {
             return;
         }
 
-        $this->persist();
         Flux::toast(variant: 'success', text: __('Draft saved.'));
         $this->redirectRoute('invoices.edit', ['company' => $this->company->slug, 'invoice' => $this->invoice->id], navigate: true);
     }
 
     public function postInvoice(InvoicePoster $poster): void
     {
-        $wasPosted = $this->invoice?->journal_entry_id !== null;
-
         try {
-            // Inside the try: SaveInvoice refuses an edit that would drop a paid
-            // invoice below its receipts, and rolls the whole save back.
-            $this->persist();
-
-            $wasPosted ? $poster->repost($this->invoice) : $poster->post($this->invoice);
+            if (! $this->withDraftLock(function () use ($poster): void {
+                $this->persist();
+                $poster->post($this->invoice);
+            })) {
+                return;
+            }
         } catch (PeriodLockedException $e) {
             if (! $this->offerPeriodLockOverride($e, 'postInvoice')) {
                 $this->addError('lines', $e->getMessage());
@@ -719,7 +716,7 @@ new #[Title('Invoice')] class extends Component
             return;
         }
 
-        Flux::toast(variant: 'success', text: $wasPosted ? __('Invoice updated.') : __('Invoice posted.'));
+        Flux::toast(variant: 'success', text: __('Invoice posted.'));
         $this->redirectRoute('invoices.show', ['company' => $this->company->slug, 'invoice' => $this->invoice->id], navigate: true);
     }
 
@@ -1089,8 +1086,7 @@ new #[Title('Invoice')] class extends Component
     /**
      * Credit-limit snapshot for the selected customer, or null when no customer
      * is chosen or they have no credit limit set. "projected" adds this invoice's
-     * total to the customer's current open balance (excluding any amount this
-     * invoice already contributes when editing a posted one).
+     * draft total to the customer's current open balance.
      *
      * @return array{balance: int, limit: int, projected: int, over: bool}|null
      */
@@ -1107,12 +1103,8 @@ new #[Title('Invoice')] class extends Component
             return null;
         }
 
-        $alreadyCounted = ($this->invoice && in_array($this->invoice->status, [InvoiceStatus::Posted, InvoiceStatus::Partial, InvoiceStatus::Paid], true))
-            ? (int) $this->invoice->total_cents
-            : 0;
-
         $balance = (int) $contact->ar_balance_cents;
-        $projected = $balance - $alreadyCounted + (int) $this->totals['total'];
+        $projected = $balance + (int) $this->totals['total'];
         $limit = (int) $contact->credit_limit_cents;
 
         return [
@@ -1526,12 +1518,8 @@ new #[Title('Invoice')] class extends Component
 
             <div class="flex gap-2">
                 <flux:button variant="ghost" type="button" icon="document-duplicate" x-on:click="$flux.modal('save-as-template').show()" data-test="save-as-template-button">{{ __('Save as template') }}</flux:button>
-                @if ($invoice?->journal_entry_id)
-                    <flux:button variant="primary" type="submit" data-test="post-invoice-button">{{ __('Save changes') }}</flux:button>
-                @else
-                    <flux:button variant="filled" type="button" wire:click="saveDraft" data-test="save-draft-button">{{ __('Save draft') }}</flux:button>
-                    <flux:button variant="primary" type="submit" data-test="post-invoice-button">{{ __('Post invoice') }}</flux:button>
-                @endif
+                <flux:button variant="filled" type="button" wire:click="saveDraft" data-test="save-draft-button">{{ __('Save draft') }}</flux:button>
+                <flux:button variant="primary" type="submit" data-test="post-invoice-button">{{ __('Post invoice') }}</flux:button>
             </div>
         </div>
     </form>

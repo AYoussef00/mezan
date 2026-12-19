@@ -6,6 +6,7 @@ use App\Enums\TaxReturnPaymentDirection;
 use App\Enums\TaxReturnPaymentStatus;
 use App\Models\TaxReturnPayment;
 use App\Services\Posting\DocumentNumberGenerator;
+use App\Services\Posting\PostingGuard;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
@@ -67,6 +68,7 @@ final class SaveTaxReturnPayment
             ];
 
             if ($payment && $payment->exists) {
+                PostingGuard::lockDraft($payment);
                 $payment->forceFill($attributes);
                 $payment->recalculateTotal();
                 $payment->save();

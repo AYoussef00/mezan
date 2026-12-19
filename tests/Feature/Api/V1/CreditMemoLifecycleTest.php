@@ -8,6 +8,7 @@ use App\Models\CompanyApiKey;
 use App\Models\Contact;
 use App\Models\CreditMemo;
 use App\Models\JournalLine;
+use Tests\Feature\Accounting\PostedLedger;
 
 beforeEach(function () {
     $this->company = Company::factory()->create();
@@ -94,27 +95,22 @@ it('edits a draft via update', function () {
         ->assertJsonPath('data.status', 'draft');
 });
 
-it('reposts a posted credit memo in place via update', function () {
+it('rejects updating or posting a posted credit memo again', function () {
     $id = $this->postJson('/api/v1/credit-memos', creditMemoPayload(), creditMemoAuthHeader())->json('data.id');
 
-    $this->patchJson("/api/v1/credit-memos/{$id}", creditMemoPayload([
+    PostedLedger::assertConflict(fn () => $this->patchJson("/api/v1/credit-memos/{$id}", creditMemoPayload([
         'lines' => [[
             'quantity' => '1', 'unit_price_cents' => 12300, 'account_id' => $this->income->id,
         ]],
-    ]), creditMemoAuthHeader())
-        ->assertStatus(200)
-        ->assertJsonPath('data.total_cents', 12300)
-        ->assertJsonPath('data.status', 'posted');
+    ]), creditMemoAuthHeader()));
+    PostedLedger::assertConflict(fn () => $this->postJson("/api/v1/credit-memos/{$id}/post", [], creditMemoAuthHeader()));
 });
 
-it('voids a posted credit memo and writes a reversing entry', function () {
+it('does not void a posted credit memo on delete', function () {
     $id = $this->postJson('/api/v1/credit-memos', creditMemoPayload(), creditMemoAuthHeader())->json('data.id');
 
-    $this->deleteJson("/api/v1/credit-memos/{$id}", [], creditMemoAuthHeader())
-        ->assertStatus(200)
-        ->assertJsonPath('data.status', 'void');
-
-    expect(CreditMemo::withoutGlobalScopes()->find($id)->status)->toBe(CreditMemoStatus::Void);
+    PostedLedger::assertConflict(fn () => $this->deleteJson("/api/v1/credit-memos/{$id}", [], creditMemoAuthHeader()));
+    expect(CreditMemo::withoutGlobalScopes()->findOrFail($id)->status)->toBe(CreditMemoStatus::Posted);
 });
 
 it('deletes a draft credit memo', function () {
@@ -151,8 +147,8 @@ it('allows writes with a sales:write key', function () {
         ->assertStatus(201);
 });
 
-it('reposts a negative-quantity line added via update as a credit to its account', function () {
-    $id = $this->postJson('/api/v1/credit-memos', creditMemoPayload(), creditMemoAuthHeader())->json('data.id');
+it('posts a negative-quantity line added via draft update as a credit to its account', function () {
+    $id = $this->postJson('/api/v1/credit-memos', creditMemoPayload(['post' => false]), creditMemoAuthHeader())->json('data.id');
 
     app()->instance('current_company', $this->company);
     $services = Account::query()
@@ -169,6 +165,8 @@ it('reposts a negative-quantity line added via update as a credit to its account
     ]), creditMemoAuthHeader())
         ->assertStatus(200)
         ->assertJsonPath('data.total_cents', 80000)
+        ->assertJsonPath('data.status', 'draft');
+    $this->postJson("/api/v1/credit-memos/{$id}/post", [], creditMemoAuthHeader())->assertOk()
         ->assertJsonPath('data.status', 'posted');
 
     $memo = CreditMemo::query()->withoutGlobalScopes()->findOrFail($id);
@@ -180,7 +178,7 @@ it('reposts a negative-quantity line added via update as a credit to its account
 });
 
 it('rejects an update whose lines net to zero or less and leaves the credit memo as it was', function () {
-    $id = $this->postJson('/api/v1/credit-memos', creditMemoPayload(), creditMemoAuthHeader())->json('data.id');
+    $id = $this->postJson('/api/v1/credit-memos', creditMemoPayload(['post' => false]), creditMemoAuthHeader())->json('data.id');
 
     $this->patchJson("/api/v1/credit-memos/{$id}", creditMemoPayload([
         'lines' => [

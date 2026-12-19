@@ -6,6 +6,7 @@ use App\Concerns\ProfileValidationRules;
 use App\Enums\Section;
 use App\Enums\SecurityEvent;
 use App\Enums\SubscriptionBillingCycle;
+use App\Livewire\Concerns\ManagesUserAssistant;
 use App\Models\Company;
 use App\Models\Membership;
 use App\Models\SubscriptionPlan;
@@ -27,6 +28,7 @@ use Livewire\Component;
 use Livewire\WithPagination;
 
 new #[Title('Site Admin — Users')] class extends Component {
+    use ManagesUserAssistant;
     use ProfileValidationRules;
     use WithPagination;
 
@@ -496,6 +498,11 @@ new #[Title('Site Admin — Users')] class extends Component {
         Flux::toast(variant: 'success', text: __(':name has been disabled.', ['name' => $user->name]));
     }
 
+    protected function assistantTarget(int $userId): User
+    {
+        return $this->authorizedUser($userId);
+    }
+
     /**
      * Re-check the site-admin guard on every mutation and resolve the target.
      *
@@ -674,6 +681,7 @@ new #[Title('Site Admin — Users')] class extends Component {
                     <th class="px-4 py-2 text-left font-medium">{{ __('Status') }}</th>
                     <th class="px-4 py-2 text-left font-medium">{{ __('Plan') }}</th>
                     <th class="px-4 py-2 text-left font-medium">{{ __('2FA') }}</th>
+                    <th class="px-4 py-2 text-left font-medium">{{ trans('assistant.label') }}</th>
                     <th class="px-4 py-2 text-right font-medium">{{ __('Companies') }}</th>
                     <th class="px-4 py-2 text-left font-medium">{{ __('Joined') }}</th>
                     <th class="px-4 py-2 text-right font-medium"><span class="sr-only">{{ __('Actions') }}</span></th>
@@ -715,6 +723,7 @@ new #[Title('Site Admin — Users')] class extends Component {
                                 {{ $user->hasEnabledTwoFactorAuthentication() ? __('On') : __('Off') }}
                             </flux:badge>
                         </td>
+                        <td class="px-4 py-2">@include('pages.admin.partials.user-assistant')</td>
                         <td class="px-4 py-2 text-right font-mono">{{ number_format($user->companies_count) }}</td>
                         <td class="px-4 py-2 text-muted-foreground">{{ $user->created_at?->isoFormat('ll') }}</td>
                         <td class="px-4 py-2 text-right">
@@ -722,7 +731,7 @@ new #[Title('Site Admin — Users')] class extends Component {
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="10" class="px-4 py-8 text-center text-muted-foreground">{{ __('No users found.') }}</td></tr>
+                    <tr><td colspan="11" class="px-4 py-8 text-center text-muted-foreground">{{ __('No users found.') }}</td></tr>
                 @endforelse
             </tbody>
         </table>

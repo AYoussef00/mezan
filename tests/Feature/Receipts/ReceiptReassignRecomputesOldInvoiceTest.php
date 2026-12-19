@@ -13,19 +13,9 @@ use App\Models\ReceiptApplication;
 use App\Services\Posting\InvoicePoster;
 use App\Services\Posting\ReceiptPoster;
 use Livewire\Livewire;
+use Tests\Feature\Accounting\PostedLedger;
 
-/**
- * Reproduces a drift seen in production:
- * a receipt (4200) was re-saved so its single application moved from one
- * invoice to another. SaveReceipt wipes + re-creates the application rows
- * BEFORE ReceiptPoster::repost() runs, and repost() only recomputes the
- * invoices in the receipt's CURRENT applications — so the invoice the receipt
- * USED to apply to keeps its cached amount_paid_cents / status forever.
- *
- * Both callers (API ReceiptController::update and the Livewire receipt form)
- * run SaveReceipt::handle() then ReceiptPoster::repost() in that order; these
- * tests use exactly that order.
- */
+// A posted application used to move between invoices and leave stale paid caches.
 beforeEach(function () {
     $this->company = Company::factory()->create();
     ['plaintext' => $plain] = CompanyApiKey::mint($this->company, 'Test');
@@ -109,7 +99,7 @@ function reassignHeader(CustomerReceipt $receipt, array $applications): array
     ];
 }
 
-it('recomputes the invoice a receipt no longer applies to when SaveReceipt + repost move the application (A -> B)', function () {
+it('requires an explicit void and new receipt to move a posted application from A to B', function () {
     // Receipt of 4200 applied to A, posted.
     $receipt = CustomerReceipt::create([
         'contact_id' => $this->customer->id,
@@ -126,16 +116,11 @@ it('recomputes the invoice a receipt no longer applies to when SaveReceipt + rep
     expect($this->invoiceA->amount_paid_cents)->toBe(4200);
     expect($this->invoiceA->status)->toBe(InvoiceStatus::Partial);
 
-    // Edit the receipt so it applies to B instead — exactly the order the
-    // API controller and Livewire form use: SaveReceipt first, then repost().
-    $receipt = app(SaveReceipt::class)->handle(
-        reassignHeader($receipt->fresh(), [
-            ['invoice_id' => $this->invoiceB->id, 'amount_cents' => 4200],
-        ]),
-        $receipt->fresh(),
-    );
-
-    app(ReceiptPoster::class)->repost($receipt);
+    $data = reassignHeader($receipt->fresh(), [['invoice_id' => $this->invoiceB->id, 'amount_cents' => 4200]]);
+    PostedLedger::assertLocked(fn () => app(SaveReceipt::class)->handle($data, $receipt));
+    app(ReceiptPoster::class)->void($receipt->fresh());
+    $replacement = app(SaveReceipt::class)->handle(['receipt_no' => 'REC-NEW'] + $data);
+    app(ReceiptPoster::class)->post($replacement);
 
     $this->invoiceA->refresh();
     $this->invoiceB->refresh();
@@ -158,12 +143,13 @@ it('recomputes the invoice a receipt no longer applies to when SaveReceipt + rep
     ]);
 });
 
-it('recomputes the old invoice when the application is moved via PATCH /api/v1/receipts/{id} (B -> A, production direction)', function () {
+it('allows PATCH to move the application from B to A only before posting', function () {
     app()->forgetInstance('current_company');
     $headers = ['Authorization' => 'Bearer '.$this->plain];
 
-    // Receipt of 4200 applied to B (the follow-up), posted — B becomes paid.
+    // Draft allocations do not affect either invoice.
     $receiptId = $this->postJson('/api/v1/receipts', [
+        'post' => false,
         'contact_id' => $this->customer->id,
         'receipt_no' => 'REC-B204-B',
         'receipt_date' => '2026-09-04',
@@ -174,12 +160,12 @@ it('recomputes the old invoice when the application is moved via PATCH /api/v1/r
         ],
     ], $headers)
         ->assertStatus(201)
-        ->assertJsonPath('data.status', 'posted')
+        ->assertJsonPath('data.status', 'draft')
         ->json('data.id');
 
     $this->invoiceB->refresh();
-    expect($this->invoiceB->amount_paid_cents)->toBe(4200);
-    expect($this->invoiceB->status)->toBe(InvoiceStatus::Paid);
+    expect($this->invoiceB->amount_paid_cents)->toBe(0);
+    expect($this->invoiceB->status)->toBe(InvoiceStatus::Posted);
 
     // Full-header PATCH that moves the single application from B to A.
     $receipt = CustomerReceipt::withoutGlobalScopes()->findOrFail($receiptId);
@@ -188,9 +174,14 @@ it('recomputes the old invoice when the application is moved via PATCH /api/v1/r
         ['invoice_id' => $this->invoiceA->id, 'amount_cents' => 4200],
     ]), $headers)
         ->assertStatus(200)
-        ->assertJsonPath('data.status', 'posted')
+        ->assertJsonPath('data.status', 'draft')
         ->assertJsonPath('data.applications.0.invoice_id', $this->invoiceA->id)
         ->assertJsonCount(1, 'data.applications');
+
+    $this->postJson("/api/v1/receipts/{$receiptId}/post", [], $headers)->assertOk()->assertJsonPath('data.status', 'posted');
+    PostedLedger::assertConflict(fn () => $this->patchJson("/api/v1/receipts/{$receiptId}", reassignHeader($receipt, [
+        ['invoice_id' => $this->invoiceB->id, 'amount_cents' => 4200],
+    ]), $headers));
 
     $this->invoiceA->refresh();
     $this->invoiceB->refresh();
@@ -230,8 +221,10 @@ it('recomputes the old contact\'s invoice and AR when the receipt moves to anoth
 
     $header = reassignHeader($receipt->fresh(), [['invoice_id' => $invoiceC->id, 'amount_cents' => 4200]]);
     $header['contact_id'] = $other->id;
-    $receipt = app(SaveReceipt::class)->handle($header, $receipt->fresh());
-    app(ReceiptPoster::class)->repost($receipt);
+    PostedLedger::assertLocked(fn () => app(SaveReceipt::class)->handle($header, $receipt->fresh()));
+    app(ReceiptPoster::class)->void($receipt->fresh());
+    $replacement = app(SaveReceipt::class)->handle(['receipt_no' => 'REC-OTHER'] + $header);
+    app(ReceiptPoster::class)->post($replacement);
 
     expect($this->invoiceA->fresh()->amount_paid_cents)->toBe(0);
     expect($this->invoiceA->fresh()->status)->toBe(InvoiceStatus::Posted);
@@ -242,7 +235,7 @@ it('recomputes the old contact\'s invoice and AR when the receipt moves to anoth
     expect($other->fresh()->ar_balance_cents)->toBe(0);
 });
 
-it('heals a stale paid cache on the contact the next time one of its receipts is reposted', function () {
+it('repairs a stale payment projection explicitly without reposting a receipt', function () {
     $receipt = CustomerReceipt::create([
         'contact_id' => $this->customer->id,
         'receipt_no' => 'REC-HEAL',
@@ -256,24 +249,17 @@ it('heals a stale paid cache on the contact the next time one of its receipts is
     // Drift left behind by the old repost: A shows paid with no application.
     Invoice::withoutGlobalScopes()->whereKey($this->invoiceA->id)->update(['amount_paid_cents' => 4200, 'status' => InvoiceStatus::Partial->value]);
 
-    // An unrelated edit to the receipt (same application, new memo)…
-    $receipt = app(SaveReceipt::class)->handle(
+    PostedLedger::assertLocked(fn () => app(SaveReceipt::class)->handle(
         ['memo' => 'unrelated edit'] + reassignHeader($receipt->fresh(), [['invoice_id' => $this->invoiceB->id, 'amount_cents' => 4200]]),
         $receipt->fresh(),
-    );
-    app(ReceiptPoster::class)->repost($receipt);
+    ));
+    expect(app(ReceiptPoster::class)->recomputeDriftedInvoicesForContacts($this->company->id, [$this->customer->id]))->toBe(1);
 
-    // …is enough to put A right.
     expect($this->invoiceA->fresh()->amount_paid_cents)->toBe(0);
     expect($this->invoiceA->fresh()->status)->toBe(InvoiceStatus::Posted);
     expect($this->invoiceB->fresh()->status)->toBe(InvoiceStatus::Paid);
 });
 
-/*
- * The web form. Its save is one transaction: a repost the poster refuses
- * leaves the applications untouched. And re-entering the amount on a receipt
- * that already has a distribution must not move the money by due date.
- */
 function reassignFormFor(Company $company, ?CustomerReceipt $receipt = null)
 {
     return Livewire::test('pages::receipts.form', array_filter(['company' => $company, 'receipt' => $receipt]));
@@ -289,7 +275,7 @@ function reassignRowIndex(array $applyTable, int $invoiceId): int
     throw new RuntimeException("invoice {$invoiceId} not in the apply table");
 }
 
-it('rolls the application rewrite back when the form\'s repost is refused', function () {
+it('rejects a stale form before it can rewrite a posted application', function () {
     $receipt = CustomerReceipt::create([
         'contact_id' => $this->customer->id,
         'receipt_no' => 'REC-FORM',
@@ -298,17 +284,14 @@ it('rolls the application rewrite back when the form\'s repost is refused', func
         'amount_cents' => 4200,
     ]);
     $receipt->applications()->create(['invoice_id' => $this->invoiceA->id, 'amount_cents' => 4200]);
-    app(ReceiptPoster::class)->post($receipt->fresh('applications'));
-
-    // Close the period the receipt sits in, so repost() throws.
-    $this->company->update(['lock_date' => '2026-09-30']);
-
     $form = reassignFormFor($this->company, $receipt->fresh());
     $table = $form->get('applyTable');
     $form->set('applyTable.'.reassignRowIndex($table, $this->invoiceA->id).'.apply', '0.00')
-        ->set('applyTable.'.reassignRowIndex($table, $this->invoiceB->id).'.apply', '42.00')
-        ->call('save')
-        ->assertHasErrors('amount');
+        ->set('applyTable.'.reassignRowIndex($table, $this->invoiceB->id).'.apply', '42.00');
+    app(ReceiptPoster::class)->post($receipt->fresh('applications'));
+    $before = PostedLedger::snapshot();
+    $form->call('save')->assertHasErrors('amount');
+    expect(PostedLedger::snapshot())->toBe($before);
 
     expect($receipt->fresh()->applications->pluck('invoice_id')->all())->toBe([$this->invoiceA->id]);
     expect($this->invoiceA->fresh()->amount_paid_cents)->toBe(4200);
@@ -325,7 +308,6 @@ it('keeps an explicit distribution when the amount is re-entered, and still auto
     ]);
     // Applied to B, the later-due invoice — auto-apply by due date would pick A.
     $receipt->applications()->create(['invoice_id' => $this->invoiceB->id, 'amount_cents' => 4200]);
-    app(ReceiptPoster::class)->post($receipt->fresh('applications'));
 
     $form = reassignFormFor($this->company, $receipt->fresh());
     $table = $form->get('applyTable');
@@ -365,7 +347,7 @@ it('keeps auto-applying a fresh receipt as the amount is typed and corrected', f
         ->assertSet("applyTable.{$b}.apply", '42.00');
 });
 
-it('voids a moved receipt cleanly on both invoices', function () {
+it('voids a receipt reassigned in draft cleanly on both invoices', function () {
     $receipt = CustomerReceipt::create([
         'contact_id' => $this->customer->id,
         'receipt_no' => 'REC-VOID',
@@ -374,13 +356,11 @@ it('voids a moved receipt cleanly on both invoices', function () {
         'amount_cents' => 4200,
     ]);
     $receipt->applications()->create(['invoice_id' => $this->invoiceA->id, 'amount_cents' => 4200]);
-    app(ReceiptPoster::class)->post($receipt->fresh('applications'));
-
     $receipt = app(SaveReceipt::class)->handle(
         reassignHeader($receipt->fresh(), [['invoice_id' => $this->invoiceB->id, 'amount_cents' => 4200]]),
         $receipt->fresh(),
     );
-    app(ReceiptPoster::class)->repost($receipt);
+    app(ReceiptPoster::class)->post($receipt);
     expect($this->invoiceB->fresh()->status)->toBe(InvoiceStatus::Paid);
 
     app(ReceiptPoster::class)->void($receipt->fresh(['applications.invoice', 'journalEntry']));

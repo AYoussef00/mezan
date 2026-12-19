@@ -22,7 +22,7 @@ use Livewire\WithFileUploads;
 
 new #[Title('Opening vendor balances')] class extends Component {
     use ImportsCsvList {
-        runImport as baseRunImport;
+        runImport as protected baseRunImport;
     }
     use InteractsWithOpeningBalances;
     use WithFileUploads;
@@ -87,7 +87,9 @@ new #[Title('Opening vendor balances')] class extends Component {
             ->get()
             ->groupBy('contact_id');
 
-        return $vendors->map(function (Contact $contact) use ($bills, $credits) {
+        $drafts = $this->obState->details()->where('kind', 'ap')->get()->keyBy('contact_id');
+
+        return $vendors->map(function (Contact $contact) use ($drafts, $bills, $credits) {
             $docs = collect($bills->get($contact->id, collect()))
                 ->map(fn ($b) => ['label' => $b->bill_no, 'kind' => 'bill'])
                 ->merge(collect($credits->get($contact->id, collect()))->map(fn ($c) => ['label' => $c->vendor_credit_no, 'kind' => 'vendor credit']));
@@ -95,12 +97,12 @@ new #[Title('Opening vendor balances')] class extends Component {
             $net = (int) collect($bills->get($contact->id, collect()))->sum('total_cents')
                 - (int) collect($credits->get($contact->id, collect()))->sum('total_cents');
 
+            $draft = $drafts->get($contact->id);
+            if ($draft && $docs->isEmpty()) {
+                $net = $draft->amount_cents;
+            }
             $this->bal[$contact->id] ??= $net === 0 ? '' : Money::fromCents($net)->toDecimalString();
-
-            // One live document: the cell edits its number. None (or several
-            // pending consolidation): the cell holds the name for the document
-            // the next balance will create.
-            $this->doc[$contact->id] ??= $docs->count() === 1 ? (string) $docs->first()['label'] : '';
+            $this->doc[$contact->id] ??= $docs->count() === 1 ? (string) $docs->first()['label'] : (string) $draft?->document_no;
 
             return [
                 'contact' => $contact,
@@ -246,7 +248,7 @@ new #[Title('Opening vendor balances')] class extends Component {
 
     <div class="mb-4 flex items-center justify-between gap-3">
         <flux:input icon="magnifying-glass" wire:model.live.debounce.300ms="search" :placeholder="__('Search vendors…')" class="max-w-72" />
-        <flux:button icon="arrow-up-tray" wire:click="openImport" :disabled="$obState->isFinalized()" data-test="ob-ap-import-button">{{ __('Import') }}</flux:button>
+        <flux:button icon="arrow-up-tray" wire:click="openImport" :disabled="$this->obReadOnly" data-test="ob-ap-import-button">{{ __('Import') }}</flux:button>
     </div>
 
     <flux:card>
@@ -272,18 +274,18 @@ new #[Title('Opening vendor balances')] class extends Component {
                                 <flux:input
                                     wire:model.live.blur="doc.{{ $row['contact']->id }}"
                                     :placeholder="__('Auto')"
-                                    :disabled="$obState->isFinalized() || $row['docs']->count() > 1"
+                                    :disabled="$this->obReadOnly || $row['docs']->count() > 1"
                                     data-test="ob-ap-doc-{{ $row['contact']->id }}"
                                 />
                                 @if ($row['docs']->count() > 1)
                                     <div class="mt-1 text-xs text-muted-foreground">
                                         {{ $row['docs']->map(fn ($d) => $d['label'])->join(', ') }}
-                                        <flux:badge size="sm" color="amber" class="ms-1">{{ __('saving consolidates') }}</flux:badge>
+                                        <flux:badge size="sm" color="amber" class="ms-1">{{ __('posted documents') }}</flux:badge>
                                     </div>
                                 @endif
                             </td>
                             <td class="py-1.5">
-                                <x-amount-input model="bal.{{ $row['contact']->id }}" modifiers=".live.blur" placeholder="0.00" class="text-right" :disabled="$obState->isFinalized()" data-test="ob-ap-balance-{{ $row['contact']->id }}" />
+                                <x-amount-input model="bal.{{ $row['contact']->id }}" modifiers=".live.blur" placeholder="0.00" class="text-right" :disabled="$this->obReadOnly" data-test="ob-ap-balance-{{ $row['contact']->id }}" />
                             </td>
                         </tr>
                     @endforeach
@@ -307,7 +309,7 @@ new #[Title('Opening vendor balances')] class extends Component {
                         <td></td>
                         <td class="py-1 text-right tabular-nums" data-test="ob-ap-target">{{ $this->money(-$this->footer['target']) }}</td>
                     </tr>
-                    @php($variance = (-$this->footer['target']) - (-$this->footer['gl']))
+                    @php($variance = (-$this->footer['target']) - (-$this->footer['projected']))
                     <tr class="{{ $variance === 0 ? 'text-emerald-600' : 'text-amber-600' }} font-medium">
                         <td class="py-1 pr-3">{{ __('Still to explain') }}</td>
                         <td></td>
@@ -321,7 +323,7 @@ new #[Title('Opening vendor balances')] class extends Component {
     <x-csv-import-modal
         name="ob-ap-import"
         :template-url="route('opening-balances.template', ['company' => $company->slug, 'step' => 'vendor_balances'])"
-        :subtitle="__('Net opening balance per vendor — use a minus sign for a vendor credit. The optional document_no column names the opening document; leave it blank for an auto-generated number. Re-importing corrected figures updates the same opening documents.')"
+        :subtitle="__('Net opening balance per vendor — use a minus sign for a vendor credit. The optional document_no column names the opening document; leave it blank for an auto-generated number. Re-importing corrected figures updates only the unposted draft.')"
         :preview-rows="$importPreviewRows"
         :row-errors="$importErrors"
         :summary="$importSummary"

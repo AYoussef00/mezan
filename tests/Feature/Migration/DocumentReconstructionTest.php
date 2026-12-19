@@ -24,8 +24,11 @@ use App\Services\Migration\Importers\GeneralLedgerReplayImporter;
 use App\Services\Migration\QuickBooksDocumentReconstructor;
 use App\Services\Migration\QuickBooksMigrationService;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 beforeEach(function () {
+    Storage::fake('local');
     $this->company = Company::factory()->create();
     app()->instance('current_company', $this->company);
 
@@ -59,7 +62,14 @@ beforeEach(function () {
         reconstructDocuments: true,
     );
 
-    $this->import = fn (string $csv) => app(GeneralLedgerReplayImporter::class)->commit([reconCsvFile($csv)], $this->ctx);
+    $this->import = function (string $csv) {
+        $staged = app(GeneralLedgerReplayImporter::class)->commit([reconCsvFile($csv)], $this->ctx);
+        expect($staged->errors)->toBe([])
+            ->and($staged->summary['committed'])->toBe(0)
+            ->and(JournalEntry::withoutGlobalScopes()->where('company_id', $this->company->id)->count())->toBe(0);
+
+        return app(QuickBooksMigrationService::class)->finalize($this->run->fresh());
+    };
 });
 
 afterEach(function () {
@@ -88,6 +98,11 @@ it('reconstructs an invoice with its journal entry and account-level line', func
         ->and($invoice->status)->toBe(InvoiceStatus::Posted)
         ->and($invoice->journal_entry_id)->not->toBeNull()
         ->and($invoice->lines)->toHaveCount(1);
+
+    $entry = JournalEntry::withoutGlobalScopes()->findOrFail($invoice->journal_entry_id);
+    expect($entry->source_type)->toBe($invoice->getMorphClass())
+        ->and((int) $entry->source_id)->toBe($invoice->id)
+        ->and($entry->isPosted())->toBeTrue();
 
     $this->ar->recomputeBalance();
     expect((int) $this->ar->balance_cents)->toBe(100000);
@@ -160,6 +175,33 @@ it('reconstructs a bill and a bill payment applied to it', function () {
         ->and($bill->fresh()->status)->toBe(BillStatus::Paid);
 });
 
+it('only settles documents from the same replay, even when payment arrives first', function () {
+    $unrelated = Invoice::withoutGlobalScopes()->create([
+        'company_id' => $this->company->id,
+        'contact_id' => $this->customer->id,
+        'invoice_no' => 'UNRELATED',
+        'invoice_date' => '2023-01-01',
+        'due_date' => '2023-01-31',
+        'status' => InvoiceStatus::Draft,
+        'subtotal_cents' => 100000,
+        'total_cents' => 100000,
+        'amount_paid_cents' => 0,
+    ]);
+    $before = $unrelated->fresh()->toArray();
+    ($this->import)(
+        "trans_no,type,date,num,name,memo,account,debit,credit\n"
+        ."1,Payment,2024-02-01,,Acme Co,,{$this->bank->name},600.00,\n"
+        .",,,,,,{$this->ar->name},,600.00\n"
+        ."2,Invoice,2024-01-01,NEW,Acme Co,,{$this->ar->name},1000.00,\n"
+        .",,,,,,{$this->income->name},,1000.00\n"
+    );
+    $imported = Invoice::withoutGlobalScopes()->where('company_id', $this->company->id)->where('invoice_no', 'NEW')->sole();
+    expect($unrelated->fresh()->toArray())->toBe($before)
+        ->and(DB::table('receipt_applications')->where('invoice_id', $unrelated->id)->exists())->toBeFalse()
+        ->and($imported->status)->toBe(InvoiceStatus::Partial)
+        ->and($imported->amount_paid_cents)->toBe(60000);
+});
+
 it('reconstructs a cheque, a deposit and a credit memo', function () {
     ($this->import)(
         "trans_no,type,date,num,name,memo,account,debit,credit\n"
@@ -211,6 +253,8 @@ it('reconstructs an invoice using the journal name, creating the customer when u
     $invoice = Invoice::withoutGlobalScopes()->where('company_id', $this->company->id)->first();
     expect($invoice)->not->toBeNull()
         ->and($invoice->contact_id)->toBe($created->id);
+    expect(JournalEntry::withoutGlobalScopes()->findOrFail($invoice->journal_entry_id)
+        ->lines()->where('account_id', $this->ar->id)->sole()->contact_id)->toBe($created->id);
 });
 
 it('reconstructs a deposit tying each undeposited-funds line to its customer', function () {
@@ -263,27 +307,37 @@ it('uniquifies duplicate QuickBooks document numbers', function () {
         ->and($invoices[1]->invoice_no)->toBe('32/96-2');
 });
 
-it('still posts the journal entry when document reconstruction fails', function () {
-    // Reconstruction is best-effort: whatever goes wrong building the document,
-    // the replayed GL entry has to survive it. Stand in a reconstructor that
-    // throws, so the test exercises the guarantee rather than one instance of it.
+it('rolls back the complete batch on reconstruction failure and can retry the same staged source', function () {
     $this->mock(QuickBooksDocumentReconstructor::class)
         ->shouldReceive('build')
-        ->andThrow(new RuntimeException('reconstruction failed'));
+        ->twice()
+        ->andReturnUsing(function ($entry, $block) {
+            if ($block['type'] === 'Cheque') {
+                throw new RuntimeException('reconstruction failed');
+            }
 
-    ($this->import)(
+            return null;
+        });
+
+    expect(fn () => ($this->import)(
         "trans_no,type,date,num,name,memo,account,debit,credit\n"
+        ."0a,General Journal,2024-04-01,,,,{$this->expense->name},10.00,\n"
+        .",,,,,,{$this->bank->name},,10.00\n"
         ."1,Cheque,2024-05-01,999,Telus,,{$this->expense->name},200.00,\n"
         .",,,,,,{$this->bank->name},,200.00\n"
-    );
+    ))->toThrow(RuntimeException::class, 'reconstruction failed');
 
-    // No cheque document (reconstruction failed), but the GL entry still posted.
-    expect(Cheque::withoutGlobalScopes()->where('company_id', $this->company->id)->count())->toBe(0);
-    $this->bank->recomputeBalance();
-    expect((int) $this->bank->balance_cents)->toBe(-20000); // bank credited $200
+    expect(Cheque::withoutGlobalScopes()->where('company_id', $this->company->id)->count())->toBe(0)
+        ->and(JournalEntry::withoutGlobalScopes()->where('company_id', $this->company->id)->count())->toBe(0)
+        ->and($this->run->fresh()->status)->toBe(DataMigrationStatus::InProgress)
+        ->and((int) $this->bank->fresh()->balance_cents)->toBe(0);
+    app()->forgetInstance(QuickBooksDocumentReconstructor::class);
+    app(QuickBooksMigrationService::class)->finalize($this->run->fresh());
+    expect((int) $this->bank->fresh()->balance_cents)->toBe(-21000)
+        ->and(Cheque::withoutGlobalScopes()->where('company_id', $this->company->id)->count())->toBe(1);
 });
 
-it('rolls back reconstructed documents along with their journal entries', function () {
+it('retains reconstructed documents, applications and journal identities after rejected rollback', function () {
     ($this->import)(
         "trans_no,type,date,num,name,memo,account,debit,credit\n"
         ."1,Invoice,2024-01-10,INV-1,Acme Co,,{$this->ar->name},1000.00,\n"
@@ -294,11 +348,18 @@ it('rolls back reconstructed documents along with their journal entries', functi
 
     expect(Invoice::withoutGlobalScopes()->where('company_id', $this->company->id)->count())->toBe(1);
 
-    app(QuickBooksMigrationService::class)->rollbackFullHistory($this->run->fresh());
+    $invoice = Invoice::withoutGlobalScopes()->where('company_id', $this->company->id)->sole();
+    $snapshot = $invoice->load('lines')->toArray();
+    $entries = JournalEntry::withoutGlobalScopes()->where('company_id', $this->company->id)->with('lines')->orderBy('id')->get()->toArray();
+    $application = DB::table('receipt_applications')->where('invoice_id', $invoice->id)->sole();
+    expect(fn () => app(QuickBooksMigrationService::class)->rollbackFullHistory($this->run->fresh()))->toThrow(RuntimeException::class);
 
-    expect(Invoice::withoutGlobalScopes()->where('company_id', $this->company->id)->count())->toBe(0)
-        ->and(CustomerReceipt::withoutGlobalScopes()->where('company_id', $this->company->id)->count())->toBe(0)
-        ->and(JournalEntry::withoutGlobalScopes()->where('company_id', $this->company->id)->whereNotNull('source_external_id')->count())->toBe(0);
+    expect($invoice->fresh(['lines'])->toArray())->toBe($snapshot)
+        ->and($invoice->status)->toBe(InvoiceStatus::Paid)
+        ->and(CustomerReceipt::withoutGlobalScopes()->where('company_id', $this->company->id)->count())->toBe(1)
+        ->and(DB::table('receipt_applications')->where('invoice_id', $invoice->id)->sole())->toEqual($application)
+        ->and($entries)->toHaveCount(2)
+        ->and(JournalEntry::withoutGlobalScopes()->where('company_id', $this->company->id)->with('lines')->orderBy('id')->get()->toArray())->toBe($entries);
 
     $this->ar->refresh()->recomputeBalance();
     expect((int) $this->ar->balance_cents)->toBe(0);

@@ -117,7 +117,7 @@ it('lists applied payments on the bill show page and excludes voided ones', func
     $payment->applications()->create(['bill_id' => $this->bill->id, 'amount_cents' => 5000]);
     app(BillPaymentPoster::class)->post($payment->fresh('applications'));
 
-    // ...and a voided payment that must NOT appear in the list.
+    // ...and a payment that was posted then voided — applications stay, status excludes it.
     $voided = BillPayment::create([
         'contact_id' => $this->vendor->id,
         'payment_type' => BillType::Vendor,
@@ -125,9 +125,11 @@ it('lists applied payments on the bill show page and excludes voided ones', func
         'payment_date' => now()->toDateString(),
         'paid_from_account_id' => $this->bank->id,
         'amount_cents' => 3000,
-        'status' => BillPaymentStatus::Void,
     ]);
     $voided->applications()->create(['bill_id' => $this->bill->id, 'amount_cents' => 3000]);
+    app(BillPaymentPoster::class)->post($voided->fresh('applications'));
+    app(BillPaymentPoster::class)->void($voided->fresh());
+    expect($voided->fresh()->status)->toBe(BillPaymentStatus::Void);
 
     Livewire::test('pages::bills.show', ['company' => $this->company, 'bill' => $this->bill->fresh()])
         ->assertSeeHtml('data-test="bill-payment-applications"')

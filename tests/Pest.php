@@ -66,9 +66,28 @@ expect()->extend('toBeOne', function () {
 |
 */
 
-function something()
+/**
+ * Temporarily allow raw SQL to stage legacy ledger rows for integrity and
+ * upgrade tests. Production code never sets this session flag.
+ *
+ * @template T
+ *
+ * @param  callable(): T  $callback
+ * @return T
+ */
+function withoutPostedGuards(callable $callback): mixed
 {
-    // ..
+    if (DB::getDriverName() === 'mysql') {
+        DB::statement('SET @lineledger_posted_guard_bypass = 1');
+    }
+
+    try {
+        return $callback();
+    } finally {
+        if (DB::getDriverName() === 'mysql') {
+            DB::statement('SET @lineledger_posted_guard_bypass = NULL');
+        }
+    }
 }
 
 /**

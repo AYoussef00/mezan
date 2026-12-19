@@ -13,6 +13,7 @@ use App\Models\Invoice;
 use App\Models\User;
 use App\Services\Posting\InvoicePoster;
 use Livewire\Livewire;
+use Tests\Feature\Accounting\PostedLedger;
 
 beforeEach(function () {
     $this->user = User::factory()->create();
@@ -68,14 +69,11 @@ it('leaves the invoice number alone when the update omits it', function () {
     expect($invoice->fresh()->invoice_no)->toBe('KEEP-ME');
 });
 
-it('carries a renumbered invoice into the GL memo on repost', function () {
+it('posts the final draft number and locks it in both the invoice and GL memo', function () {
     $invoice = app(SaveInvoice::class)->handle(($this->payload)(['invoice_no' => 'INV-000001']));
+    $invoice = app(SaveInvoice::class)->handle(($this->payload)(['invoice_no' => 'INV-000999']), $invoice);
     app(InvoicePoster::class)->post($invoice);
-
-    expect($invoice->journalEntry->memo)->toContain('INV-000001');
-
-    app(SaveInvoice::class)->handle(($this->payload)(['invoice_no' => 'INV-000999']), $invoice);
-    app(InvoicePoster::class)->repost($invoice);
+    PostedLedger::assertLocked(fn () => app(SaveInvoice::class)->handle(($this->payload)(['invoice_no' => 'INV-000001']), $invoice->fresh()));
 
     expect($invoice->fresh()->invoice_no)->toBe('INV-000999')
         ->and($invoice->fresh()->journalEntry->memo)->toContain('INV-000999');

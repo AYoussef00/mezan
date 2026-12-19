@@ -1,11 +1,11 @@
 <?php
 
 use App\Enums\AccountSubtype;
-use App\Enums\BillPaymentStatus;
 use App\Enums\BillStatus;
 use App\Enums\BillType;
 use App\Exceptions\Posting\PeriodLockedException;
 use App\Livewire\Attributes\LockedRows;
+use App\Livewire\Concerns\EditsDraftDocument;
 use App\Livewire\Concerns\GuardsEditLockedForm;
 use App\Livewire\Concerns\HandlesPeriodLockOverride;
 use App\Models\Account;
@@ -28,6 +28,7 @@ use Livewire\Attributes\Title;
 use Livewire\Component;
 
 new #[Title('Pay bills')] class extends Component {
+    use EditsDraftDocument;
     use GuardsEditLockedForm;
     use HandlesPeriodLockOverride;
 
@@ -71,7 +72,9 @@ new #[Title('Pay bills')] class extends Component {
         $this->company = $company;
 
         if ($payment && $payment->exists) {
-            abort_if($payment->status === BillPaymentStatus::Void, 403, 'Voided payments cannot be edited.');
+            if ($this->redirectIfPosted($payment, 'bill-payments.show', 'payment')) {
+                return;
+            }
 
             $this->payment = $payment->load('applications.bill');
             $this->contactRole = $payment->payment_type === BillType::Reimbursement ? 'employee' : 'vendor';
@@ -219,12 +222,9 @@ new #[Title('Pay bills')] class extends Component {
         }
 
         $billType = $this->contactRole === 'employee' ? BillType::Reimbursement : BillType::Vendor;
-        $wasPosted = $this->payment?->journal_entry_id !== null;
 
-        // Save and (re)post as ONE unit of work, as the API does: a repost the
-        // poster refuses must roll the rewritten applications back too.
         try {
-            $payment = DB::transaction(function () use ($validated, $billType, $totalCents, $applications, $wasPosted, $poster): BillPayment {
+            $payment = DB::transaction(function () use ($validated, $billType, $totalCents, $applications, $poster): BillPayment {
                 $payment = app(SaveBillPayment::class)->handle([
                     'contact_id' => $validated['contact_id'],
                     'payment_type' => $billType->value,
@@ -238,7 +238,7 @@ new #[Title('Pay bills')] class extends Component {
                     'applications' => $applications,
                 ], $this->payment);
 
-                $wasPosted ? $poster->repost($payment) : $poster->post($payment);
+                $poster->post($payment);
 
                 return $payment;
             });
@@ -259,7 +259,7 @@ new #[Title('Pay bills')] class extends Component {
             return;
         }
 
-        Flux::toast(variant: 'success', text: $wasPosted ? __('Payment updated.') : __('Payment recorded.'));
+        Flux::toast(variant: 'success', text: __('Payment recorded.'));
 
         if ($print && $this->isChequeMethod()) {
             // PDF response — needs a hard navigation, not Livewire's SPA navigate.

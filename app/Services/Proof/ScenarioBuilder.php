@@ -20,6 +20,8 @@ use App\Models\User;
 use App\Services\Migration\ImportContext;
 use App\Services\Migration\Importers\GeneralLedgerReplayImporter;
 use App\Services\Migration\Importers\TrialBalanceImporter;
+use App\Services\Migration\QuickBooksMigrationService;
+use App\Services\Migration\QuickBooksStaging;
 use App\Services\Posting\BillPaymentPoster;
 use App\Services\Posting\BillPoster;
 use App\Services\Posting\InvoicePoster;
@@ -27,6 +29,7 @@ use App\Services\Posting\JournalPoster;
 use App\Services\Posting\ReceiptPoster;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Builds the deterministic data behind the public verification page. Every figure
@@ -185,7 +188,7 @@ class ScenarioBuilder
         $revenue = $this->account($company, AccountSubtype::Income);
         $expense = $this->account($company, AccountSubtype::Expense);
 
-        // An opening trial balance the importer will post on the conversion date,
+        // An opening trial balance to finalize on the conversion date,
         // plugging the difference to Opening Balance Equity. Amounts are exact.
         $rows = [
             ['code' => $bank->code, 'debit' => 5_000_000, 'credit' => 0],
@@ -217,6 +220,8 @@ class ScenarioBuilder
             $messages = implode('; ', array_map(fn ($e) => $e['message'], $result->errors));
             throw new \RuntimeException("Opening trial balance import failed: {$messages}");
         }
+
+        $this->finalizeImport($run, 'trial_balance');
 
         return new ProofScenario(
             key: 'test-2',
@@ -310,6 +315,8 @@ class ScenarioBuilder
             throw new \RuntimeException("QuickBooks journal replay failed: {$messages}");
         }
 
+        $this->finalizeImport($run, 'general_ledger');
+
         $checkpoints = array_map(fn (int $year) => [
             'label' => "Fiscal year ending {$year}-12-31",
             'as_of' => CarbonImmutable::create($year, 12, 31),
@@ -328,6 +335,18 @@ class ScenarioBuilder
             ],
             extraSourceFiles: $sources,
         );
+    }
+
+    private function finalizeImport(DataMigrationRun $run, string $step): void
+    {
+        // proof:generate rolls back its outer transaction, so the normal
+        // after-commit cleanup of the staged CSVs will never run there.
+        if (DB::transactionLevel() > 0) {
+            $source = $run->step_results[$step]['source'];
+            DB::afterRollBack(fn () => app(QuickBooksStaging::class)->discard($run, $source));
+        }
+
+        app(QuickBooksMigrationService::class)->finalize($run->fresh());
     }
 
     /**

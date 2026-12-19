@@ -2,14 +2,14 @@
 
 use App\Enums\AccountSubtype;
 use App\Enums\AccountType;
-use App\Enums\CreditMemoStatus;
-use App\Enums\InvoiceStatus;
 use App\Enums\NormalBalance;
 use App\Models\Account;
 use App\Models\Company;
 use App\Models\Contact;
 use App\Models\CreditMemo;
 use App\Models\Invoice;
+use App\Services\Posting\CreditMemoPoster;
+use App\Services\Posting\InvoicePoster;
 use App\Services\Reporting\SalesPurchaseReportBuilder;
 use App\Support\Reporting\RepSalesRow;
 use Carbon\CarbonImmutable;
@@ -54,7 +54,7 @@ function repSalesLine(Invoice|CreditMemo $doc, Account $account, int $subtotalCe
     ]);
 }
 
-function repInvoice(Company $company, Contact $customer, ?Contact $rep, string $no, string $status = 'posted'): Invoice
+function repInvoice(Company $company, Contact $customer, ?Contact $rep, string $no): Invoice
 {
     return Invoice::create([
         'company_id' => $company->id,
@@ -63,7 +63,6 @@ function repInvoice(Company $company, Contact $customer, ?Contact $rep, string $
         'invoice_no' => $no,
         'invoice_date' => CarbonImmutable::now(),
         'due_date' => CarbonImmutable::now(),
-        'status' => $status,
     ]);
 }
 
@@ -71,15 +70,19 @@ it('breaks a rep down by revenue account, netting credit memos and ignoring draf
     $a = repInvoice($this->company, $this->customer, $this->rep, 'INV-1');
     repSalesLine($a, $this->income, 10000);
     repSalesLine($a, $this->income2, 4000);
+    app(InvoicePoster::class)->post($a);
 
     $b = repInvoice($this->company, $this->customer, $this->rep, 'INV-2');
     repSalesLine($b, $this->income2, 6000);
+    app(InvoicePoster::class)->post($b);
 
-    $draft = repInvoice($this->company, $this->customer, $this->rep, 'INV-3', InvoiceStatus::Draft->value);
+    $draft = repInvoice($this->company, $this->customer, $this->rep, 'INV-3');
     repSalesLine($draft, $this->income, 99999);
 
-    $void = repInvoice($this->company, $this->customer, $this->rep, 'INV-4', InvoiceStatus::Void->value);
+    $void = repInvoice($this->company, $this->customer, $this->rep, 'INV-4');
     repSalesLine($void, $this->income, 88888);
+    app(InvoicePoster::class)->post($void);
+    app(InvoicePoster::class)->void($void->fresh());
 
     $credit = CreditMemo::create([
         'company_id' => $this->company->id,
@@ -87,9 +90,9 @@ it('breaks a rep down by revenue account, netting credit memos and ignoring draf
         'sales_rep_id' => $this->rep->id,
         'credit_memo_no' => 'CM-1',
         'credit_memo_date' => CarbonImmutable::now(),
-        'status' => CreditMemoStatus::Posted->value,
     ]);
     repSalesLine($credit, $this->income, 2000);
+    app(CreditMemoPoster::class)->post($credit);
 
     $rows = app(SalesPurchaseReportBuilder::class)
         ->salesByRepDetail($this->company, $this->start, $this->end, $this->rep->id);
@@ -117,6 +120,7 @@ it('ties exactly to the rep row on the Sales by Rep summary', function () {
     $a = repInvoice($this->company, $this->customer, $this->rep, 'INV-1');
     repSalesLine($a, $this->income, 12500);
     repSalesLine($a, $this->income2, 7500);
+    app(InvoicePoster::class)->post($a);
 
     $credit = CreditMemo::create([
         'company_id' => $this->company->id,
@@ -124,13 +128,14 @@ it('ties exactly to the rep row on the Sales by Rep summary', function () {
         'sales_rep_id' => $this->rep->id,
         'credit_memo_no' => 'CM-1',
         'credit_memo_date' => CarbonImmutable::now(),
-        'status' => CreditMemoStatus::Posted->value,
     ]);
     repSalesLine($credit, $this->income2, 3000);
+    app(CreditMemoPoster::class)->post($credit);
 
     // An invoice with no rep must not leak into the rep's detail.
     $unattributed = repInvoice($this->company, $this->customer, null, 'INV-9');
     repSalesLine($unattributed, $this->income, 55555);
+    app(InvoicePoster::class)->post($unattributed);
 
     $builder = app(SalesPurchaseReportBuilder::class);
 
@@ -148,6 +153,7 @@ it('ties exactly to the rep row on the Sales by Rep summary', function () {
 it('does not leak another company\'s documents', function () {
     $mine = repInvoice($this->company, $this->customer, $this->rep, 'INV-1');
     repSalesLine($mine, $this->income, 1000);
+    app(InvoicePoster::class)->post($mine);
 
     $other = Company::factory()->create();
 
@@ -163,13 +169,13 @@ it('does not leak another company\'s documents', function () {
         'invoice_no' => 'INV-X',
         'invoice_date' => CarbonImmutable::now(),
         'due_date' => CarbonImmutable::now(),
-        'status' => InvoiceStatus::Posted->value,
     ]);
     $theirs->lines()->create([
         'account_id' => Account::query()->withoutGlobalScopes()->where('company_id', $other->id)->where('subtype', AccountSubtype::Income->value)->value('id'),
         'description' => 'x', 'quantity' => '1', 'unit_price_cents' => 77777,
         'line_subtotal_cents' => 77777, 'line_tax_cents' => 0, 'line_total_cents' => 77777, 'line_order' => 0,
     ]);
+    app(InvoicePoster::class)->post($theirs);
 
     app()->instance('current_company', $this->company);
 
@@ -183,9 +189,11 @@ it('does not leak another company\'s documents', function () {
 it('links each rep on the summary to its detail page and leaves the no-rep row unlinked', function () {
     $withRep = repInvoice($this->company, $this->customer, $this->rep, 'INV-1');
     repSalesLine($withRep, $this->income, 5000);
+    app(InvoicePoster::class)->post($withRep);
 
     $noRep = repInvoice($this->company, $this->customer, null, 'INV-2');
     repSalesLine($noRep, $this->income, 3000);
+    app(InvoicePoster::class)->post($noRep);
 
     $url = route('reports.sales-by-rep-detail', [
         'company' => $this->company->slug,
@@ -205,6 +213,7 @@ it('links each rep on the summary to its detail page and leaves the no-rep row u
 it('renders the detail page grouped by account with a grand total', function () {
     $inv = repInvoice($this->company, $this->customer, $this->rep, 'INV-1');
     repSalesLine($inv, $this->income2, 4200);
+    app(InvoicePoster::class)->post($inv);
 
     Livewire::test('pages::reports.sales-by-rep-detail', ['company' => $this->company, 'rep' => $this->rep])
         ->set('startDate', $this->start->toDateString())
@@ -221,6 +230,7 @@ it('offers an income-statement view of the rep, one row per revenue account', fu
     $inv = repInvoice($this->company, $this->customer, $this->rep, 'INV-1');
     repSalesLine($inv, $this->income, 10000);
     repSalesLine($inv, $this->income2, 4000);
+    app(InvoicePoster::class)->post($inv);
 
     Livewire::test('pages::reports.sales-by-rep-detail', ['company' => $this->company, 'rep' => $this->rep])
         ->set('startDate', $this->start->toDateString())
@@ -239,10 +249,12 @@ it('compares the rep\'s accounts against the prior period', function () {
     $old = repInvoice($this->company, $this->customer, $this->rep, 'INV-OLD');
     $old->forceFill(['invoice_date' => CarbonImmutable::now()->subMonth()->startOfMonth()->addDays(3)->toDateString()])->save();
     repSalesLine($old, $this->income2, 5000);
+    app(InvoicePoster::class)->post($old);
 
     // Current month.
     $now = repInvoice($this->company, $this->customer, $this->rep, 'INV-NOW');
     repSalesLine($now, $this->income2, 8000);
+    app(InvoicePoster::class)->post($now);
 
     $start = CarbonImmutable::now()->startOfMonth();
     $end = CarbonImmutable::now()->endOfMonth();
@@ -265,6 +277,7 @@ it('compares the rep\'s accounts against the prior period', function () {
 it('does not compute a prior period while the documents view is showing', function () {
     $inv = repInvoice($this->company, $this->customer, $this->rep, 'INV-1');
     repSalesLine($inv, $this->income, 1000);
+    app(InvoicePoster::class)->post($inv);
 
     $component = Livewire::test('pages::reports.sales-by-rep-detail', ['company' => $this->company, 'rep' => $this->rep])
         ->set('startDate', $this->start->toDateString())

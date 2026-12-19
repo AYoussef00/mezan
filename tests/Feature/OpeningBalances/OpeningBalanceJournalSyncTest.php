@@ -2,6 +2,7 @@
 
 use App\Actions\Accounting\MergeAccounts;
 use App\Actions\Accounting\PostAccountOpeningBalance;
+use App\Exceptions\Posting\PeriodLockedException;
 use App\Models\Account;
 use App\Models\AccountingAuditLog;
 use App\Models\Company;
@@ -10,6 +11,7 @@ use App\Models\OpeningBalanceRow;
 use App\Models\OpeningBalanceState;
 use App\Services\Audit\AccountingAuditRecorder;
 use App\Services\OpeningBalances\OpeningBalanceJournalSynchronizer;
+use App\Services\OpeningBalances\OpeningBalanceStatusBuilder;
 use App\Services\Reporting\ReportCalculator;
 use Carbon\CarbonImmutable;
 
@@ -49,7 +51,8 @@ it('creates one balanced posted entry with an OBE plug', function () {
     obTarget($this->state, '1300', debit: 50000);    // Prepaid Expenses
     obTarget($this->state, '2700', credit: 30000);   // Bank Loan
 
-    $entry = obSync()->apply($this->state->refresh());
+    obTarget($this->state, '3000', credit: 120000);
+    $entry = obSync()->finalize($this->state->refresh());
 
     expect($entry)->not->toBeNull();
     expect($entry->isPosted())->toBeTrue();
@@ -66,31 +69,31 @@ it('creates one balanced posted entry with an OBE plug', function () {
     expect($this->state->apply_error)->toBeNull();
 });
 
-it('reposts the same entry in place when a target changes', function () {
+it('previews multiple draft edits without touching the ledger, then seals one journal', function () {
     obTarget($this->state, '1000', debit: 100000);
-    $first = obSync()->apply($this->state->refresh());
-
+    expect(fn () => obSync()->finalize($this->state))->toThrow(RuntimeException::class, 'equal debits');
     obTarget($this->state, '1000', debit: 80000);
-    $second = obSync()->apply($this->state->refresh());
+    obTarget($this->state, '2700', credit: 80000);
+    $plan = app(OpeningBalanceStatusBuilder::class)->build($this->state->fresh());
+    expect($plan['errors'])->toBeEmpty()
+        ->and($plan['rows'][0]['projected'])->toBe(80000)
+        ->and($plan['rows'][0]['actual'])->toBe(0)
+        ->and(JournalEntry::query()->count())->toBe(0)
+        ->and((int) obAccount('1000')->balance_cents)->toBe(0)
+        ->and($this->company->fresh()->lock_date)->toBeNull();
 
-    expect($second->id)->toBe($first->id);
-    expect($second->entry_no)->toBe($first->entry_no);
-    expect($second->lines->firstWhere('account_id', obAccount('1000')->id)->debit_cents)->toBe(80000);
-    expect($second->lines->firstWhere('account_id', obAccount('3000')->id)->credit_cents)->toBe(80000);
-    expect(JournalEntry::query()->count())->toBe(1);
-});
-
-it('no-ops without a new audit row when nothing changed', function () {
-    obTarget($this->state, '1000', debit: 100000);
-    $entry = obSync()->apply($this->state->refresh());
-
+    $entry = obSync()->finalize($this->state);
+    $snapshot = AccountingAuditRecorder::snapshotJournalEntry($entry);
     $auditCount = AccountingAuditLog::withoutGlobalScopes()->count();
-
-    $again = obSync()->apply($this->state->refresh());
-
-    expect($again->id)->toBe($entry->id);
-    expect(AccountingAuditLog::withoutGlobalScopes()->count())->toBe($auditCount);
-    expect(obSync()->isDirty($this->state->refresh()))->toBeFalse();
+    expect($entry->totalDebitsCents())->toBe(80000);
+    expect(fn () => obSync()->finalize($this->state))->toThrow(RuntimeException::class, 'finalized');
+    expect(fn () => $this->state->update(['as_of_date' => '2026-07-31']))->toThrow(RuntimeException::class, 'finalized');
+    expect(fn () => $this->state->withDraft(fn ($draft) => $draft->rows()->delete()))->toThrow(RuntimeException::class, 'finalized');
+    expect(AccountingAuditRecorder::snapshotJournalEntry($entry->fresh()))->toBe($snapshot)
+        ->and(JournalEntry::query()->count())->toBe(1)
+        ->and($this->state->rows()->count())->toBe(2)
+        ->and(AccountingAuditLog::withoutGlobalScopes()->count())->toBe($auditCount)
+        ->and($this->company->fresh()->lock_date->toDateString())->toBe('2026-06-30');
 });
 
 it('nets against pre-existing opening entries instead of double-counting', function () {
@@ -98,7 +101,8 @@ it('nets against pre-existing opening entries instead of double-counting', funct
     app(PostAccountOpeningBalance::class)->handle(obAccount('1300'), 20000, '2026-06-30');
 
     obTarget($this->state, '1300', debit: 50000);
-    $entry = obSync()->apply($this->state->refresh());
+    obTarget($this->state, '3000', credit: 50000);
+    $entry = obSync()->finalize($this->state->refresh());
 
     // Maintained line is only the difference…
     expect($entry->lines->firstWhere('account_id', obAccount('1300')->id)->debit_cents)->toBe(30000);
@@ -109,64 +113,46 @@ it('nets against pre-existing opening entries instead of double-counting', funct
     expect($prepaid['balance'])->toBe(50000);
 });
 
-it('never writes lines on AR, AP or Inventory control accounts', function () {
-    obTarget($this->state, '1000', debit: 10000);
-    obTarget($this->state, '1100', debit: 55500);   // Accounts Receivable target
-    obTarget($this->state, '2000', credit: 44400);  // Accounts Payable target
-    obTarget($this->state, '1400', debit: 12300);   // Inventory target
-
-    $entry = obSync()->apply($this->state->refresh());
-
-    $lineAccounts = $entry->lines->pluck('account_id');
-    expect($lineAccounts)->not->toContain(obAccount('1100')->id);
-    expect($lineAccounts)->not->toContain(obAccount('2000')->id);
-    expect($lineAccounts)->not->toContain(obAccount('1400')->id);
-
-    // Bank line + plug only.
-    expect($entry->lines)->toHaveCount(2);
+it('rejects unexplained control accounts even when trial balance totals match', function () {
+    obTarget($this->state, '1100', debit: 55500);
+    obTarget($this->state, '2000', credit: 44400);
+    obTarget($this->state, '1400', debit: 12300);
+    obTarget($this->state, '2700', credit: 23400);
+    $plan = app(OpeningBalanceStatusBuilder::class)->build($this->state);
+    expect(array_keys($plan['lines']))->toBe([obAccount('2700')->id]);
+    expect(fn () => obSync()->finalize($this->state))->toThrow(RuntimeException::class, 'Reconcile');
+    expect(JournalEntry::query()->count())->toBe(0)->and($this->company->fresh()->lock_date)->toBeNull();
 });
 
-it('voids the maintained entry when every target is removed', function () {
-    obTarget($this->state, '1000', debit: 100000);
-    $entry = obSync()->apply($this->state->refresh());
-
-    OpeningBalanceRow::query()->delete();
-
-    $result = obSync()->apply($this->state->refresh());
-
-    expect($result)->toBeNull();
-    expect($entry->fresh()->isVoided())->toBeTrue();
-    expect($this->state->refresh()->journal_entry_id)->toBeNull();
-});
-
-it('records a period lock quietly and applies cleanly after the lock is lifted', function () {
+it('rejects a later existing period lock without moving it or losing the draft', function () {
     $this->company->update(['lock_date' => '2026-12-31']);
-
     obTarget($this->state, '1000', debit: 100000);
-    $result = obSync()->applyQuietly($this->state->refresh());
-
-    expect($result)->toBeNull();
-    expect($this->state->refresh()->apply_error)->not->toBeNull();
-    expect($this->state->journal_entry_id)->toBeNull();
-
+    obTarget($this->state, '2700', credit: 100000);
+    expect(fn () => obSync()->finalize($this->state))->toThrow(PeriodLockedException::class);
+    expect($this->state->fresh()->journal_entry_id)->toBeNull()
+        ->and($this->company->fresh()->lock_date->toDateString())->toBe('2026-12-31')
+        ->and($this->state->rows()->count())->toBe(2);
     $this->company->update(['lock_date' => null]);
-
-    $entry = obSync()->applyQuietly($this->state->refresh());
-
-    expect($entry)->not->toBeNull();
-    expect($this->state->refresh()->apply_error)->toBeNull();
+    $this->state->update(['as_of_date' => '2026-07-31']);
+    $entry = obSync()->finalize($this->state);
+    expect($entry->entry_date->toDateString())->toBe('2026-07-31')
+        ->and($entry->lines()->first()->entry_date->toDateString())->toBe('2026-07-31');
 });
 
-it('re-dates the maintained entry when the as-of date moves', function () {
-    obTarget($this->state, '1000', debit: 100000);
-    $entry = obSync()->apply($this->state->refresh());
-
-    $this->state->update(['as_of_date' => '2026-07-31']);
-
-    $entry = obSync()->apply($this->state->refresh());
-
-    expect($entry->entry_date->toDateString())->toBe('2026-07-31');
-    expect($entry->lines()->first()->entry_date->toDateString())->toBe('2026-07-31');
+it('displays a mismatched legacy journal baseline without posting, reversing or clearing it', function () {
+    $entry = app(PostAccountOpeningBalance::class)->handle(obAccount('1300'), 20000, '2026-06-30');
+    obTarget($this->state, '1300', debit: 50000);
+    obTarget($this->state, '3000', credit: 50000);
+    $this->state->update(['journal_entry_id' => $entry->id]);
+    $before = AccountingAuditRecorder::snapshotJournalEntry($entry->fresh());
+    $plan = app(OpeningBalanceStatusBuilder::class)->build($this->state->fresh());
+    expect($plan['rows'][0]['actual'])->toBe(20000)
+        ->and($plan['rows'][0]['variance'])->toBe(30000)
+        ->and($plan['lines'])->toBeEmpty();
+    expect(fn () => obSync()->finalize($this->state))->toThrow(RuntimeException::class, 'read-only');
+    expect(AccountingAuditRecorder::snapshotJournalEntry($entry->fresh()))->toBe($before)
+        ->and(JournalEntry::query()->count())->toBe(1)
+        ->and((int) obAccount('1300')->balance_cents)->toBe(20000);
 });
 
 it('stamps bank and credit-card lines cleared, leaving the plug untouched', function () {
@@ -174,7 +160,8 @@ it('stamps bank and credit-card lines cleared, leaving the plug untouched', func
     obTarget($this->state, '2100', credit: 20000);  // Credit Card
     obTarget($this->state, '1300', debit: 5000);    // Current asset
 
-    $entry = obSync()->apply($this->state->refresh());
+    obTarget($this->state, '3000', credit: 85000);
+    $entry = obSync()->finalize($this->state->refresh());
 
     $bankLine = $entry->lines()->where('account_id', obAccount('1000')->id)->first();
     $cardLine = $entry->lines()->where('account_id', obAccount('2100')->id)->first();
@@ -188,15 +175,10 @@ it('stamps bank and credit-card lines cleared, leaving the plug untouched', func
     expect($obeLine->cleared_at)->toBeNull();
 });
 
-it('keeps the audit chain intact across repeated applies', function () {
-    obTarget($this->state, '1000', debit: 100000);
-    obSync()->apply($this->state->refresh());
-
+it('keeps the audit chain intact through finalization', function () {
     obTarget($this->state, '1000', debit: 90000);
-    obSync()->apply($this->state->refresh());
-
-    obTarget($this->state, '2700', credit: 15000);
-    obSync()->apply($this->state->refresh());
+    obTarget($this->state, '2700', credit: 90000);
+    obSync()->finalize($this->state);
 
     $rows = AccountingAuditLog::withoutGlobalScopes()
         ->where('company_id', $this->company->id)
@@ -237,10 +219,10 @@ it('folds draft targets together when their accounts are merged', function () {
     expect((int) $this->state->rows()->where('account_id', obAccount('1000')->id)->first()->debit_cents)->toBe(5000);
 });
 
-it('refuses to apply when finalized', function () {
+it('refuses to post from a legacy finalized state', function () {
     obTarget($this->state, '1000', debit: 100000);
     $this->state->update(['status' => OpeningBalanceState::STATUS_FINALIZED]);
 
-    expect(fn () => obSync()->apply($this->state->refresh()))
+    expect(fn () => obSync()->finalize($this->state->refresh()))
         ->toThrow(RuntimeException::class);
 });

@@ -4,7 +4,6 @@ namespace App\Jobs;
 
 use App\Models\Company;
 use App\Models\DataMigrationRun;
-use App\Services\Migration\ContactLinkBackfiller;
 use App\Services\Migration\ImportContext;
 use App\Services\Migration\Importers\GeneralLedgerReplayImporter;
 use App\Services\Migration\ImportResult;
@@ -12,17 +11,13 @@ use App\Support\Storage\TemporaryLocalFile;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Throwable;
 
 /**
- * Replays one or more (potentially large) QuickBooks Desktop transaction exports
- * into the general ledger off the request cycle, writing live progress into the
- * run's step_results so the wizard can poll it. Transactions keep their own dates
- * so the ledger is chronological regardless of file order, and shared idempotency
- * dedupes overlapping files. Source files are staged on the backups disk (so a
- * worker on another machine can read them), copied locally for the duration of
- * the job, and deleted when it finishes.
+ * Validate every export in the background. The reviewed copies belong to
+ * the run; only the transient queue uploads are removed by this job.
  */
 class ReplayGeneralLedgerImport implements ShouldQueue
 {
@@ -51,16 +46,25 @@ class ReplayGeneralLedgerImport implements ShouldQueue
         public bool $reconstructDocuments = false,
         public ?string $accountTypesPath = null,
         ?string $disk = null,
+        public ?string $jobId = null,
     ) {
         $this->disk = $disk ?? 'local';
     }
 
-    public function handle(GeneralLedgerReplayImporter $importer, ContactLinkBackfiller $backfiller): void
+    public function handle(GeneralLedgerReplayImporter $importer): void
     {
-        $company = Company::query()->findOrFail($this->companyId);
-        $run = DataMigrationRun::withoutGlobalScopes()->findOrFail($this->runId);
+        // Old serialized jobs have no reservation and must never resume posting.
+        if (! isset($this->jobId)) {
+            return;
+        }
 
-        $this->patchProgress($run, ['status' => 'running', 'progress' => 0]);
+        $run = DataMigrationRun::withoutGlobalScopes()->where('company_id', $this->companyId)->findOrFail($this->runId);
+        if (! $this->patchProgress($run, ['progress' => 0])) {
+            $this->cleanup();
+
+            return;
+        }
+        $company = Company::query()->findOrFail($this->companyId);
 
         // The Account Listing, when given, rides along as the last path.
         $sources = $this->accountTypesPath !== null
@@ -68,7 +72,7 @@ class ReplayGeneralLedgerImport implements ShouldQueue
             : $this->storedPaths;
 
         try {
-            $result = TemporaryLocalFile::withAll($this->disk, $sources, function (array $localPaths) use ($importer, $company, $run): ImportResult {
+            TemporaryLocalFile::withAll($this->disk, $sources, function (array $localPaths) use ($importer, $company, $run): ImportResult {
                 $accountTypesPath = $this->accountTypesPath !== null ? array_pop($localPaths) : null;
 
                 $ctx = new ImportContext(
@@ -80,6 +84,7 @@ class ReplayGeneralLedgerImport implements ShouldQueue
                     linkContactNames: $this->linkContactNames,
                     reconstructDocuments: $this->reconstructDocuments,
                     accountTypesPath: $accountTypesPath,
+                    jobId: $this->jobId,
                 );
 
                 return $importer->commit(
@@ -89,41 +94,12 @@ class ReplayGeneralLedgerImport implements ShouldQueue
                 );
             });
         } catch (Throwable $e) {
-            $this->patchProgress($run, ['status' => 'failed', 'message' => $e->getMessage()]);
+            if ($this->patchProgress($run, ['status' => 'failed', 'message' => $e->getMessage()])) {
+                throw $e;
+            }
+        } finally {
             $this->cleanup();
-
-            throw $e;
         }
-
-        $this->cleanup();
-
-        $committed = (int) ($result->summary['committed'] ?? 0);
-
-        // Nothing imported at all → a real failure the user must fix.
-        if ($committed === 0 && $result->hasErrors()) {
-            $this->patchProgress($run, [
-                'status' => 'failed',
-                'progress' => 0,
-                'errors' => array_slice($result->errors, 0, 100),
-                'summary' => $result->summary,
-            ]);
-
-            return;
-        }
-
-        // Reconstruction resolves a document's customer/vendor separately from the GL replay's
-        // name match, so a control-account line can be left untagged. Tag those from the document
-        // they belong to, so each customer's GL-driven statement matches their aging.
-        if ($this->reconstructDocuments) {
-            $backfiller->backfill($this->companyId);
-        }
-
-        // Some transactions imported. Complete the step even if a few rows were
-        // skipped (e.g. a truncated file's last entry) — surface those as warnings.
-        $run->recordStepResult('general_ledger', array_merge($result->summary, [
-            'status' => 'done',
-            'warnings' => array_slice($result->errors, 0, 100),
-        ]));
     }
 
     protected function cleanup(): void
@@ -142,11 +118,19 @@ class ReplayGeneralLedgerImport implements ShouldQueue
      *
      * @param  array<string, mixed>  $patch
      */
-    protected function patchProgress(DataMigrationRun $run, array $patch): void
+    protected function patchProgress(DataMigrationRun $run, array $patch): bool
     {
-        $run->refresh();
-        $results = $run->step_results ?? [];
-        $results['general_ledger'] = array_merge($results['general_ledger'] ?? [], $patch);
-        $run->forceFill(['step_results' => $results])->save();
+        return DB::transaction(function () use ($run, $patch) {
+            $current = DataMigrationRun::withoutGlobalScopes()->where('company_id', $this->companyId)->lockForUpdate()->findOrFail($run->id);
+            $results = $current->step_results;
+            $step = $results['general_ledger'] ?? [];
+            if (! $current->editable() || ($step['job'] ?? null) !== $this->jobId || $step['status'] !== 'running') {
+                return false;
+            }
+            $results['general_ledger'] = array_merge($step, $patch);
+            $current->forceFill(['step_results' => $results])->save();
+
+            return true;
+        });
     }
 }

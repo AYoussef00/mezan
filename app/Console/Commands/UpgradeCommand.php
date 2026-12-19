@@ -18,9 +18,8 @@ use Illuminate\Database\Migrations\Migrator;
  * run and becomes this command's exit code, and the summary table at the end
  * says what each step did and which were skipped.
  *
- * Every step is idempotent and cheap once it has run — migrations apply
- * nothing, every backfill matches nothing — so re-running after a failure is
- * safe, and so is running it on every deploy. --dry-run lists the pending
+ * Every step is idempotent. Historical discrepancies are reported on every
+ * run, never rewritten to make verification pass. --dry-run lists the pending
  * migrations and what each backfill would change without writing (the
  * integrity check is read-only, so --verify still runs under it); while
  * migrations are pending the data steps are reported, not run, because they
@@ -39,7 +38,7 @@ class UpgradeCommand extends Command
         {--verify : Run integrity:check afterwards}
         {--company= : Limit the backfills to one company ID or slug}';
 
-    protected $description = 'Run every post-release step in order: migrate, backfill bank line memos and reconciliation stamps, encrypt SINs that restores stored unencrypted, backfill reversal currency memos, and optionally verify ledger integrity.';
+    protected $description = 'Migrate, report legacy bank memos, repair reconciliation stamps and encryption, fill draft reversal memos, and optionally verify ledger integrity.';
 
     /** The company --company resolved to, when given. */
     private ?Company $company = null;

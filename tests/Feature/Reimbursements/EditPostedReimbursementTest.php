@@ -12,6 +12,7 @@ use App\Models\TaxCode;
 use App\Models\User;
 use App\Services\Posting\BillPoster;
 use Livewire\Livewire;
+use Tests\Feature\Accounting\PostedLedger;
 
 beforeEach(function () {
     $this->user = User::factory()->create();
@@ -29,7 +30,7 @@ afterEach(function () {
     app()->forgetInstance('current_company');
 });
 
-function makePostedReimbursement(object $test): Bill
+function reimbursementForEdit(object $test, bool $post = false): Bill
 {
     $bill = Bill::create([
         'contact_id' => $test->employee->id,
@@ -50,22 +51,31 @@ function makePostedReimbursement(object $test): Bill
         'line_order' => 0,
     ]);
 
-    app(BillPoster::class)->post($bill);
+    if ($post) {
+        app(BillPoster::class)->post($bill);
+    }
 
     return $bill->fresh();
 }
 
-it('opens the edit form for a posted reimbursement', function () {
-    $bill = makePostedReimbursement($this);
+it('opens a draft reimbursement but rejects stale edits and redirects once posted', function () {
+    $bill = reimbursementForEdit($this);
 
-    Livewire::test('pages::reimbursements.form', ['company' => $this->company, 'bill' => $bill])
+    $form = Livewire::test('pages::reimbursements.form', ['company' => $this->company, 'bill' => $bill])
         ->assertOk()
-        ->assertSet('bill_no', 'REIM-EDIT-1');
+        ->assertSet('bill_no', 'REIM-EDIT-1')
+        ->set('lines.0.unit_price', '250.00');
+    app(BillPoster::class)->post($bill->fresh());
+    $before = PostedLedger::snapshot();
+    $form->call('post')->assertHasErrors('lines');
+    expect(PostedLedger::snapshot())->toBe($before);
+    $this->get(route('reimbursements.edit', [$this->company->slug, $bill->id]))
+        ->assertRedirect(route('reimbursements.show', [$this->company->slug, $bill->id]));
 });
 
-it('reposts a posted reimbursement in place when edited', function () {
-    $bill = makePostedReimbursement($this);
-    $originalEntryId = $bill->journal_entry_id;
+it('posts the edited draft reimbursement amount', function () {
+    $bill = reimbursementForEdit($this);
+    expect($bill->journal_entry_id)->toBeNull();
 
     Livewire::test('pages::reimbursements.form', ['company' => $this->company, 'bill' => $bill])
         ->set('lines.0.unit_price', '250.00')
@@ -77,16 +87,15 @@ it('reposts a posted reimbursement in place when edited', function () {
 
     expect($bill->total_cents)->toBe(25000)
         ->and($bill->status)->toBe(BillStatus::Posted)
-        // Reposted in place — same journal entry, not voided/recreated.
-        ->and($bill->journal_entry_id)->toBe($originalEntryId);
+        ->and($bill->journal_entry_id)->not->toBeNull();
 
     $entry = $bill->journalEntry()->with('lines')->first();
     expect($entry->totalDebitsCents())->toBe(25000)
         ->and($entry->totalCreditsCents())->toBe(25000);
 });
 
-it('keeps the line description when a posted reimbursement is edited', function () {
-    $bill = makePostedReimbursement($this);
+it('keeps the line description when a draft reimbursement is edited', function () {
+    $bill = reimbursementForEdit($this);
 
     Livewire::test('pages::reimbursements.form', ['company' => $this->company, 'bill' => $bill])
         ->assertSet('lines.0.description', 'Mileage')
@@ -97,7 +106,6 @@ it('keeps the line description when a posted reimbursement is edited', function 
     $bill->refresh();
 
     expect($bill->lines->first()->description)->toBe('Mileage to the client site')
-        // The repost rewrites the expense leg's memo to match.
         ->and($bill->journalEntry->lines->firstWhere('account_id', $this->expense->id)->memo)->toBe('Mileage to the client site');
 });
 
@@ -130,7 +138,7 @@ it('deletes a draft reimbursement from the show page', function () {
 });
 
 it('refuses to delete a posted reimbursement and keeps it intact', function () {
-    $bill = makePostedReimbursement($this);
+    $bill = reimbursementForEdit($this, true);
 
     Livewire::test('pages::reimbursements.show', ['company' => $this->company, 'bill' => $bill])
         ->call('deleteDraft')

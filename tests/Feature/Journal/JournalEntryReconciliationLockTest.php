@@ -1,15 +1,19 @@
 <?php
 
+use App\Actions\Accounting\UpdateJournalEntryHeader;
 use App\Enums\AccountSubtype;
 use App\Enums\CompanyRole;
+use App\Exceptions\Posting\PostedRecordLockedException;
 use App\Models\Account;
 use App\Models\BankReconciliation;
 use App\Models\Company;
 use App\Models\JournalEntry;
 use App\Models\User;
 use App\Services\Posting\JournalPoster;
+use App\Services\Posting\PeriodLockOverride;
 use Illuminate\Support\Carbon;
 use Livewire\Livewire;
+use Tests\Feature\Journal\JournalSnapshot;
 
 beforeEach(function () {
     $this->travelTo(Carbon::parse('2026-10-15 12:00:00'));
@@ -124,27 +128,26 @@ it('posts a current-year entry straight through with no dialog', function () {
 it('refuses to save changes to a posted entry whose bank line is reconciled', function () {
     $entry = postedJournalEntry('2026-09-10', $this->bank, $this->income);
     claimLinesForReconciliation(completedRecForJournalTest($this->bank, '2026-09-30'), $entry);
+    $before = JournalSnapshot::capture();
 
     Livewire::test('pages::journal.form', ['company' => $this->company, 'entry' => $entry->fresh()])
-        ->set('lines.0.debit', '999.00')
-        ->set('lines.1.credit', '999.00')
-        ->call('saveChanges')
-        ->assertHasErrors('lines')
-        ->assertNoRedirect();
+        ->assertRedirect(route('journal.show', ['company' => $this->company->slug, 'entry' => $entry->id]));
 
-    expect($entry->fresh()->lines->firstWhere('account_id', $this->bank->id)->debit_cents)->toBe(10000);
+    expect(JournalSnapshot::capture())->toBe($before);
 });
 
-it('stops moving a posted entry out of a locked period until the lock is overridden', function () {
+it('refuses to move a posted entry even with a closed-period override', function () {
     $entry = postedJournalEntry('2026-08-10', $this->prepaid, $this->expense);
     $this->company->update(['lock_date' => '2026-08-31']);
+    $before = JournalSnapshot::capture();
 
-    // The owner is offered the Block-mode password override instead of a save.
     Livewire::test('pages::journal.form', ['company' => $this->company->fresh(), 'entry' => $entry->fresh()])
-        ->set('entryDate', '2026-09-15')
-        ->call('saveChanges')
-        ->assertSet('periodLockRetryAction', 'saveChanges')
-        ->assertNoRedirect();
+        ->assertSet('periodLockRetryAction', null)
+        ->assertRedirect(route('journal.show', ['company' => $this->company->slug, 'entry' => $entry->id]));
 
-    expect($entry->fresh()->entry_date->toDateString())->toBe('2026-08-10');
+    expect(fn () => PeriodLockOverride::run($this->company, fn () => app(UpdateJournalEntryHeader::class)->handle(
+        $entry, ['entry_date' => '2026-09-15'],
+    )))->toThrow(PostedRecordLockedException::class);
+
+    expect(JournalSnapshot::capture())->toBe($before);
 });

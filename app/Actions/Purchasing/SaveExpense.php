@@ -7,6 +7,7 @@ use App\Exceptions\Posting\PostingValidationException;
 use App\Models\Contact;
 use App\Models\Expense;
 use App\Models\TaxCode;
+use App\Services\Posting\PostingGuard;
 use App\Support\Tax\InclusiveTaxSplit;
 use Illuminate\Support\Facades\DB;
 
@@ -68,6 +69,7 @@ final class SaveExpense
             ];
 
             if ($expense && $expense->exists) {
+                PostingGuard::lockDraft($expense);
                 $expense->update($header);
             } else {
                 $expense = Expense::create($header + [

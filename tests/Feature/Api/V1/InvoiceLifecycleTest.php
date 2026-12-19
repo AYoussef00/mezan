@@ -10,6 +10,7 @@ use App\Models\CustomerReceipt;
 use App\Models\Invoice;
 use App\Models\JournalLine;
 use App\Services\Posting\ReceiptPoster;
+use Tests\Feature\Accounting\PostedLedger;
 
 beforeEach(function () {
     $this->company = Company::factory()->create();
@@ -96,27 +97,31 @@ it('edits a draft via update', function () {
         ->assertJsonPath('data.status', 'draft');
 });
 
-it('reposts a posted invoice in place via update', function () {
-    $id = $this->postJson('/api/v1/invoices', invoicePayload(), authHeader())->json('data.id');
+it('rejects posted invoice updates and repeated posts even with a sales write key', function () {
+    ['plaintext' => $key] = CompanyApiKey::mint($this->company, 'Writer', null, ['sales:write']);
+    $headers = ['Authorization' => "Bearer {$key}"];
+    $id = $this->postJson('/api/v1/invoices', invoicePayload(), $headers)->assertCreated()->json('data.id');
 
-    $this->patchJson("/api/v1/invoices/{$id}", invoicePayload([
+    PostedLedger::assertConflict(fn () => $this->patchJson("/api/v1/invoices/{$id}", invoicePayload([
+        'memo' => 'Repriced',
         'lines' => [[
             'quantity' => '1', 'unit_price_cents' => 12300, 'account_id' => $this->income->id,
         ]],
-    ]), authHeader())
-        ->assertStatus(200)
-        ->assertJsonPath('data.total_cents', 12300)
-        ->assertJsonPath('data.status', 'posted');
+    ]), $headers));
+    // Even a partial, forged reset must conflict before draft payload validation.
+    PostedLedger::assertConflict(fn () => $this->patchJson("/api/v1/invoices/{$id}", [
+        'status' => 'draft', 'journal_entry_id' => null, 'posted_at' => null,
+    ], $headers));
+    PostedLedger::assertConflict(fn () => $this->postJson("/api/v1/invoices/{$id}/post", [], $headers));
+    $this->getJson("/api/v1/invoices/{$id}", authHeader())->assertOk()
+        ->assertJsonPath('data.total_cents', 10000)->assertJsonPath('data.status', 'posted');
 });
 
-it('voids a posted invoice and writes a reversing entry', function () {
+it('rejects deleting a posted invoice without implicitly reversing it', function () {
     $id = $this->postJson('/api/v1/invoices', invoicePayload(), authHeader())->json('data.id');
 
-    $this->deleteJson("/api/v1/invoices/{$id}", [], authHeader())
-        ->assertStatus(200)
-        ->assertJsonPath('data.status', 'void');
-
-    expect(Invoice::withoutGlobalScopes()->find($id)->status)->toBe(InvoiceStatus::Void);
+    PostedLedger::assertConflict(fn () => $this->deleteJson("/api/v1/invoices/{$id}", [], authHeader()));
+    expect(Invoice::withoutGlobalScopes()->findOrFail($id)->status)->toBe(InvoiceStatus::Posted);
 });
 
 it('deletes a draft invoice', function () {
@@ -136,6 +141,9 @@ it('returns 404 for another company\'s invoice', function () {
 
     $this->getJson("/api/v1/invoices/{$id}", ['Authorization' => "Bearer {$otherPlain}"])
         ->assertStatus(404);
+    $before = PostedLedger::snapshot();
+    $this->deleteJson("/api/v1/invoices/{$id}", [], ['Authorization' => "Bearer {$otherPlain}"])->assertNotFound();
+    expect(PostedLedger::snapshot())->toBe($before);
 });
 
 it('forbids writes with a read-only key', function () {
@@ -147,6 +155,10 @@ it('forbids writes with a read-only key', function () {
     // write is forbidden
     $this->postJson('/api/v1/invoices', invoicePayload(), ['Authorization' => "Bearer {$readPlain}"])
         ->assertStatus(403);
+    $id = $this->postJson('/api/v1/invoices', invoicePayload(), authHeader())->assertCreated()->json('data.id');
+    $before = PostedLedger::snapshot();
+    $this->patchJson("/api/v1/invoices/{$id}", invoicePayload(), ['Authorization' => "Bearer {$readPlain}"])->assertForbidden();
+    expect(PostedLedger::snapshot())->toBe($before);
 });
 
 it('allows writes with a sales:write key', function () {
@@ -156,8 +168,8 @@ it('allows writes with a sales:write key', function () {
         ->assertStatus(201);
 });
 
-it('reposts a negative line added via update as a debit to its account', function () {
-    $id = $this->postJson('/api/v1/invoices', invoicePayload(), authHeader())->json('data.id');
+it('posts a negative line added via draft update as a debit to its account', function () {
+    $id = $this->postJson('/api/v1/invoices', invoicePayload(['post' => false]), authHeader())->json('data.id');
 
     app()->instance('current_company', $this->company);
     $discounts = Account::query()
@@ -174,6 +186,8 @@ it('reposts a negative line added via update as a debit to its account', functio
     ]), authHeader())
         ->assertStatus(200)
         ->assertJsonPath('data.total_cents', 91036)
+        ->assertJsonPath('data.status', 'draft');
+    $this->postJson("/api/v1/invoices/{$id}/post", [], authHeader())->assertOk()
         ->assertJsonPath('data.status', 'posted');
 
     $invoice = Invoice::query()->withoutGlobalScopes()->findOrFail($id);
@@ -187,7 +201,7 @@ it('reposts a negative line added via update as a debit to its account', functio
 });
 
 it('rejects an update whose lines net to a credit', function () {
-    $id = $this->postJson('/api/v1/invoices', invoicePayload(), authHeader())->json('data.id');
+    $id = $this->postJson('/api/v1/invoices', invoicePayload(['post' => false]), authHeader())->json('data.id');
 
     $this->patchJson("/api/v1/invoices/{$id}", invoicePayload([
         'lines' => [
@@ -198,22 +212,24 @@ it('rejects an update whose lines net to a credit', function () {
         ->assertStatus(422)
         ->assertJsonValidationErrors(['lines']);
 
-    // The posted invoice is untouched.
+    // The draft invoice is untouched.
     expect((int) Invoice::query()->withoutGlobalScopes()->findOrFail($id)->total_cents)->toBe(10000);
 });
 
-it('changes the sales rep on update and reposts', function () {
+it('changes the sales rep on a draft and posts with the new rep', function () {
     app()->instance('current_company', $this->company);
     $first = Contact::create(['display_name' => 'Annika Anderson', 'is_employee' => true]);
     $second = Contact::create(['display_name' => 'Kristi Olson', 'is_employee' => true]);
     app()->forgetInstance('current_company');
 
-    $id = $this->postJson('/api/v1/invoices', invoicePayload(['sales_rep_id' => $first->id]), authHeader())
+    $id = $this->postJson('/api/v1/invoices', invoicePayload(['post' => false, 'sales_rep_id' => $first->id]), authHeader())
         ->assertStatus(201)
         ->json('data.id');
 
     $this->patchJson("/api/v1/invoices/{$id}", invoicePayload(['sales_rep_id' => $second->id]), authHeader())
         ->assertStatus(200)
+        ->assertJsonPath('data.sales_rep_id', $second->id);
+    $this->postJson("/api/v1/invoices/{$id}/post", [], authHeader())->assertOk()
         ->assertJsonPath('data.sales_rep_id', $second->id);
 });
 
@@ -222,7 +238,7 @@ it('clears the sales rep when update omits it', function () {
     $rep = Contact::create(['display_name' => 'Annika Anderson', 'is_employee' => true]);
     app()->forgetInstance('current_company');
 
-    $id = $this->postJson('/api/v1/invoices', invoicePayload(['sales_rep_id' => $rep->id]), authHeader())->json('data.id');
+    $id = $this->postJson('/api/v1/invoices', invoicePayload(['post' => false, 'sales_rep_id' => $rep->id]), authHeader())->json('data.id');
 
     // PATCH replaces the whole document (see docs §7), so an omitted rep is a
     // cleared rep — not a kept one.
@@ -246,11 +262,9 @@ it('rejects an update that drops a paid invoice below what its receipts applied'
     app(ReceiptPoster::class)->post($receipt->fresh('applications'));
     app()->forgetInstance('current_company');
 
-    $this->patchJson("/api/v1/invoices/{$id}", invoicePayload([
+    PostedLedger::assertConflict(fn () => $this->patchJson("/api/v1/invoices/{$id}", invoicePayload([
         'lines' => [['quantity' => '1', 'unit_price_cents' => 6000, 'account_id' => $this->income->id]],
-    ]), authHeader())
-        ->assertStatus(422)
-        ->assertJsonPath('message', fn (string $message) => str_contains($message, 'Receipts have already applied 100.00 to this invoice'));
+    ]), authHeader()));
 
     // Rolled back whole: header, lines and payment are as they were.
     $invoice = Invoice::query()->withoutGlobalScopes()->with('lines')->findOrFail($id);

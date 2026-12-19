@@ -9,7 +9,6 @@ use App\Models\OpeningBalanceState;
 use App\Services\Migration\Csv\CsvParser;
 use App\Services\Migration\Importers\CompanyCsvImporter;
 use App\Services\Migration\ImportResult;
-use App\Services\OpeningBalances\OpeningBalanceJournalSynchronizer;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
@@ -17,7 +16,7 @@ use Throwable;
  * Seeds / replaces the workspace's draft trial balance TARGETS from a
  * QuickBooks trial balance export (same columns as the wizard's
  * TrialBalanceImporter). Unlike the wizard this never posts directly: it
- * upserts opening_balance_rows and then runs one apply, so re-importing a
+ * upserts opening_balance_rows, so re-importing a
  * corrected export is the normal workflow, not an error.
  *
  * AR / AP / Inventory / OBE rows are ACCEPTED here — they become targets the
@@ -26,9 +25,10 @@ use Throwable;
  */
 class OpeningTrialBalanceCsvImporter implements CompanyCsvImporter
 {
+    use CommitsOpeningDraft;
+
     public function __construct(
         protected CsvParser $parser,
-        protected OpeningBalanceJournalSynchronizer $synchronizer,
     ) {}
 
     public function templateHeaders(): array
@@ -54,7 +54,7 @@ class OpeningTrialBalanceCsvImporter implements CompanyCsvImporter
 
     public function commitForCompany(string $csvPath, Company $company): ImportResult
     {
-        return $this->run($csvPath, $company, false);
+        return $this->commitDraft($company, fn () => $this->run($csvPath, $company, false));
     }
 
     protected function run(string $csvPath, Company $company, bool $dryRun): ImportResult
@@ -77,8 +77,9 @@ class OpeningTrialBalanceCsvImporter implements CompanyCsvImporter
         $totalDebit = 0;
         $totalCredit = 0;
 
-        $accounts = Account::withoutGlobalScopes()
+        $accounts = Account::query()
             ->where('company_id', $company->id)
+            ->where('is_active', true)
             ->get(['id', 'code', 'name'])
             ->keyBy('code');
 
@@ -87,8 +88,14 @@ class OpeningTrialBalanceCsvImporter implements CompanyCsvImporter
         foreach ($rows as $i => $row) {
             $rowNum = $i + 2;
             $code = $row['account_code'];
-            $debit = CsvParser::parseCents($row['debit']) ?? 0;
-            $credit = CsvParser::parseCents($row['credit']) ?? 0;
+            $debit = $row['debit'] === null ? 0 : CsvParser::parseCents($row['debit']);
+            $credit = $row['credit'] === null ? 0 : CsvParser::parseCents($row['credit']);
+
+            if ($debit === null || $credit === null) {
+                $errors[] = ['row' => $rowNum, 'message' => 'Invalid debit or credit amount.'];
+
+                continue;
+            }
 
             if (! $code) {
                 $errors[] = ['row' => $rowNum, 'message' => 'account_code is required.'];
@@ -192,9 +199,6 @@ class OpeningTrialBalanceCsvImporter implements CompanyCsvImporter
                     $state->rows()->whereIn('account_id', $removed)->delete();
                 }
             });
-
-            // One apply for the whole file — auto-apply-on-save, import edition.
-            $this->synchronizer->applyQuietly($state->refresh());
         } catch (Throwable $e) {
             $errors[] = ['row' => 0, 'message' => 'Import aborted: '.$e->getMessage()];
         }

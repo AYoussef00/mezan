@@ -490,6 +490,12 @@ new #[Title('Invoice')] class extends Component {
 
 <section class="w-full">
     <x-edit-lock.banner :lock="$this->editLockBanner" />
+    @php
+        $isDraft = $invoice->status === InvoiceStatus::Draft && $invoice->journal_entry_id === null && $invoice->posted_at === null;
+    @endphp
+    @unless ($isDraft)
+        <x-posted-document-lock />
+    @endunless
 
     <div class="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
@@ -593,7 +599,7 @@ new #[Title('Invoice')] class extends Component {
                             </flux:menu.item>
                         </flux:modal.trigger>
                     @endif
-                    @if ($invoice->status !== InvoiceStatus::Void)
+                    @if ($isDraft)
                         <flux:menu.item icon="pencil" :href="route('invoices.edit', ['company' => $company->slug, 'invoice' => $invoice->id])" wire:navigate data-test="edit-invoice-button">
                             {{ __('Edit') }}
                         </flux:menu.item>

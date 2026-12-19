@@ -8,6 +8,7 @@ use App\Models\Company;
 use App\Models\Contact;
 use App\Models\CustomerReceipt;
 use App\Services\Posting\DocumentNumberGenerator;
+use App\Services\Posting\PostingGuard;
 use App\Services\Posting\ReceiptPoster;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -16,12 +17,6 @@ use Illuminate\Support\Facades\DB;
  * Builds or updates a customer receipt header and its invoice applications.
  * Shared by the Livewire form and the API. Does NOT post — the caller decides
  * whether to hand the result to ReceiptPoster.
- *
- * On an update the returned receipt remembers which invoices (and contact) it
- * applied to BEFORE the rewrite — see CustomerReceipt::previousApplicationInvoiceIds()
- * — so ReceiptPoster::repost() can recompute the invoices this receipt no
- * longer pays. Without that, moving a receipt from one invoice to another left
- * the old invoice's paid amount and status stale.
  *
  * A refund receipt can't be edited here (remove it and record it again), and a
  * payment that has been refunded can't change customer or drop its unapplied
@@ -56,6 +51,10 @@ final class SaveReceipt
     public function handle(array $data, ?CustomerReceipt $receipt = null): CustomerReceipt
     {
         return DB::transaction(function () use ($data, $receipt): CustomerReceipt {
+            if ($receipt?->exists) {
+                PostingGuard::lockDraft($receipt);
+            }
+
             $company = app('current_company');
 
             $header = [
@@ -75,15 +74,9 @@ final class SaveReceipt
                 $header['receipt_no'] = $data['receipt_no'];
             }
 
-            $previousInvoiceIds = [];
-            $previousContactId = null;
             $existing = $receipt && $receipt->exists ? $receipt : null;
 
             if ($existing) {
-                // Lock the row a refund of this payment locks first, so an edit and
-                // a new refund can't both spend the same unapplied credit.
-                CustomerReceipt::query()->lockForUpdate()->find($existing->id);
-
                 if ($existing->isRefund()) {
                     throw new PostingValidationException(__('A refund can\'t be edited. Remove it and record it again.'));
                 }
@@ -99,8 +92,6 @@ final class SaveReceipt
             $this->poster->ensureApplicationsPayable((int) $company->id, (int) $data['contact_id'], $data['applications'] ?? [], $existing);
 
             if ($receipt && $receipt->exists) {
-                $previousInvoiceIds = $receipt->applications()->pluck('invoice_id')->map(fn ($id) => (int) $id)->all();
-                $previousContactId = (int) $receipt->contact_id;
                 $receipt->update($header);
             } else {
                 $receipt = CustomerReceipt::create($header + [
@@ -124,7 +115,7 @@ final class SaveReceipt
 
             $this->poster->ensureAmountCoversRefunds($saved);
 
-            return $saved->rememberPreviousApplications($previousInvoiceIds, $previousContactId);
+            return $saved;
         });
     }
 

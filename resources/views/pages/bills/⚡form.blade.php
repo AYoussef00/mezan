@@ -5,6 +5,7 @@ use App\Enums\AccountType;
 use App\Enums\BillStatus;
 use App\Enums\BillType;
 use App\Exceptions\Posting\PeriodLockedException;
+use App\Livewire\Concerns\EditsDraftDocument;
 use App\Livewire\Concerns\GuardsEditLockedForm;
 use App\Livewire\Concerns\HandlesPeriodLockOverride;
 use App\Models\Account;
@@ -40,6 +41,7 @@ use Livewire\WithFileUploads;
 
 new #[Title('Bill')] class extends Component
 {
+    use EditsDraftDocument;
     use GuardsEditLockedForm;
     use HandlesPeriodLockOverride;
     use WithFileUploads;
@@ -101,8 +103,11 @@ new #[Title('Bill')] class extends Component
         $this->company = $company;
 
         if ($bill && $bill->exists) {
-            abort_if($bill->status === BillStatus::Void, 403, 'Voided bills cannot be edited.');
             abort_if($bill->bill_type !== BillType::Vendor, 404);
+
+            if ($this->redirectIfPosted($bill, 'bills.show', 'bill')) {
+                return;
+            }
 
             $this->bill = $bill->load('lines');
             $this->contact_id = $bill->contact_id;
@@ -407,17 +412,14 @@ new #[Title('Bill')] class extends Component
 
     public function saveDraft(): void
     {
-        if ($this->bill?->journal_entry_id) {
-            $this->addError('lines', __('This bill is posted. Use Save to update it in place.'));
-
-            return;
-        }
-
         if ($this->guardDuplicateBillNo('draft')) {
             return;
         }
 
-        $this->persist();
+        if (! $this->withDraftLock(fn () => $this->persist())) {
+            return;
+        }
+
         Flux::toast(variant: 'success', text: __('Draft saved.'));
         $this->redirectRoute('bills.edit', ['company' => $this->company->slug, 'bill' => $this->bill->id], navigate: true);
     }
@@ -428,12 +430,13 @@ new #[Title('Bill')] class extends Component
             return;
         }
 
-        $wasPosted = $this->bill?->journal_entry_id !== null;
-
-        $this->persist();
-
         try {
-            $wasPosted ? $poster->repost($this->bill) : $poster->post($this->bill);
+            if (! $this->withDraftLock(function () use ($poster): void {
+                $this->persist();
+                $poster->post($this->bill);
+            })) {
+                return;
+            }
         } catch (PeriodLockedException $e) {
             if (! $this->offerPeriodLockOverride($e, 'postBill')) {
                 $this->addError('lines', $e->getMessage());
@@ -446,7 +449,7 @@ new #[Title('Bill')] class extends Component
             return;
         }
 
-        Flux::toast(variant: 'success', text: $wasPosted ? __('Bill updated.') : __('Bill posted.'));
+        Flux::toast(variant: 'success', text: __('Bill posted.'));
         $this->redirectRoute('bills.show', ['company' => $this->company->slug, 'bill' => $this->bill->id], navigate: true);
     }
 
@@ -1001,12 +1004,8 @@ new #[Title('Bill')] class extends Component
             <flux:button variant="filled" type="button" icon="plus" wire:click="addLine">{{ __('Add line') }}</flux:button>
 
             <div class="flex gap-2">
-                @if ($bill?->journal_entry_id)
-                    <flux:button variant="primary" type="submit" data-test="post-bill-button">{{ __('Save changes') }}</flux:button>
-                @else
-                    <flux:button variant="filled" type="button" wire:click="saveDraft" data-test="save-draft-button">{{ __('Save draft') }}</flux:button>
-                    <flux:button variant="primary" type="submit" data-test="post-bill-button">{{ __('Post bill') }}</flux:button>
-                @endif
+                <flux:button variant="filled" type="button" wire:click="saveDraft" data-test="save-draft-button">{{ __('Save draft') }}</flux:button>
+                <flux:button variant="primary" type="submit" data-test="post-bill-button">{{ __('Post bill') }}</flux:button>
             </div>
         </div>
     </form>

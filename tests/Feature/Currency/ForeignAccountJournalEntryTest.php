@@ -90,10 +90,10 @@ function fxjeUnrealizedAsOf(Company $company, string $date): int
         ->sum(DB::raw('debit_cents - credit_cents'));
 }
 
-/** Post the documented opening balance: 10,000 USD at 1.35 against Opening Balance Equity. */
-function fxjePostOpeningBalance(Account $usdBank, Account $obe): JournalEntry
+/** The documented opening balance: 10,000 USD at 1.35 against Opening Balance Equity. */
+function fxjeDraftOpeningBalance(Account $usdBank, Account $obe): JournalEntry
 {
-    $entry = app(SaveJournalEntry::class)->handle([
+    return app(SaveJournalEntry::class)->handle([
         'entry_date' => '2026-03-01',
         'memo' => 'Opening balance USD Chequing',
         'lines' => [
@@ -101,8 +101,11 @@ function fxjePostOpeningBalance(Account $usdBank, Account $obe): JournalEntry
             ['account_id' => $obe->id, 'debit_cents' => 0, 'credit_cents' => 1_350_000],
         ],
     ]);
+}
 
-    return app(JournalPoster::class)->post($entry);
+function fxjePostOpeningBalance(Account $usdBank, Account $obe): JournalEntry
+{
+    return app(JournalPoster::class)->post(fxjeDraftOpeningBalance($usdBank, $obe));
 }
 
 function fxjeApiKey(Company $company): array
@@ -284,24 +287,34 @@ it('asks for the rate when none is on file for the entry date', function () {
         ->assertJsonValidationErrors(['lines.0.fx_rate']);
 });
 
-it('balances a posted entry edited through the API on the home amounts its lines work out', function () {
-    $entry = fxjePostOpeningBalance($this->usdBank, $this->obe);
+it('balances a foreign draft edited through the API and locks both amounts after posting', function () {
+    $entry = fxjeDraftOpeningBalance($this->usdBank, $this->obe);
     $headers = fxjeApiKey($this->company);
     app()->forgetInstance('current_company');
 
-    $this->patchJson("/api/v1/journal-entries/{$entry->id}", [
+    $url = "/api/v1/journal-entries/{$entry->id}";
+    $payload = [
         'entry_date' => '2026-03-01',
         'lines' => [
             ['account_id' => $this->usdBank->id, 'debit_cents' => 0, 'credit_cents' => 0, 'foreign_debit_cents' => 1_200_000, 'fx_rate' => '1.35'],
             ['account_id' => $this->obe->id, 'debit_cents' => 0, 'credit_cents' => 1_620_000],
         ],
-    ], $headers)
-        ->assertStatus(200)
+    ];
+    $this->patchJson($url, $payload, $headers)
+        ->assertOk()
+        ->assertJsonPath('data.is_posted', false)
         ->assertJsonPath('data.lines.0.debit_cents', 1_620_000)
         ->assertJsonPath('data.lines.0.foreign_debit_cents', 1_200_000);
 
+    $this->postJson("{$url}/post", [], $headers)->assertOk()->assertJsonPath('data.is_posted', true);
+    $before = $entry->lines()->get()->map->getRawOriginal()->all();
+    $payload['lines'][0]['foreign_debit_cents'] = 1_000_000;
+    $payload['lines'][1]['credit_cents'] = 1_350_000;
+    $this->patchJson($url, $payload, $headers)->assertConflict();
+
     app()->instance('current_company', $this->company);
-    expect($this->usdBank->fresh()->foreignBalanceCents())->toBe(1_200_000)
+    expect($entry->lines()->get()->map->getRawOriginal()->all())->toBe($before)
+        ->and($this->usdBank->fresh()->foreignBalanceCents())->toBe(1_200_000)
         ->and((int) $this->usdBank->fresh()->balance_cents)->toBe(1_620_000);
 });
 
@@ -354,26 +367,27 @@ it('plugs the rounding cent when foreign lines balance before rounding', functio
     expect($entry->fresh()->isPosted())->toBeTrue();
 });
 
-it('saves a posted foreign entry edited unchanged exactly as it was', function () {
+it('preserves a rounded foreign amount when posting an unchanged draft', function () {
     // 333.33 USD at 1.35 is 449.9955 CAD; the line carries 450.00.
-    $entry = app(JournalPoster::class)->post(app(SaveJournalEntry::class)->handle([
+    $entry = app(SaveJournalEntry::class)->handle([
         'entry_date' => '2026-03-01',
         'lines' => [
             ['account_id' => $this->usdBank->id, 'debit_cents' => 45_000, 'credit_cents' => 0, 'foreign_debit_cents' => 33_333, 'fx_rate' => '1.35'],
             ['account_id' => $this->obe->id, 'debit_cents' => 0, 'credit_cents' => 45_000],
         ],
-    ]));
+    ]);
 
     Livewire::test('pages::journal.form', ['company' => $this->company, 'entry' => $entry])
         ->assertSet('lines.0.foreign_debit', '333.33')
         ->assertSet('lines.0.fx_rate', '1.35')
         ->assertSet('lines.0.debit', '450.00')
-        ->call('saveChanges')
+        ->call('postEntry')
         ->assertHasNoErrors();
 
     $line = $entry->fresh()->lines->firstWhere('account_id', $this->usdBank->id);
 
-    expect($line->debit_cents)->toBe(45_000)
+    expect($entry->fresh()->isPosted())->toBeTrue()
+        ->and($line->debit_cents)->toBe(45_000)
         ->and($line->foreign_debit_cents)->toBe(33_333)
         ->and((float) $line->fx_rate)->toBe(1.35);
 });
@@ -399,13 +413,12 @@ it('refreshes a filled-in rate when the entry date moves, but keeps one typed by
 });
 
 it('opens a line saved without its foreign amount in the account’s currency, keeping its home amount', function () {
-    // A posted line from before journal lines recorded foreign amounts.
+    // A draft from before journal lines recorded foreign amounts.
     $entry = JournalEntry::create(['entry_no' => 'JE-OLD', 'entry_date' => '2026-03-01', 'memo' => 'Opening balance']);
     $entry->lines()->createMany([
         ['account_id' => $this->usdBank->id, 'debit_cents' => 1_350_000, 'credit_cents' => 0, 'line_order' => 0],
         ['account_id' => $this->obe->id, 'debit_cents' => 0, 'credit_cents' => 1_350_000, 'line_order' => 1],
     ]);
-    app(JournalPoster::class)->post($entry);
 
     Livewire::test('pages::journal.form', ['company' => $this->company, 'entry' => $entry])
         ->assertSet('lines.0.debit', '13500.00')
@@ -413,7 +426,7 @@ it('opens a line saved without its foreign amount in the account’s currency, k
         ->assertSet('lines.0.foreign_debit', '10000.00')
         // Correct it to the bank statement and the home amount follows.
         ->set('lines.0.foreign_debit', '10000.00')
-        ->call('saveChanges')
+        ->call('postEntry')
         ->assertHasNoErrors();
 
     expect($this->usdBank->fresh()->foreignBalanceCents())->toBe(1_000_000)
@@ -475,16 +488,16 @@ it('leaves a foreign-currency account’s opening target to a journal entry in i
     OpeningBalanceRow::create(['opening_balance_state_id' => $state->id, 'company_id' => $this->company->id, 'account_id' => $this->usdBank->id, 'debit_cents' => 1_350_000, 'credit_cents' => 0]);
     OpeningBalanceRow::create(['opening_balance_state_id' => $state->id, 'company_id' => $this->company->id, 'account_id' => $capital->id, 'debit_cents' => 0, 'credit_cents' => 1_350_000]);
 
-    $maintained = app(OpeningBalanceJournalSynchronizer::class)->apply($state->refresh());
-
-    // The workspace posts no home-only line on the USD account…
-    expect($maintained->lines->pluck('account_id'))->not->toContain($this->usdBank->id);
+    $sync = app(OpeningBalanceJournalSynchronizer::class);
+    expect(fn () => $sync->finalize($state))->toThrow(RuntimeException::class, 'USD Chequing');
+    expect(JournalEntry::query()->count())->toBe(0)
+        ->and($state->fresh()->isFinalized())->toBeFalse();
 
     Livewire::test('pages::opening-balances.trial-balance', ['company' => $this->company])
         ->assertSee('target for a USD journal entry')
         ->assertSeeHtml('data-test="ob-tb-foreign-hint"');
 
-    // …the documented journal entry in USD meets the target instead.
+    // Meet the foreign target before finalization locks the conversion date.
     app(JournalPoster::class)->post(app(SaveJournalEntry::class)->handle([
         'entry_date' => '2026-02-28',
         'lines' => [
@@ -492,6 +505,11 @@ it('leaves a foreign-currency account’s opening target to a journal entry in i
             ['account_id' => $this->obe->id, 'debit_cents' => 0, 'credit_cents' => 1_350_000],
         ],
     ]));
+
+    $opening = $sync->finalize($state->refresh());
+    expect($opening->isPosted())->toBeTrue()
+        ->and($opening->lines->pluck('account_id'))->not->toContain($this->usdBank->id)
+        ->and($state->fresh()->isFinalized())->toBeTrue();
 
     $status = app(OpeningBalanceStatusBuilder::class)->build($state->refresh());
     $bankRow = collect($status['rows'])->firstWhere('account_id', $this->usdBank->id);
@@ -682,17 +700,23 @@ it('keeps every line’s foreign memo when a draft carrying one is posted from t
         ->and($this->usdBank->fresh()->foreignBalanceCents())->toBe(0);
 });
 
-it('keeps every line’s foreign memo when a posted entry carrying one is saved unchanged', function () {
+it('redirects a posted foreign entry and preserves every memo in a new draft copy', function () {
     $entry = fxjeSeedMemoEntry($this->company, $this->usdBank, $this->obe, ['entry_no' => 'JE-MEMO']);
     app(JournalPoster::class)->post($entry);
     $before = fxjeMemos($entry);
 
     Livewire::test('pages::journal.form', ['company' => $this->company, 'entry' => $entry->fresh()])
+        ->assertRedirect(route('journal.show', ['company' => $this->company->slug, 'entry' => $entry->id]));
+
+    Livewire::withQueryParams(['from' => $entry->id])
+        ->test('pages::journal.form', ['company' => $this->company])
         ->assertSeeHtml('data-test="line-foreign-memo"')
-        ->call('saveChanges')
+        ->call('saveDraft')
         ->assertHasNoErrors();
 
-    expect(fxjeMemos($entry))->toBe($before);
+    $copy = JournalEntry::query()->where('is_posted', false)->sole();
+    expect(fxjeMemos($entry))->toBe($before)
+        ->and(fxjeMemos($copy))->toBe($before);
 });
 
 it('drops a home line’s saved memo once its amount changes', function () {

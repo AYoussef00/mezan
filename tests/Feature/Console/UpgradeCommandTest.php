@@ -58,8 +58,8 @@ function upgradeTestBareDeposit(Company $company, string $no = 'DEP-UP-1'): int
         ->where('account_id', $bank->id)
         ->value('id');
 
-    // Rewind to what the old poster wrote.
-    DB::table('journal_lines')->where('id', $lineId)->update(['memo' => 'Deposit']);
+    // Rewind to what the old poster wrote (legacy staging only).
+    withoutPostedGuards(fn () => DB::table('journal_lines')->where('id', $lineId)->update(['memo' => 'Deposit']));
 
     app()->forgetInstance('current_company');
 
@@ -98,9 +98,9 @@ function upgradeTestOldForeignVoid(Company $company): int
     app(InvoicePoster::class)->void($invoice->fresh());
 
     $reversalId = (int) $invoice->fresh()->journalEntry->reversed_by_entry_id;
-    DB::table('journal_lines')->where('journal_entry_id', $reversalId)->update([
+    withoutPostedGuards(fn () => DB::table('journal_lines')->where('journal_entry_id', $reversalId)->update([
         'currency_code' => null, 'fx_rate' => null, 'foreign_debit_cents' => 0, 'foreign_credit_cents' => 0,
-    ]);
+    ]));
 
     app()->forgetInstance('current_company');
 
@@ -134,7 +134,7 @@ it('dry run lists pending migrations, counts what the backfills would change, an
     $this->artisan('app:upgrade', ['--dry-run' => true])
         ->expectsOutputToContain('Dry run — nothing will be written.')
         ->expectsOutputToContain('No pending migrations')
-        ->expectsOutputToContain('would rewrite 1 bank line memo(s)')
+        ->expectsOutputToContain('left 1 legacy bank line memo(s) unchanged')
         ->expectsOutputToContain('would un-clear 0 line(s)')
         ->expectsOutputToContain('would copy the foreign-currency memo onto 0 line(s) of 0 reversal(s)')
         ->expectsOutputToContain('Counted above; nothing written.')
@@ -150,7 +150,7 @@ it('migrates and runs every backfill, and a second run has nothing left to do', 
         ->expectsOutputToContain('1. Migrations')
         ->expectsOutputToContain('Nothing to migrate')
         ->expectsOutputToContain('2. Bank line memos')
-        ->expectsOutputToContain('rewrote 1 bank line memo(s)')
+        ->expectsOutputToContain('left 1 legacy bank line memo(s) unchanged')
         ->expectsOutputToContain('3. Reconciliation stamps')
         ->expectsOutputToContain('un-cleared 0 line(s)')
         ->expectsOutputToContain('4. Encrypted columns')
@@ -160,19 +160,19 @@ it('migrates and runs every backfill, and a second run has nothing left to do', 
         ->doesntExpectOutputToContain('Integrity check')
         ->assertSuccessful();
 
-    expect(upgradeTestMemo($lineId))->toBe('Deposit: August 2026 Interac Deposits');
+    expect(upgradeTestMemo($lineId))->toBe('Deposit');
 
-    // Idempotent: the second pass matches nothing and still exits clean.
+    // Idempotent: the second pass still reports the legacy memos and exits clean.
     $this->artisan('app:upgrade')
-        ->expectsOutputToContain('rewrote 0 bank line memo(s)')
+        ->expectsOutputToContain('left 1 legacy bank line memo(s) unchanged')
         ->expectsOutputToContain('un-cleared 0 line(s)')
         ->expectsOutputToContain('copied the foreign-currency memo onto 0 line(s) of 0 reversal(s)')
         ->assertSuccessful();
 
-    expect(upgradeTestMemo($lineId))->toBe('Deposit: August 2026 Interac Deposits');
+    expect(upgradeTestMemo($lineId))->toBe('Deposit');
 });
 
-it('copies the foreign-currency memo onto old void reversals, after which --verify passes', function () {
+it('reports posted foreign-currency memo gaps without rewriting them', function () {
     Notification::fake();
     $reversalId = upgradeTestOldForeignVoid($this->company);
     $memo = fn (): array => DB::table('journal_lines')->where('journal_entry_id', $reversalId)
@@ -184,17 +184,19 @@ it('copies the foreign-currency memo onto old void reversals, after which --veri
         ->assertFailed();
 
     $this->artisan('app:upgrade', ['--dry-run' => true])
-        ->expectsOutputToContain("Company {$this->company->slug} — would copy the foreign-currency memo onto 2 line(s) of 1 reversal(s).")
+        ->expectsOutputToContain("Company {$this->company->slug} — would copy the foreign-currency memo onto 0 line(s) of 0 reversal(s).")
+        ->expectsOutputToContain('Left 2 posted reversal line(s) unchanged')
         ->assertSuccessful();
 
     expect($memo())->toBe([null, null]);
 
     $this->artisan('app:upgrade', ['--verify' => true])
-        ->expectsOutputToContain("Company {$this->company->slug} — copied the foreign-currency memo onto 2 line(s) of 1 reversal(s).")
-        ->expectsOutputToContain('Ledger integrity OK.')
-        ->assertSuccessful();
+        ->expectsOutputToContain("Company {$this->company->slug} — copied the foreign-currency memo onto 0 line(s) of 0 reversal(s).")
+        ->expectsOutputToContain('Left 2 posted reversal line(s) unchanged')
+        ->expectsOutputToContain('Ledger integrity check FAILED.')
+        ->assertExitCode(1);
 
-    expect($memo())->toBe(['USD', 'USD']);
+    expect($memo())->toBe([null, null]);
     Notification::assertNothingSent();
 });
 
@@ -210,7 +212,7 @@ it('runs integrity:check with --verify and never emails ops', function () {
 
     // A failing check becomes this command's exit code, not an alert email.
     $lineId = DB::table('journal_lines')->orderBy('id')->value('id');
-    DB::table('journal_lines')->where('id', $lineId)->update(['debit_cents' => DB::raw('debit_cents + 100')]);
+    withoutPostedGuards(fn () => DB::table('journal_lines')->where('id', $lineId)->update(['debit_cents' => DB::raw('debit_cents + 100')]));
 
     $this->artisan('app:upgrade', ['--verify' => true])
         ->expectsOutputToContain('Ledger integrity check FAILED.')
@@ -236,7 +238,7 @@ it('stops at the first failing step, skips the rest, and returns its exit code',
     });
 
     $this->artisan('app:upgrade', ['--verify' => true])
-        ->expectsOutputToContain('rewrote 1 bank line memo(s)')
+        ->expectsOutputToContain('left 1 legacy bank line memo(s) unchanged')
         ->expectsOutputToContain('Simulated stamp backfill failure.')
         ->expectsOutputToContain('banking:backfill-reconciliation-stamps failed (exit 3).')
         ->expectsOutputToContain('Skipped')
@@ -247,8 +249,8 @@ it('stops at the first failing step, skips the rest, and returns its exit code',
         ->doesntExpectOutputToContain('Ledger integrity')
         ->assertExitCode(3);
 
-    // The steps before the failure did their work and stay done.
-    expect(upgradeTestMemo($lineId))->toBe('Deposit: August 2026 Interac Deposits');
+    // Posted bank memos stay untouched even before the later step failed.
+    expect(upgradeTestMemo($lineId))->toBe('Deposit');
 });
 
 it('limits the backfills to one company with --company, by slug or id', function () {
@@ -258,19 +260,19 @@ it('limits the backfills to one company with --company, by slug or id', function
 
     $this->artisan('app:upgrade', ['--company' => $this->company->slug])
         ->expectsOutputToContain(sprintf('Limiting the backfills to company %s (#%d).', $this->company->slug, $this->company->id))
-        ->expectsOutputToContain("Company {$this->company->slug} — rewrote 1 bank line memo(s)")
+        ->expectsOutputToContain("Company {$this->company->slug} — left 1 legacy bank line memo(s) unchanged.")
         ->doesntExpectOutputToContain("Company {$other->slug}")
         ->assertSuccessful();
 
-    expect(upgradeTestMemo($mine))->toBe('Deposit: August 2026 Interac Deposits')
+    expect(upgradeTestMemo($mine))->toBe('Deposit')
         ->and(upgradeTestMemo($theirs))->toBe('Deposit');
 
     $this->artisan('app:upgrade', ['--company' => (string) $other->id])
-        ->expectsOutputToContain("Company {$other->slug} — rewrote 1 bank line memo(s)")
+        ->expectsOutputToContain("Company {$other->slug} — left 1 legacy bank line memo(s) unchanged.")
         ->doesntExpectOutputToContain("Company {$this->company->slug}")
         ->assertSuccessful();
 
-    expect(upgradeTestMemo($theirs))->toBe('Deposit: August 2026 Interac Deposits');
+    expect(upgradeTestMemo($theirs))->toBe('Deposit');
 });
 
 it('resolves a slug that starts with another company\'s id to the slug\'s company', function () {
@@ -284,21 +286,21 @@ it('resolves a slug that starts with another company\'s id to the slug\'s compan
 
     $this->artisan('app:upgrade', ['--company' => $decoy->slug])
         ->expectsOutputToContain(sprintf('Limiting the backfills to company %s (#%d).', $decoy->slug, $decoy->id))
-        ->expectsOutputToContain("Company {$decoy->slug} — rewrote 1 bank line memo(s)")
+        ->expectsOutputToContain("Company {$decoy->slug} — left 1 legacy bank line memo(s) unchanged.")
         ->doesntExpectOutputToContain("Company {$this->company->slug}")
         ->assertSuccessful();
 
-    expect(upgradeTestMemo($theirs))->toBe('Deposit: August 2026 Interac Deposits')
+    expect(upgradeTestMemo($theirs))->toBe('Deposit')
         ->and(upgradeTestMemo($mine))->toBe('Deposit');
 
     // And a bare id never falls through to a slug that merely starts with it.
     $this->artisan('app:upgrade', ['--company' => (string) $this->company->id])
         ->expectsOutputToContain(sprintf('Limiting the backfills to company %s (#%d).', $this->company->slug, $this->company->id))
-        ->expectsOutputToContain("Company {$this->company->slug} — rewrote 1 bank line memo(s)")
+        ->expectsOutputToContain("Company {$this->company->slug} — left 1 legacy bank line memo(s) unchanged.")
         ->doesntExpectOutputToContain("Company {$decoy->slug}")
         ->assertSuccessful();
 
-    expect(upgradeTestMemo($mine))->toBe('Deposit: August 2026 Interac Deposits');
+    expect(upgradeTestMemo($mine))->toBe('Deposit');
 });
 
 it('refuses an unknown --company before running any step', function () {

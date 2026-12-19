@@ -7,7 +7,9 @@ use App\Enums\BillStatus;
 use App\Enums\InvoiceStatus;
 use App\Models\Account;
 use App\Models\Bill;
+use App\Models\BillPayment;
 use App\Models\Contact;
+use App\Models\CustomerReceipt;
 use App\Models\Invoice;
 use App\Models\JournalEntry;
 use App\Services\Migration\AccountResolver;
@@ -16,9 +18,9 @@ use App\Services\Migration\Csv\StreamingGeneralLedgerReader;
 use App\Services\Migration\ImportContext;
 use App\Services\Migration\ImportResult;
 use App\Services\Migration\QuickBooksDocumentReconstructor;
+use App\Services\Migration\QuickBooksMigrationService;
 use App\Services\Posting\JournalPoster;
 use Carbon\CarbonImmutable;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Throwable;
@@ -28,8 +30,7 @@ use Throwable;
  * export (the "Journal" report as CSV, or a native IIF file) into the general
  * ledger as one balanced, posted JournalEntry per source transaction.
  *
- * This reproduces every financial statement faithfully without reconstructing
- * native invoice/bill documents. Idempotent: each entry is tagged with a
+ * Optionally reconstructs native documents. Each entry is tagged with a
  * deterministic source_external_id so re-running a file skips what's already in.
  */
 class GeneralLedgerReplayImporter implements Importer
@@ -83,7 +84,16 @@ class GeneralLedgerReplayImporter implements Importer
      */
     public function commit(string|array $csvPaths, ImportContext $ctx, ?callable $onProgress = null): ImportResult
     {
+        if (! $ctx->isFinalizing()) {
+            return app(QuickBooksMigrationService::class)->stage('general_ledger', (array) $csvPaths, $ctx, $onProgress);
+        }
+
         return $this->run(array_values((array) $csvPaths), $ctx, dryRun: false, onProgress: $onProgress);
+    }
+
+    public function validateFiles(array $paths, ImportContext $ctx, ?callable $onProgress = null): ImportResult
+    {
+        return $this->run($paths, $ctx, dryRun: true, onProgress: $onProgress);
     }
 
     /**
@@ -104,7 +114,7 @@ class GeneralLedgerReplayImporter implements Importer
             : StreamingGeneralLedgerReader::FORMAT_CSV;
 
         // Full history reconstructs entries in the past, so the company must be unlocked.
-        if (! $dryRun && $ctx->company->lock_date !== null) {
+        if ($ctx->company->lock_date !== null) {
             return $this->result($dryRun, [], [['row' => 0, 'message' => "Company is locked at {$ctx->company->lock_date->toDateString()}. Full transaction history can only be replayed into an unlocked company."]]);
         }
 
@@ -127,7 +137,7 @@ class GeneralLedgerReplayImporter implements Importer
 
         $resolver = new AccountResolver($ctx->company->id, autoCreate: $ctx->autoCreateAccounts && ! $dryRun, typeHints: $typeHints, typeHintsByCode: $typeHintsByCode);
         $contacts = $this->contactMap($ctx->company->id);
-        $existingHashes = $dryRun ? collect() : $this->existingHashes($ctx->company->id);
+        $existingHashes = $this->existingHashes($ctx->company->id);
         $seenHashes = [];
 
         $nextSeq = $dryRun ? 0 : $this->startingSequence($ctx->company->id);
@@ -141,9 +151,10 @@ class GeneralLedgerReplayImporter implements Importer
         $unmatchedNames = 0;
 
         $documentsCreated = 0;
+        $settlements = [];
 
         $stats = [
-            'transactions' => 0, 'committed' => 0, 'skipped_duplicate' => 0, 'skipped_zero' => 0, 'lines' => 0,
+            'transactions' => 0, 'validated' => 0, 'committed' => 0, 'skipped_duplicate' => 0, 'skipped_zero' => 0, 'lines' => 0,
             'unbalanced' => 0, 'rounding_adjusted' => 0, 'would_create_accounts' => 0,
             'ar_balance_cents' => 0, 'ap_balance_cents' => 0,
             'date_min' => null, 'date_max' => null,
@@ -262,47 +273,40 @@ class GeneralLedgerReplayImporter implements Importer
                         ];
                     }
 
+                    $stats['validated']++;
+                    if ($onProgress !== null && $stats['validated'] % self::PROGRESS_INTERVAL === 0) {
+                        $onProgress($stats['validated']);
+                    }
                     if ($dryRun) {
                         continue;
                     }
 
-                    // Commit this transaction atomically.
-                    try {
-                        $entryNo = 'JE-'.str_pad((string) (++$nextSeq), 6, '0', STR_PAD_LEFT);
-                        $created = $this->postBlock($ctx, $block, $entryDate, $hash, $entryNo, $resolved, $diff, $contactId, $contacts, $resolver, $varianceAccountId, $affectedAccountIds, $documentsCreated);
-                        $createdIds[] = $created;
-                        $stats['committed']++;
-                    } catch (Throwable $e) {
-                        $nextSeq--; // reclaim the unused number
-                        $this->addError($errors, $rowRef, 'Failed to post transaction: '.$e->getMessage());
-
-                        continue;
-                    }
-
-                    if ($onProgress !== null && $stats['committed'] % self::PROGRESS_INTERVAL === 0) {
-                        $onProgress($stats['committed']);
-                    }
+                    $entryNo = 'JE-'.str_pad((string) (++$nextSeq), 6, '0', STR_PAD_LEFT);
+                    $createdIds[] = $this->postBlock($ctx, $block, $entryDate, $hash, $entryNo, $resolved, $diff, $contactId, $contacts, $resolver, $varianceAccountId, $affectedAccountIds, $documentsCreated, $settlements);
+                    $stats['committed']++;
                 }
             }
         } catch (Throwable $e) {
+            if (! $dryRun) {
+                throw $e;
+            }
             // A malformed file (e.g. no recognisable header) surfaces as a single error
             // rather than an uncaught exception, so preview and commit behave consistently.
             $this->addError($errors, 0, $e->getMessage());
         }
 
-        // One balance recomputation pass for every account we touched.
-        if (! $dryRun && $affectedAccountIds !== []) {
-            $this->journalPoster->recomputeAccounts(array_keys($affectedAccountIds));
+        if ($stats['transactions'] === 0 && ! $errors) {
+            $this->addError($errors, 0, 'No transactions found.');
         }
 
-        // Apply reconstructed receipts/payments to their invoices/bills, oldest-first.
-        if (! $dryRun && $ctx->reconstructDocuments && $documentsCreated > 0) {
-            $this->applyPaymentsFifo($ctx->company->id);
+        if (! $dryRun && ! $errors && $affectedAccountIds !== []) {
+            $this->applyPaymentsFifo($ctx->company->id, $settlements);
+            $this->journalPoster->recomputeAccounts(array_keys($affectedAccountIds));
         }
         $stats['documents_created'] = $documentsCreated;
 
         if ($onProgress !== null) {
-            $onProgress($stats['committed']);
+            $onProgress($stats['validated']);
         }
 
         $stats['date_min'] = $stats['date_min']?->toDateString();
@@ -333,79 +337,76 @@ class GeneralLedgerReplayImporter implements Importer
         ?int &$varianceAccountId,
         array &$affectedAccountIds,
         int &$documentsCreated,
+        array &$settlements,
     ): int {
-        // The journal entry is posted in its own transaction so it always lands.
-        $entry = DB::transaction(function () use ($ctx, $block, $entryDate, $hash, $entryNo, $resolved, $diff, $contactId, $contacts, $resolver, &$varianceAccountId, &$affectedAccountIds): JournalEntry {
-            $entry = JournalEntry::withoutGlobalScopes()->create([
-                'company_id' => $ctx->company->id,
-                'entry_no' => $entryNo,
-                'entry_date' => $entryDate->toDateString(),
-                'memo' => $this->memoFor($block),
-                'source_type' => 'qbd_import',
-                'source_external_id' => $hash,
+        $entry = JournalEntry::withoutGlobalScopes()->create([
+            'company_id' => $ctx->company->id,
+            'entry_no' => $entryNo,
+            'entry_date' => $entryDate->toDateString(),
+            'memo' => $this->memoFor($block),
+            'source_type' => 'qbd_import',
+            'source_external_id' => $hash,
+        ]);
+
+        $document = $ctx->reconstructDocuments
+            ? $this->reconstructor->build($entry, $block, $resolved, $contactId)
+            : null;
+
+        $order = 0;
+
+        foreach ($resolved as $item) {
+            /** @var Account $account */
+            $account = $item['account'];
+            $line = $item['line'];
+            $lineContactId = $contactId;
+
+            if ($ctx->linkContactNames && $line['name'] !== null) {
+                $lineContactId = $contacts[mb_strtolower((string) $line['name'])] ?? $contactId;
+            }
+            if (in_array($account->subtype, [AccountSubtype::AccountsReceivable, AccountSubtype::AccountsPayable], true)) {
+                $lineContactId ??= $document->contact_id ?? null;
+            }
+
+            $entry->lines()->create([
+                'account_id' => $account->id,
+                'debit_cents' => $line['debit_cents'],
+                'credit_cents' => $line['credit_cents'],
+                'memo' => $line['memo'],
+                'contact_id' => $lineContactId,
+                'line_order' => $order++,
             ]);
 
-            $order = 0;
-
-            foreach ($resolved as $item) {
-                /** @var Account $account */
-                $account = $item['account'];
-                $line = $item['line'];
-                $lineContactId = $contactId;
-
-                if ($ctx->linkContactNames && $line['name'] !== null) {
-                    $lineContactId = $contacts[mb_strtolower((string) $line['name'])] ?? $contactId;
-                }
-
-                $entry->lines()->create([
-                    'account_id' => $account->id,
-                    'debit_cents' => $line['debit_cents'],
-                    'credit_cents' => $line['credit_cents'],
-                    'memo' => $line['memo'],
-                    'contact_id' => $lineContactId,
-                    'line_order' => $order++,
-                ]);
-
-                $affectedAccountIds[$account->id] = true;
-            }
-
-            // Absorb a within-tolerance rounding difference into the variance account.
-            if ($diff !== 0) {
-                $varianceAccountId ??= $resolver->ensure(self::VARIANCE_ACCOUNT_NAME, AccountSubtype::OtherExpense)->id;
-
-                $entry->lines()->create([
-                    'account_id' => $varianceAccountId,
-                    'debit_cents' => $diff < 0 ? abs($diff) : 0,
-                    'credit_cents' => $diff > 0 ? $diff : 0,
-                    'memo' => 'Conversion rounding variance',
-                    'line_order' => $order++,
-                ]);
-
-                $affectedAccountIds[$varianceAccountId] = true;
-            }
-
-            $entry = $entry->fresh();
-            $this->journalPoster->post($entry, recompute: false);
-
-            return $entry;
-        });
-
-        // Reconstruct a native document and link it to the entry. This is best-effort
-        // and runs in its OWN transaction: a failure (e.g. a duplicate QuickBooks
-        // document number) must never roll back the already-posted journal entry —
-        // otherwise the transaction's GL impact (a cheque crediting the bank, etc.)
-        // would be silently dropped.
-        if ($ctx->reconstructDocuments) {
-            try {
-                $document = DB::transaction(fn () => $this->reconstructor->build($entry, $block, $resolved, $contactId));
-
-                if ($document !== null) {
-                    $documentsCreated++;
-                }
-            } catch (Throwable) {
-                // Leave it as a plain journal entry; the GL is already correct.
-            }
+            $affectedAccountIds[$account->id] = true;
         }
+
+        // Absorb a within-tolerance rounding difference into the variance account.
+        if ($diff !== 0) {
+            $varianceAccountId ??= $resolver->ensure(self::VARIANCE_ACCOUNT_NAME, AccountSubtype::OtherExpense)->id;
+
+            $entry->lines()->create([
+                'account_id' => $varianceAccountId,
+                'debit_cents' => $diff < 0 ? abs($diff) : 0,
+                'credit_cents' => $diff > 0 ? $diff : 0,
+                'memo' => 'Conversion rounding variance',
+                'line_order' => $order++,
+            ]);
+
+            $affectedAccountIds[$varianceAccountId] = true;
+        }
+
+        if ($document !== null) {
+            $documentsCreated++;
+            if ($document instanceof Invoice || $document instanceof Bill || $document instanceof CustomerReceipt || $document instanceof BillPayment) {
+                $settlements[$document->getTable()][$document->contact_id][$document->id] = $entry->id;
+            }
+            // The source files need not be chronological. Keep payment parents
+            // draft until all targets exist and FIFO applications have been built.
+            if ($document instanceof CustomerReceipt || $document instanceof BillPayment) {
+                return (int) $entry->id;
+            }
+            $this->reconstructor->seal($document, $entry);
+        }
+        $this->journalPoster->post($entry->fresh(), recompute: false);
 
         return (int) $entry->id;
     }
@@ -416,10 +417,11 @@ class GeneralLedgerReplayImporter implements Importer
      * entirely by the database, one contact at a time, so it holds no model graph in
      * memory — a full-history import can reconstruct hundreds of thousands of documents.
      */
-    protected function applyPaymentsFifo(int $companyId): void
+    protected function applyPaymentsFifo(int $companyId, array $settlements): void
     {
         $this->applyFifoSet(
             $companyId,
+            $settlements,
             paymentTable: 'customer_receipts', paymentDateCol: 'receipt_date',
             targetTable: 'invoices', targetDateCol: 'invoice_date',
             appTable: 'receipt_applications', paymentFk: 'customer_receipt_id', targetFk: 'invoice_id',
@@ -428,6 +430,7 @@ class GeneralLedgerReplayImporter implements Importer
 
         $this->applyFifoSet(
             $companyId,
+            $settlements,
             paymentTable: 'bill_payments', paymentDateCol: 'payment_date',
             targetTable: 'bills', targetDateCol: 'bill_date',
             appTable: 'bill_payment_applications', paymentFk: 'bill_payment_id', targetFk: 'bill_id',
@@ -440,6 +443,7 @@ class GeneralLedgerReplayImporter implements Importer
      */
     protected function applyFifoSet(
         int $companyId,
+        array $settlements,
         string $paymentTable,
         string $paymentDateCol,
         string $targetTable,
@@ -450,72 +454,61 @@ class GeneralLedgerReplayImporter implements Importer
         string $paidStatus,
         string $partialStatus,
     ): void {
-        // Contacts with import-created payments (linked to an entry tagged by this import).
-        $contactIds = DB::table($paymentTable)
-            ->join('journal_entries as je', 'je.id', '=', $paymentTable.'.journal_entry_id')
-            ->where($paymentTable.'.company_id', $companyId)
-            ->whereNull($paymentTable.'.deleted_at')
-            ->whereNotNull('je.source_external_id')
-            ->whereNotNull($paymentTable.'.contact_id')
-            ->distinct()
-            ->pluck($paymentTable.'.contact_id');
-
-        foreach ($contactIds as $contactId) {
-            $payments = DB::table($paymentTable)
+        foreach ($settlements[$paymentTable] ?? [] as $contactId => $journals) {
+            $paymentClass = $paymentTable === 'customer_receipts' ? CustomerReceipt::class : BillPayment::class;
+            $payments = $paymentClass::withoutGlobalScopes()
                 ->where('company_id', $companyId)->where('contact_id', $contactId)
-                ->whereNull('deleted_at')->where('amount_cents', '>', 0)
+                ->whereIntegerInRaw('id', array_keys($journals))
                 ->orderBy($paymentDateCol)->orderBy('id')
-                ->get(['id', 'amount_cents']);
+                ->get();
 
             $targets = DB::table($targetTable)
                 ->where('company_id', $companyId)->where('contact_id', $contactId)
+                ->whereIntegerInRaw('id', array_keys($settlements[$targetTable][$contactId] ?? []))
                 ->whereNull('deleted_at')
                 ->orderBy($targetDateCol)->orderBy('id')
                 ->get(['id', 'total_cents', 'amount_paid_cents']);
 
-            if ($payments->isEmpty() || $targets->isEmpty()) {
-                continue;
-            }
+            $cursor = 0;
 
-            DB::transaction(function () use ($payments, $targets, $appTable, $paymentFk, $targetFk, $targetTable, $paidStatus, $partialStatus): void {
-                $cursor = 0;
+            foreach ($payments as $payment) {
+                $remaining = (int) $payment->amount_cents;
 
-                foreach ($payments as $payment) {
-                    $remaining = (int) $payment->amount_cents;
+                while ($remaining > 0 && $cursor < $targets->count()) {
+                    $target = $targets[$cursor];
+                    $open = (int) $target->total_cents - (int) $target->amount_paid_cents;
 
-                    while ($remaining > 0 && $cursor < $targets->count()) {
-                        $target = $targets[$cursor];
-                        $open = (int) $target->total_cents - (int) $target->amount_paid_cents;
+                    if ($open <= 0) {
+                        $cursor++;
 
-                        if ($open <= 0) {
-                            $cursor++;
+                        continue;
+                    }
 
-                            continue;
-                        }
+                    $applied = min($remaining, $open);
 
-                        $applied = min($remaining, $open);
+                    DB::table($appTable)->insert([
+                        $paymentFk => $payment->id,
+                        $targetFk => $target->id,
+                        'amount_cents' => $applied,
+                    ]);
 
-                        DB::table($appTable)->insert([
-                            $paymentFk => $payment->id,
-                            $targetFk => $target->id,
-                            'amount_cents' => $applied,
-                        ]);
+                    $newPaid = (int) $target->amount_paid_cents + $applied;
+                    DB::table($targetTable)->where('id', $target->id)->update([
+                        'amount_paid_cents' => $newPaid,
+                        'status' => $newPaid >= (int) $target->total_cents ? $paidStatus : $partialStatus,
+                    ]);
 
-                        $newPaid = (int) $target->amount_paid_cents + $applied;
-                        DB::table($targetTable)->where('id', $target->id)->update([
-                            'amount_paid_cents' => $newPaid,
-                            'status' => $newPaid >= (int) $target->total_cents ? $paidStatus : $partialStatus,
-                        ]);
+                    $target->amount_paid_cents = $newPaid;
+                    $remaining -= $applied;
 
-                        $target->amount_paid_cents = $newPaid;
-                        $remaining -= $applied;
-
-                        if ($newPaid >= (int) $target->total_cents) {
-                            $cursor++;
-                        }
+                    if ($newPaid >= (int) $target->total_cents) {
+                        $cursor++;
                     }
                 }
-            });
+                $entry = JournalEntry::withoutGlobalScopes()->where('company_id', $companyId)->findOrFail($journals[$payment->id]);
+                $this->reconstructor->seal($payment, $entry);
+                $this->journalPoster->post($entry, recompute: false);
+            }
         }
     }
 

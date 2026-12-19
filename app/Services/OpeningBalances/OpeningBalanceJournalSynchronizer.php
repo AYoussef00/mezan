@@ -2,274 +2,149 @@
 
 namespace App\Services\OpeningBalances;
 
+use App\Actions\Purchasing\PostVendorOpeningBalance;
+use App\Actions\Sales\PostCustomerOpeningBalance;
 use App\Enums\AccountSubtype;
 use App\Enums\AuditAction;
 use App\Exceptions\Posting\PeriodLockedException;
-use App\Exceptions\Posting\ReconciliationLockedException;
-use App\Exceptions\Posting\UnbalancedJournalException;
 use App\Models\Account;
 use App\Models\JournalEntry;
 use App\Models\OpeningBalanceState;
 use App\Services\Accounting\OpeningBalanceAccountResolver;
 use App\Services\Audit\AccountingAuditRecorder;
-use App\Services\Audit\AuditMute;
+use App\Services\Posting\ChequePoster;
+use App\Services\Posting\CreditMemoPoster;
+use App\Services\Posting\DepositPoster;
+use App\Services\Posting\DocumentNumberGenerator;
 use App\Services\Posting\EntryNumberGenerator;
 use App\Services\Posting\JournalPoster;
-use App\Services\Reconciliation\BankReconciliationLockGuard;
+use App\Services\Posting\VendorCreditPoster;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
-/**
- * Maintains the single "opening balances" journal entry that realizes the
- * draft trial balance targets in the GL.
- *
- * For every target account except the AR/AP/Inventory control accounts and
- * Opening Balance Equity itself, the entry's line is computed by NETTING:
- *
- *   L(a) = target(a) − Σ signed posted lines on a dated <= as-of (excluding
- *          this entry's own lines)
- *
- * so the account's as-of GL balance lands exactly on the target regardless of
- * what else is already posted — scattered per-account opening JEs, opening
- * documents, outstanding cheques and deposits in transit are all absorbed.
- * For a bank account this makes the maintained line equal the statement-side
- * balance (book target + outstanding cheques − deposits in transit), which is
- * also why those lines are stamped cleared_at: the first reconciliation's
- * begin() auto-marks them while the outstanding items stay tickable.
- *
- * AR/AP are excluded on purpose: a plug line on a control account carries no
- * contact_id, so the aging report would dump it in "Unattributed". Their
- * targets are satisfied by opening documents instead, and the status panel
- * shows the variance. Inventory flows through the stock sub-ledger only.
- *
- * Foreign-currency accounts (a USD bank or credit card) are excluded too. A
- * target is a home-currency figure, but the account's balance also has to be
- * held in its own currency, or the period-end revaluation books the whole
- * balance away as an unrealized loss — and the foreign amount is not something
- * the trial balance knows. Their targets are met by a journal entry in the
- * account's currency (which records the foreign amount and rate), dated on or
- * before the as-of date, and the status panel shows the variance until then.
- *
- * Targets change continuously, so the entry is REPOSTED IN PLACE (the
- * DepositPoster::repost idiom) rather than voided and recreated.
- */
+/** Post the complete opening set once. Never update or reverse existing journals. */
 class OpeningBalanceJournalSynchronizer
 {
-    protected const EXCLUDED_SUBTYPES = [
-        AccountSubtype::AccountsReceivable,
-        AccountSubtype::AccountsPayable,
-        AccountSubtype::Inventory,
-    ];
+    use PostsOpeningDetails;
 
     public function __construct(
         protected JournalPoster $journalPoster,
         protected EntryNumberGenerator $entryNumbers,
         protected AccountingAuditRecorder $auditRecorder,
-        protected BankReconciliationLockGuard $reconciliationLockGuard,
         protected OpeningBalanceAccountResolver $openingBalanceAccounts,
+        protected OpeningBalanceStatusBuilder $status,
+        protected PostCustomerOpeningBalance $invoices,
+        protected PostVendorOpeningBalance $bills,
+        protected CreditMemoPoster $creditMemoPoster,
+        protected VendorCreditPoster $vendorCreditPoster,
+        protected ChequePoster $chequePoster,
+        protected DepositPoster $depositPoster,
+        protected DocumentNumberGenerator $numbers,
     ) {}
 
-    /**
-     * Bring the maintained entry in step with the targets. No-ops (without an
-     * audit row) when the ledger already matches; creates, reposts in place,
-     * or voids as needed. Throws PeriodLockedException / ReconciliationLockedException
-     * when the books are locked — use applyQuietly() from UI mutation paths.
-     */
-    public function apply(OpeningBalanceState $state): ?JournalEntry
+    public function finalize(OpeningBalanceState $state, ?string $reviewedRevision = null): ?JournalEntry
     {
-        return DB::transaction(fn () => AuditMute::silence(function () use ($state) {
-            $state->loadMissing('company');
-
-            if ($state->isFinalized()) {
-                throw new RuntimeException('Opening balances are finalized; un-finalize before editing.');
-            }
-
-            $company = $state->company;
-            $asOf = $state->asOf();
-            $entry = $this->maintainedEntry($state);
-            $lines = $this->computedLines($state);
-            $plug = -array_sum($lines);
-
-            if ($lines === []) {
-                if ($entry) {
-                    $this->voidMaintainedEntry($state, $entry);
-                }
-
-                $state->forceFill(['journal_entry_id' => null, 'applied_at' => now(), 'apply_error' => null])->save();
-
-                return null;
-            }
-
+        return $state->withDraft(function (OpeningBalanceState $draft) use ($reviewedRevision) {
+            $company = $draft->company;
+            $asOf = $draft->asOf();
+            $this->checkDate($draft, $asOf);
             $obe = $this->openingBalanceAccounts->resolveOrFail((int) $company->id);
-
-            if ($entry && $this->matchesEntry($entry, $lines, $plug, (int) $obe->id, $asOf)) {
-                // Already in step — refresh the cleared stamp (idempotent) and go home.
-                $this->stampBankLinesCleared($entry, $asOf);
-                $state->forceFill(['journal_entry_id' => $entry->id, 'applied_at' => now(), 'apply_error' => null])->save();
-
-                return $entry;
+            if ($obe->trashed() || ! $obe->is_active || ! $company->isHomeCurrency($obe->currency_code)) {
+                throw new RuntimeException('Review the Opening Balance Equity account before finalizing.');
             }
 
-            $entry = $entry
-                ? $this->repostEntry($state, $entry, $lines, $plug, $obe, $asOf)
-                : $this->createEntry($state, $lines, $plug, $obe, $asOf);
+            $draft->setRelation('rows', $draft->rows()->withoutGlobalScopes()->lockForUpdate()->get());
+            // Explicit references first so generated numbers cannot claim them.
+            $draft->setRelation('details', $draft->details()->withoutGlobalScopes()
+                ->orderByRaw('document_no IS NULL')->orderBy('id')->lockForUpdate()->get());
+            $accounts = Account::query()->where('company_id', $company->id)->where('is_active', true)
+                ->whereIn('id', $draft->rows->pluck('account_id'))->lockForUpdate()->get()->keyBy('id');
+            foreach ($draft->rows as $row) {
+                $account = $accounts->get($row->account_id);
+                if (! $account || (int) $row->company_id !== (int) $company->id
+                    || $row->debit_cents < 0 || $row->credit_cents < 0 || ($row->debit_cents && $row->credit_cents)) {
+                    throw new RuntimeException('Review the trial balance: invalid account or debit/credit amounts.');
+                }
+                $row->setRelation('account', $account);
+            }
 
-            $this->stampBankLinesCleared($entry, $asOf);
+            $contacts = [];
+            foreach ($draft->details as $row) {
+                if ((int) $row->company_id !== (int) $company->id) {
+                    throw new RuntimeException('Opening detail belongs to another company.');
+                }
+                $service = match ($row->kind) {
+                    'ar' => app(CustomerOpeningBalanceSync::class),
+                    'ap' => app(VendorOpeningBalanceSync::class),
+                    'cheque' => app(OutstandingChequeSync::class),
+                    'deposit' => app(DepositInTransitSync::class),
+                    default => throw new RuntimeException('Unknown opening detail type.'),
+                };
+                if ($service instanceof ContactBalanceDraft) {
+                    $contacts[$row->id] = $service->validate($draft, $row);
+                } else {
+                    $service->validate($draft, $row);
+                    $this->checkDate($draft, $row->item_date);
+                }
+            }
 
-            $state->forceFill(['journal_entry_id' => $entry->id, 'applied_at' => now(), 'apply_error' => null])->save();
+            $plan = $this->status->build($draft);
+            if ($reviewedRevision !== null && ! hash_equals($plan['revision'], $reviewedRevision)) {
+                throw new RuntimeException('Opening balances changed. Review the updated preview before finalizing.');
+            }
+            if ($plan['errors']) {
+                throw new RuntimeException(implode(' ', $plan['errors']));
+            }
+            foreach ($draft->details as $row) {
+                $amount = $row->amount_cents;
+                $number = $row->document_no;
+                match ($row->kind) {
+                    'ar' => $amount > 0
+                        ? $this->invoices->handle($contacts[$row->id], $amount, $asOf, $number)
+                        : $this->createOpeningCreditMemo($contacts[$row->id], -$amount, $asOf, $number),
+                    'ap' => $amount > 0
+                        ? $this->bills->handle($contacts[$row->id], $amount, $asOf, $number)
+                        : $this->createOpeningVendorCredit($contacts[$row->id], -$amount, $asOf, $number),
+                    'cheque' => $this->postCheque($draft, $row, $obe),
+                    'deposit' => $this->postDeposit($draft, $row, $obe),
+                };
+            }
+            $lines = $plan['lines'];
+            $entry = $lines ? $this->createEntry($draft, $lines, -array_sum($lines), $obe, $asOf) : null;
+            if ($entry) {
+                $this->stampBankLinesCleared($entry, $asOf);
+                $entry->refresh();
+            }
+
+            $draft->details()->delete();
+            $draft->unsetRelation('details');
+            $draft->forceFill([
+                'status' => OpeningBalanceState::STATUS_FINALIZED,
+                'journal_entry_id' => $entry?->id, 'applied_at' => now(), 'apply_error' => null,
+            ])->save();
+            // Fail closed if a poster, FX rounding or existing activity disagrees with the preview.
+            if ($this->status->build($draft)['errors']) {
+                throw new RuntimeException('Posted balances did not match the opening targets. No changes were saved.');
+            }
+            $previousLock = $company->lock_date?->toDateString();
+            $company->update(['lock_date' => $asOf->toDateString()]);
+            $this->auditRecorder->record((int) $company->id, AuditAction::OpeningBalanceApplied, $draft, [
+                'as_of_date' => $asOf->toDateString(), 'journal_entry_id' => $entry?->id,
+                'journal_before' => null, 'journal_after' => $entry ? AccountingAuditRecorder::snapshotJournalEntry($entry) : null,
+            ], $entry);
+            $this->auditRecorder->record((int) $company->id, AuditAction::PeriodLockChanged, $company, [
+                'from' => $previousLock, 'to' => $asOf->toDateString(), 'reason' => 'opening_balances_finalized',
+            ]);
 
             return $entry;
-        }));
+        });
     }
 
-    /**
-     * apply() for auto-apply-on-save paths: a period or reconciliation lock is
-     * an expected, user-fixable condition — record it on the state (so the
-     * workspace can show a banner with a Retry) instead of failing the save
-     * that triggered it.
-     */
-    public function applyQuietly(OpeningBalanceState $state): ?JournalEntry
+    private function checkDate(OpeningBalanceState $draft, CarbonImmutable $date): void
     {
-        try {
-            return $this->apply($state);
-        } catch (PeriodLockedException|ReconciliationLockedException $e) {
-            $state->forceFill(['apply_error' => $e->getMessage()])->save();
-
-            return null;
+        if ($draft->company->isInClosedPeriod($date)) {
+            throw PeriodLockedException::for($date, $draft->company->lock_date);
         }
-    }
-
-    /**
-     * The would-be entry lines, account_id => signed home cents (debit-positive),
-     * excluding the OBE plug. Pure — no writes.
-     *
-     * @return array<int, int>
-     */
-    public function computedLines(OpeningBalanceState $state): array
-    {
-        $state->loadMissing('rows.account', 'company');
-
-        $obe = $this->openingBalanceAccounts->resolve((int) $state->company_id);
-        $excluded = array_map(fn (AccountSubtype $s) => $s->value, self::EXCLUDED_SUBTYPES);
-
-        $targets = [];
-
-        foreach ($state->rows as $row) {
-            $account = $row->account;
-
-            if (! $account || in_array($account->subtype->value, $excluded, true)) {
-                continue;
-            }
-
-            if ($account->currency_code !== null && ! $state->company->isHomeCurrency($account->currency_code)) {
-                continue;
-            }
-
-            if ($obe && (int) $account->id === (int) $obe->id) {
-                continue;
-            }
-
-            $targets[(int) $account->id] = $row->signedCents();
-        }
-
-        if ($targets === []) {
-            return [];
-        }
-
-        $posted = $this->postedSignedByAccount(array_keys($targets), $state);
-
-        $lines = [];
-
-        foreach ($targets as $accountId => $target) {
-            $line = $target - ($posted[$accountId] ?? 0);
-
-            if ($line !== 0) {
-                $lines[$accountId] = $line;
-            }
-        }
-
-        return $lines;
-    }
-
-    /** Whether the ledger no longer matches the targets (a pending apply). */
-    public function isDirty(OpeningBalanceState $state): bool
-    {
-        $lines = $this->computedLines($state);
-        $entry = $this->maintainedEntry($state);
-
-        if (! $entry) {
-            return $lines !== [];
-        }
-
-        $obe = $this->openingBalanceAccounts->resolve((int) $state->company_id);
-
-        return ! $this->matchesEntry($entry, $lines, -array_sum($lines), $obe !== null ? (int) $obe->id : 0, $state->asOf());
-    }
-
-    protected function maintainedEntry(OpeningBalanceState $state): ?JournalEntry
-    {
-        if (! $state->journal_entry_id) {
-            return null;
-        }
-
-        $entry = JournalEntry::withoutGlobalScopes()->with('lines')->find($state->journal_entry_id);
-
-        // A voided pointer is a dead pointer — the next apply starts fresh.
-        return ($entry === null || $entry->isVoided()) ? null : $entry;
-    }
-
-    /**
-     * Signed posted activity per account, dated on or before the as-of date,
-     * excluding the maintained entry's own lines. Same semantics as
-     * ReportCalculator's balance-as-of, so the netting ties to the reports.
-     *
-     * @param  list<int>  $accountIds
-     * @return array<int, int>
-     */
-    protected function postedSignedByAccount(array $accountIds, OpeningBalanceState $state): array
-    {
-        return DB::table('journal_lines')
-            ->whereIn('account_id', $accountIds)
-            ->where('is_posted', true)
-            ->where('entry_date', '<=', $state->asOf()->toDateString())
-            ->when($state->journal_entry_id, fn ($q) => $q->where('journal_entry_id', '!=', $state->journal_entry_id))
-            ->groupBy('account_id')
-            ->selectRaw('account_id, SUM(debit_cents - credit_cents) AS signed')
-            ->pluck('signed', 'account_id')
-            ->map(fn ($signed) => (int) $signed)
-            ->all();
-    }
-
-    /**
-     * @param  array<int, int>  $lines
-     */
-    protected function matchesEntry(JournalEntry $entry, array $lines, int $plug, int $obeAccountId, CarbonImmutable $asOf): bool
-    {
-        if (CarbonImmutable::parse($entry->entry_date)->toDateString() !== $asOf->toDateString()) {
-            return false;
-        }
-
-        $current = [];
-
-        foreach ($entry->lines as $line) {
-            $current[(int) $line->account_id] = ($current[(int) $line->account_id] ?? 0)
-                + (int) $line->debit_cents - (int) $line->credit_cents;
-        }
-
-        $expected = $lines;
-
-        if ($plug !== 0) {
-            $expected[$obeAccountId] = ($expected[$obeAccountId] ?? 0) + $plug;
-        }
-
-        $expected = array_filter($expected, fn (int $v) => $v !== 0);
-        $current = array_filter($current, fn (int $v) => $v !== 0);
-
-        ksort($expected);
-        ksort($current);
-
-        return $expected === $current;
     }
 
     /**
@@ -281,7 +156,7 @@ class OpeningBalanceJournalSynchronizer
             'company_id' => $state->company_id,
             'entry_no' => $this->entryNumbers->next($state->company),
             'entry_date' => $asOf->toDateString(),
-            'memo' => 'Opening balances — draft trial balance',
+            'memo' => 'Opening balances — finalized trial balance',
             'source_type' => OpeningBalanceState::class,
             'source_id' => $state->id,
         ]);
@@ -294,62 +169,7 @@ class OpeningBalanceJournalSynchronizer
         // recomputes balances and records the JournalEntryPosted audit row.
         $this->journalPoster->post($entry);
 
-        $entry = $entry->fresh(['lines']);
-
-        $this->recordApplied($state, $entry, journalBefore: null);
-
-        return $entry;
-    }
-
-    /**
-     * In-place rebuild on the same journal entry — the DepositPoster::repost
-     * idiom. JournalPoster::post() is not re-run, so the period lock is
-     * enforced explicitly on both the original and the new entry date, and the
-     * rebuild is refused if a completed reconciliation has ticked a line.
-     *
-     * @param  array<int, int>  $lines
-     */
-    protected function repostEntry(OpeningBalanceState $state, JournalEntry $entry, array $lines, int $plug, Account $obe, CarbonImmutable $asOf): JournalEntry
-    {
-        $company = $state->company;
-        $journalBefore = AccountingAuditRecorder::snapshotJournalEntry($entry);
-
-        $originalDate = CarbonImmutable::parse($entry->entry_date);
-
-        foreach ([$originalDate, $asOf] as $date) {
-            if ($company->isLockedFor($date)) {
-                throw PeriodLockedException::for($date, CarbonImmutable::parse($company->lock_date));
-            }
-        }
-
-        $this->reconciliationLockGuard->ensureLinesNotReconciled((int) $company->id, $entry->lines);
-
-        $oldAccountIds = $entry->lines->pluck('account_id')->all();
-
-        $entry->forceFill([
-            'entry_date' => $asOf->toDateString(),
-            'memo' => 'Opening balances — draft trial balance',
-        ])->save();
-
-        $entry->lines()->delete();
-
-        $this->writeLines($entry, $lines, $plug, $obe);
-
-        $entry->refresh();
-
-        if (! $entry->isBalanced()) {
-            throw UnbalancedJournalException::from($entry->totalDebitsCents(), $entry->totalCreditsCents());
-        }
-
-        $this->journalPoster->ensureLineAccountsInCompany($entry);
-
-        $this->journalPoster->recomputeAccounts(array_unique([...$oldAccountIds, ...$entry->lines->pluck('account_id')->all()]));
-
-        $entry = $entry->fresh(['lines']);
-
-        $this->recordApplied($state, $entry, $journalBefore);
-
-        return $entry;
+        return $entry->fresh(['lines']);
     }
 
     /**
@@ -362,8 +182,7 @@ class OpeningBalanceJournalSynchronizer
             ->get(['id', 'code', 'name'])
             ->keyBy('id');
 
-        // Deterministic order (by account code) so repeated applies over the
-        // same targets produce byte-identical entries and audit snapshots.
+        // Keep a stable account-code order.
         uksort($lines, fn (int $a, int $b) => strcmp(
             (string) ($accounts[$a]->code ?? $a),
             (string) ($accounts[$b]->code ?? $b),
@@ -397,9 +216,7 @@ class OpeningBalanceJournalSynchronizer
     /**
      * Stamp the entry's bank / credit-card lines cleared (with no
      * reconciliation id) so BankReconciliationService::begin() auto-marks them
-     * as "legacy cleared" on the account's first reconciliation. Deliberately
-     * NOT a synthetic completed reconciliation — that would engage the
-     * reconciliation lock and permanently block reposting this entry.
+     * as "legacy cleared" on the account's first reconciliation.
      */
     protected function stampBankLinesCleared(JournalEntry $entry, CarbonImmutable $asOf): void
     {
@@ -416,33 +233,5 @@ class OpeningBalanceJournalSynchronizer
             ->whereIn('account_id', $bankish)
             ->whereNull('bank_reconciliation_id')
             ->update(['cleared_at' => $asOf]);
-    }
-
-    protected function voidMaintainedEntry(OpeningBalanceState $state, JournalEntry $entry): void
-    {
-        $asOf = $state->asOf();
-        $voidDate = $state->company->isLockedFor($asOf) ? null : $asOf;
-
-        $journalBefore = AccountingAuditRecorder::snapshotJournalEntry($entry);
-
-        $this->journalPoster->void($entry, $voidDate, 'Opening balances cleared');
-
-        $this->recordApplied($state, null, $journalBefore);
-    }
-
-    protected function recordApplied(OpeningBalanceState $state, ?JournalEntry $entry, ?array $journalBefore): void
-    {
-        $this->auditRecorder->record(
-            (int) $state->company_id,
-            AuditAction::OpeningBalanceApplied,
-            $state,
-            [
-                'as_of_date' => $state->asOf()->toDateString(),
-                'journal_entry_id' => $entry?->id,
-                'journal_before' => $journalBefore,
-                'journal_after' => $entry ? AccountingAuditRecorder::snapshotJournalEntry($entry) : null,
-            ],
-            $entry,
-        );
     }
 }

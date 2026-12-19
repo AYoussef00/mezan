@@ -77,7 +77,10 @@ test('company edit page shows organization setup progress', function () {
 
     Livewire::test('pages::companies.edit', ['company' => $company])
         ->assertSee('data-test="company-setup-progress"', false)
-        ->assertSee('data-test="company-setup-progress-button"', false);
+        ->assertSee('data-test="company-setup-progress-button"', false)
+        ->assertSee('data-test="company-setup-dropdown"', false)
+        ->assertSee('data-test="company-setup-missing-list"', false)
+        ->assertSee('data-setup-anchor="company-legal-name-input"', false);
 });
 
 test('companies can be updated by owners', function () {

@@ -23,6 +23,7 @@ use App\Services\Posting\SalesReceiptPoster;
 use Illuminate\Testing\TestResponse;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
+use Tests\Feature\Accounting\PostedLedger;
 
 /**
  * A receipt-source deposit line credits Undeposited Funds for the receipt, so
@@ -150,16 +151,16 @@ describe('Deposits API', function () {
     });
 
     it('checks a draft again when it is posted', function () {
-        $receipt = depositGuardReceipt('D', 10000);
+        $receipt = depositGuardReceipt('D', 12000);
 
         $draftId = depositGuardApi('POST', '/api/v1/deposits', [
             ...depositGuardData([['customer_receipt_id' => $receipt->id]]),
             'post' => false,
         ])->assertStatus(201)->json('data.id');
 
-        // The receipt is edited after it was put on the draft.
+        // Stale draft line: the posted receipt itself cannot be edited.
         app()->instance('current_company', $this->company);
-        $receipt->forceFill(['amount_cents' => 12000])->save();
+        Deposit::findOrFail($draftId)->lines()->update(['amount_cents' => 10000]);
 
         depositGuardApi('POST', "/api/v1/deposits/{$draftId}/post")
             ->assertStatus(422)
@@ -188,14 +189,13 @@ describe('Make deposit form', function () {
     });
 
     it('deposits a ticked receipt for its current amount', function () {
-        $receipt = depositGuardReceipt('F', 10000);
+        $receipt = depositGuardReceipt('F', 12000);
 
         $form = Livewire::test('pages::deposits.form', ['company' => $this->company])
             ->set('bank_account_id', $this->bank->id)
             ->set('availableReceipts.0.included', true);
 
-        // The receipt is corrected after the picker loaded: the deposit follows the receipt.
-        $receipt->forceFill(['amount_cents' => 12000])->save();
+        PostedLedger::assertLocked(fn () => $receipt->fresh()->forceFill(['amount_cents' => 10000])->save());
 
         $form->call('save')->assertHasNoErrors();
 
@@ -307,16 +307,17 @@ describe('SaveDeposit', function () {
         ])))->toThrow(PostingValidationException::class, 'Receipt REC-DG-M appears on this deposit more than once.');
     });
 
-    it('lets an edit keep the deposit\'s own receipts', function () {
+    it('lets a draft edit keep its own receipts and locks them on posting', function () {
         $receipt = depositGuardReceipt('N', 10000);
         $deposit = app(SaveDeposit::class)->handle(depositGuardData([['customer_receipt_id' => $receipt->id]]));
-        app(DepositPoster::class)->post($deposit);
-
         $edited = app(SaveDeposit::class)->handle([
             ...depositGuardData([['customer_receipt_id' => $receipt->id, 'amount_cents' => 10000]]),
             'memo' => 'Corrected memo',
         ], $deposit->fresh());
-        app(DepositPoster::class)->repost($edited);
+        app(DepositPoster::class)->post($edited);
+        PostedLedger::assertLocked(fn () => app(SaveDeposit::class)->handle(
+            depositGuardData([['customer_receipt_id' => $receipt->id]]), $deposit,
+        ));
 
         expect($edited->fresh()->memo)->toBe('Corrected memo')
             ->and((int) $this->bank->fresh()->balance_cents)->toBe(10000);

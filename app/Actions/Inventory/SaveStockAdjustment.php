@@ -4,6 +4,7 @@ namespace App\Actions\Inventory;
 
 use App\Enums\StockAdjustmentReason;
 use App\Models\StockAdjustment;
+use App\Services\Posting\PostingGuard;
 use App\Services\Posting\StockAdjustmentPoster;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -43,6 +44,7 @@ final class SaveStockAdjustment
             ];
 
             if ($adjustment && $adjustment->exists) {
+                PostingGuard::lockDraft($adjustment);
                 $adjustment->update($header);
             } else {
                 $adjustment = StockAdjustment::create($header + [

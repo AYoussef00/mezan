@@ -13,20 +13,11 @@ use App\Models\TaxReturnPayment;
 use App\Models\Transfer;
 use App\Support\Banking\BankLineMemo;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Rewrites the bank-side journal line memo of already-posted subledger documents
- * so they read "Deposit: August 2026 Interac Deposits" instead of a bare "Deposit".
- *
- * New postings get this from the posters; this catches everything posted before.
- * It only ever replaces a memo that is still exactly the old bare label, on a line
- * sitting on that document's own bank account — so an operator-edited memo, and
- * every other leg of the entry, are left alone. Amounts are untouched, which is
- * why it does not repost: the GL is identical afterwards, only the wording differs.
- * Idempotent — a second run matches nothing. A dry run counts the same lines the
- * live run would rewrite, and writes nothing.
+ * Report legacy bare bank-side memos. These documents already have a journal
+ * link, so their historical wording must be preserved even on a live upgrade.
  */
 class BankLineMemoBackfiller
 {
@@ -49,12 +40,11 @@ class BankLineMemoBackfiller
     ];
 
     /**
-     * @param  bool  $dryRun  Count the lines a live run would rewrite, without writing.
-     * @return array{updated: int}
+     * @return array{updated: int, skipped: int}
      */
     public function backfill(int $companyId, bool $dryRun = false): array
     {
-        $updated = 0;
+        $skipped = 0;
 
         foreach (self::BANK_ACCOUNT_COLUMNS as $sourceType => $columns) {
             $query = $sourceType::query()
@@ -62,26 +52,20 @@ class BankLineMemoBackfiller
                 ->where('company_id', $companyId)
                 ->whereNotNull('journal_entry_id');
 
-            if (in_array(SoftDeletes::class, class_uses_recursive($sourceType), true)) {
-                // A voided document keeps its original entry in the register, so
-                // its rows want the same wording.
-                $query->withTrashed();
-            }
-
-            $query->chunkById(200, function ($documents) use ($columns, $dryRun, &$updated) {
+            $query->chunkById(200, function ($documents) use ($columns, &$skipped) {
                 foreach ($documents as $document) {
-                    $updated += $this->rewrite($document, $columns, $dryRun);
+                    $skipped += $this->countLegacyMemos($document, $columns);
                 }
             });
         }
 
-        return ['updated' => $updated];
+        return ['updated' => 0, 'skipped' => $skipped];
     }
 
     /**
      * @param  list<string>  $columns
      */
-    private function rewrite(Deposit|Cheque|Expense|Transfer|CustomerReceipt|SalesReceipt|BillPayment|TaxReturnPayment|PayrollRemittance $document, array $columns, bool $dryRun): int
+    private function countLegacyMemos(Deposit|Cheque|Expense|Transfer|CustomerReceipt|SalesReceipt|BillPayment|TaxReturnPayment|PayrollRemittance $document, array $columns): int
     {
         $label = BankLineMemo::labelFor($document);
         $memo = BankLineMemo::forSource($document);
@@ -100,11 +84,12 @@ class BankLineMemoBackfiller
             return 0;
         }
 
-        $lines = DB::table('journal_lines')
+        return DB::table('journal_lines')
+            ->join('journal_entries', 'journal_entries.id', '=', 'journal_lines.journal_entry_id')
+            ->where('journal_entries.company_id', $document->company_id)
             ->where('journal_entry_id', $document->journal_entry_id)
             ->whereIn('account_id', $accountIds)
-            ->where('memo', $label);
-
-        return $dryRun ? $lines->count() : $lines->update(['memo' => $memo]);
+            ->where('journal_lines.memo', $label)
+            ->count();
     }
 }

@@ -14,8 +14,8 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
-use Illuminate\Support\Carbon;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 use Laravel\Fortify\Contracts\PasskeyUser;
 use Laravel\Fortify\PasskeyAuthenticatable;
@@ -29,7 +29,7 @@ use Laravel\Passport\HasApiTokens;
 // switchCompany, the site admin portal) so a stray update($validated) can never
 // escalate a user, move them between tenants, or unlock a disabled account.
 #[Fillable(['name', 'email', 'phone', 'password', 'calculator_mode', 'locale', 'show_daily_insights', 'escape_goes_back'])]
-#[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
+#[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token', 'assistant_setup'])]
 class User extends Authenticatable implements HasLocalePreference, MustVerifyEmail, OAuthenticatable, PasskeyUser
 {
     /** @use HasFactory<UserFactory> */
@@ -62,6 +62,8 @@ class User extends Authenticatable implements HasLocalePreference, MustVerifyEma
             'show_daily_insights' => 'boolean',
             'escape_goes_back' => 'boolean',
             'assistant_enabled' => 'boolean',
+            'assistant_generation' => 'integer',
+            'assistant_setup' => 'encrypted:array',
             'site_admin' => 'boolean',
             'disabled_at' => 'datetime',
             'subscription_starts_at' => 'date',

@@ -17,6 +17,7 @@ use App\Services\EditLocks\EditLockManager;
 use App\Services\Posting\ReceiptPoster;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
+use Tests\Feature\Accounting\PostedLedger;
 
 /*
  * A payment's unapplied credit, refunded from the payment's own page, and the
@@ -121,14 +122,14 @@ it('names a refund receipt\'s source and offers no edit on it', function () {
         ->assertDontSeeHtml('data-test="refund-receipt-button"');
 
     $this->get(route('receipts.edit', ['company' => $this->company->slug, 'receipt' => $refund->id]))
-        ->assertForbidden();
+        ->assertRedirect(route('receipts.show', [$this->company->slug, $refund->id]));
 
-    expect(fn () => app(SaveReceipt::class)->handle([
+    PostedLedger::assertLocked(fn () => app(SaveReceipt::class)->handle([
         'contact_id' => $this->customer->id,
         'receipt_date' => now()->toDateString(),
         'deposit_to_account_id' => $this->undeposited->id,
         'amount_cents' => -500,
-    ], $refund))->toThrow(PostingValidationException::class, 'A refund can\'t be edited.');
+    ], $refund));
 });
 
 it('refuses to void a refunded payment, even for a draft refund cheque, until the refund is removed', function () {
@@ -158,25 +159,14 @@ it('refuses to void a refunded payment, even for a draft refund cheque, until th
     expect($this->payment->fresh()->status)->toBe(ReceiptStatus::Void);
 });
 
-it('keeps refunded credit out of the edit form and refuses applying it to an invoice', function () {
+it('locks the refunded payment and auto-applies only the remaining credit to a later invoice', function () {
     cardRefundOf($this->payment, 40000);
-    $openInvoice = overpaymentInvoice($this->customer, 50000);
-
-    $form = Livewire::test('pages::receipts.form', ['company' => $this->company, 'receipt' => $this->payment->fresh()])
-        ->assertSet('refundedCents', 40000)
-        ->assertSeeHtml('data-test="receipt-refunded"')
-        ->assertSeeHtml('data-test="receipt-customer-locked"');
-
-    $row = collect($form->get('applyTable'))->search(fn ($r) => $r['invoice_id'] === $openInvoice->id);
-
-    // Only the 100.00 still unapplied can go to the invoice.
-    $form->set("applyTable.$row.apply", '500.00')
-        ->call('save')
-        ->assertHasErrors('applyTable');
-
-    $form->set("applyTable.$row.apply", '100.00')
-        ->call('save')
-        ->assertHasNoErrors();
+    Livewire::test('pages::receipts.form', ['company' => $this->company, 'receipt' => $this->payment->fresh()])
+        ->assertRedirect(route('receipts.show', [$this->company->slug, $this->payment->id]));
+    expect($this->payment->fresh()->refundedCents())->toBe(40000)
+        ->and($this->payment->fresh()->unappliedCents())->toBe(10000);
+    $this->company->forceFill(['auto_apply_customer_credits' => true])->save();
+    $openInvoice = overpaymentInvoice($this->customer, 50000, now()->toDateString());
 
     expect($openInvoice->fresh()->amount_paid_cents)->toBe(10000)
         ->and($this->payment->fresh()->unappliedCents())->toBe(0);
@@ -192,19 +182,15 @@ it('refuses lowering a payment below what it applied plus refunded, or moving it
         'amount_cents' => 20000,
     ];
 
-    expect(fn () => app(SaveReceipt::class)->handle($data, $this->payment->fresh()))
-        ->toThrow(PostingValidationException::class, '300.00 of this payment has been refunded');
+    PostedLedger::assertLocked(fn () => app(SaveReceipt::class)->handle($data, $this->payment->fresh()));
 
     $other = Contact::factory()->customer()->create();
 
-    expect(fn () => app(SaveReceipt::class)->handle([...$data, 'contact_id' => $other->id, 'amount_cents' => 50000], $this->payment->fresh()))
-        ->toThrow(PostingValidationException::class, 'can\'t move to another customer');
+    PostedLedger::assertLocked(fn () => app(SaveReceipt::class)->handle([...$data, 'contact_id' => $other->id, 'amount_cents' => 50000], $this->payment->fresh()));
+    PostedLedger::assertLocked(fn () => app(SaveReceipt::class)->handle([...$data, 'amount_cents' => 30000], $this->payment->fresh()));
 
-    // Lowering to exactly the refunded amount is fine.
-    $saved = app(SaveReceipt::class)->handle([...$data, 'amount_cents' => 30000], $this->payment->fresh());
-    app(ReceiptPoster::class)->repost($saved);
-
-    expect($this->payment->fresh()->amount_cents)->toBe(30000)
+    cardRefundOf($this->payment, 20000);
+    expect($this->payment->fresh()->amount_cents)->toBe(50000)
         ->and($this->customer->fresh()->ar_balance_cents)->toBe(0);
 });
 
@@ -245,14 +231,15 @@ it('guards refunds written straight through the posters', function () {
 it('reports a payment that refunded more than it left unapplied', function () {
     $refund = cardRefundOf($this->payment, 50000);
 
-    // Written around the guards: the payment's amount lowered in place.
-    $this->payment->forceFill(['amount_cents' => 30000])->save();
+    // A legacy draft refund also reserves credit, even before it is posted.
+    $excess = $refund->replicate(['journal_entry_id', 'posted_at', 'posted_by_user_id']);
+    $excess->forceFill(['receipt_no' => 'DRAFT-EXCESS', 'amount_cents' => -20000, 'status' => ReceiptStatus::Draft])->save();
 
     $rows = app(ReceiptPoster::class)->overRefundedReceiptRows($this->company->id);
 
     expect($rows)->toHaveCount(1)
         ->and((int) $rows->first()->id)->toBe($this->payment->id)
-        ->and((int) $rows->first()->refunded_cents)->toBe(50000);
+        ->and((int) $rows->first()->refunded_cents)->toBe(70000);
 
     $this->artisan('integrity:check', ['company' => $this->company->id])
         ->expectsOutputToContain('more refunded than it left unapplied')

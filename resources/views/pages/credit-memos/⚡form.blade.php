@@ -1,8 +1,8 @@
 <?php
 
 use App\Actions\Sales\SaveCreditMemo;
-use App\Enums\CreditMemoStatus;
 use App\Exceptions\Posting\PeriodLockedException;
+use App\Livewire\Concerns\EditsDraftDocument;
 use App\Livewire\Concerns\GuardsEditLockedForm;
 use App\Livewire\Concerns\HandlesPeriodLockOverride;
 use App\Models\Account;
@@ -32,6 +32,7 @@ use Livewire\Component;
 
 new #[Title('Credit memo')] class extends Component
 {
+    use EditsDraftDocument;
     use GuardsEditLockedForm;
     use HandlesPeriodLockOverride;
 
@@ -99,7 +100,9 @@ new #[Title('Credit memo')] class extends Component
         $this->loadFieldVisibility();
 
         if ($credit_memo && $credit_memo->exists) {
-            abort_if($credit_memo->status === CreditMemoStatus::Void, 403, 'Voided credit memos cannot be edited.');
+            if ($this->redirectIfPosted($credit_memo, 'credit-memos.show', 'credit_memo')) {
+                return;
+            }
 
             $this->creditMemo = $credit_memo->load('lines');
             $this->contact_id = $credit_memo->contact_id;
@@ -349,27 +352,23 @@ new #[Title('Credit memo')] class extends Component
 
     public function saveDraft(): void
     {
-        if ($this->creditMemo?->journal_entry_id) {
-            $this->addError('lines', __('This credit memo is posted. Use Save to update it in place.'));
-
+        if (! $this->withDraftLock(fn () => $this->persist())) {
             return;
         }
 
-        $this->persist();
         Flux::toast(variant: 'success', text: __('Draft saved.'));
         $this->redirectRoute('credit-memos.edit', ['company' => $this->company->slug, 'credit_memo' => $this->creditMemo->id], navigate: true);
     }
 
     public function postCreditMemo(CreditMemoPoster $poster): void
     {
-        $wasPosted = $this->creditMemo?->journal_entry_id !== null;
-
         try {
-            // Inside the try: SaveCreditMemo refuses an edit that would take a
-            // refunded credit memo below its refunds, and rolls the save back.
-            $this->persist();
-
-            $wasPosted ? $poster->repost($this->creditMemo) : $poster->post($this->creditMemo);
+            if (! $this->withDraftLock(function () use ($poster): void {
+                $this->persist();
+                $poster->post($this->creditMemo);
+            })) {
+                return;
+            }
         } catch (PeriodLockedException $e) {
             if (! $this->offerPeriodLockOverride($e, 'postCreditMemo')) {
                 $this->addError('lines', $e->getMessage());
@@ -382,7 +381,7 @@ new #[Title('Credit memo')] class extends Component
             return;
         }
 
-        Flux::toast(variant: 'success', text: $wasPosted ? __('Credit memo updated.') : __('Credit memo posted.'));
+        Flux::toast(variant: 'success', text: __('Credit memo posted.'));
         $this->redirectRoute('credit-memos.show', ['company' => $this->company->slug, 'credit_memo' => $this->creditMemo->id], navigate: true);
     }
 
@@ -441,8 +440,7 @@ new #[Title('Credit memo')] class extends Component
 
         // CreditMemoPoster refuses a total of zero or less. Check it here, before
         // anything is saved, so the bookkeeper gets an error on the lines rather
-        // than a posting failure, and a posted memo's lines never drift from its
-        // journal entry.
+        // than a posting failure.
         if ($this->creditTotalCents($validated['lines']) <= 0) {
             throw ValidationException::withMessages([
                 'lines' => __('The credit memo total must be greater than zero.'),
@@ -972,12 +970,8 @@ new #[Title('Credit memo')] class extends Component
             <flux:button variant="filled" type="button" icon="plus" wire:click="addLine">{{ __('Add line') }}</flux:button>
 
             <div class="flex gap-2">
-                @if ($creditMemo?->journal_entry_id)
-                    <flux:button variant="primary" type="submit" data-test="post-credit-memo-button">{{ __('Save changes') }}</flux:button>
-                @else
-                    <flux:button variant="filled" type="button" wire:click="saveDraft" data-test="save-draft-button">{{ __('Save draft') }}</flux:button>
-                    <flux:button variant="primary" type="submit" data-test="post-credit-memo-button">{{ __('Post credit memo') }}</flux:button>
-                @endif
+                <flux:button variant="filled" type="button" wire:click="saveDraft" data-test="save-draft-button">{{ __('Save draft') }}</flux:button>
+                <flux:button variant="primary" type="submit" data-test="post-credit-memo-button">{{ __('Post credit memo') }}</flux:button>
             </div>
         </div>
     </form>

@@ -8,6 +8,7 @@ use App\Models\Account;
 use App\Services\Audit\AccountingAuditRecorder;
 use App\Services\Audit\AuditMute;
 use App\Services\Merge\AccountReferenceRegistry;
+use App\Services\Merge\PostedHistory;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -21,11 +22,7 @@ use Illuminate\Validation\ValidationException;
  * operation — handle(loser, survivor) — following the ReverseJournalEntry
  * precedent of an Action whose subject is a relationship between two records.
  *
- * The company lock_date deliberately does NOT block a merge: no GL amounts or
- * dates change — posted journal lines keep their debits/credits and entry
- * dates and only their account grouping moves — so locked-period totals are
- * unaffected (trial balance, P&L and balance sheet stay identical at the
- * type level; only per-account detail regroups).
+ * Posted references block a merge independently of the company lock date.
  */
 final class MergeAccounts
 {
@@ -107,6 +104,7 @@ final class MergeAccounts
         }
 
         return DB::transaction(function () use ($loser, $survivor): Account {
+            PostedHistory::guardMerge($loser->company_id, $loser->id, AccountReferenceRegistry::columns());
             $moved = [];
 
             AuditMute::silence(function () use ($loser, $survivor, &$moved): void {
@@ -129,9 +127,7 @@ final class MergeAccounts
                 // opening_balance_rows is unique on (opening_balance_state_id,
                 // account_id): when both accounts carry a draft trial-balance
                 // target, fold the loser's signed amount into the survivor's row
-                // and drop the loser's. The journal_lines repoint below sums the
-                // accounts' posted activity wholesale, so the target must sum the
-                // same way or the workspace reports a phantom variance.
+                // and drop the loser's. Sealed workspaces were rejected above.
                 $loserObRows = DB::table('opening_balance_rows')
                     ->where('account_id', $loser->id)
                     ->get();

@@ -1,25 +1,22 @@
-{{-- Shared heading + tab nav + apply-state banners for the Opening Balances
-     workspace pages. Rendered inside each page component's scope: expects
-     $company and $obState, and binds Retry to the host's retryApply(). --}}
+{{-- Shared workspace status and navigation. --}}
 <div class="mb-6">
     <flux:heading size="xl" level="1">{{ __('Opening balances') }}</flux:heading>
     <flux:text class="mt-1">
-        {{ __('Bring your books over from your previous system as of :date. Everything here stays editable — the ledger follows every save.', ['date' => $obState->asOf()->format('F j, Y')]) }}
+        {{ __('Conversion date: :date.', ['date' => $obState->asOf()->format('F j, Y')]) }}
+        @unless ($this->obReadOnly)
+            {{ __('Trial balance, contact and bank drafts stay out of the books until you finalize on the Overview tab.') }}
+        @endunless
     </flux:text>
 
     @if ($obState->isFinalized())
         <flux:callout icon="lock-closed" class="mt-4" data-test="ob-finalized-banner">
             <flux:callout.text>
-                {{ __('Opening balances are finalized and the books are locked through :date. Un-finalize on the Overview tab to edit again.', ['date' => $obState->asOf()->format('F j, Y')]) }}
+                {{ __('Opening balances are finalized and read-only. Corrections require a separate transaction.') }}
             </flux:callout.text>
         </flux:callout>
-    @elseif ($obState->apply_error)
-        <flux:callout variant="danger" icon="exclamation-triangle" class="mt-4" data-test="ob-apply-error-banner">
-            <flux:callout.heading>{{ __('The ledger could not be updated to match the draft') }}</flux:callout.heading>
-            <flux:callout.text>{{ $obState->apply_error }}</flux:callout.text>
-            <x-slot name="actions">
-                <flux:button size="sm" wire:click="retryApply" data-test="ob-retry-apply">{{ __('Retry') }}</flux:button>
-            </x-slot>
+    @elseif ($this->obReadOnly)
+        <flux:callout variant="danger" icon="exclamation-triangle" class="mt-4" data-test="ob-legacy-banner">
+            <flux:callout.text>{{ __(\App\Models\OpeningBalanceState::LEGACY) }} {{ $obState->apply_error }}</flux:callout.text>
         </flux:callout>
     @endif
 

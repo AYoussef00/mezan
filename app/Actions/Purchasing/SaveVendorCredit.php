@@ -8,6 +8,7 @@ use App\Models\Contact;
 use App\Models\TaxCode;
 use App\Models\VendorCredit;
 use App\Services\Posting\DocumentNumberGenerator;
+use App\Services\Posting\PostingGuard;
 use App\Services\Posting\TaxCalculator;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -43,6 +44,10 @@ final class SaveVendorCredit
     public function handle(array $data, ?VendorCredit $credit = null): VendorCredit
     {
         return DB::transaction(function () use ($data, $credit): VendorCredit {
+            if ($credit?->exists) {
+                PostingGuard::lockDraft($credit);
+            }
+
             $company = app('current_company');
 
             $header = [

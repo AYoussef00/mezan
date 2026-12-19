@@ -8,6 +8,7 @@ use App\Models\Contact;
 use App\Models\SalesReceipt;
 use App\Models\TaxCode;
 use App\Services\Posting\DocumentNumberGenerator;
+use App\Services\Posting\PostingGuard;
 use App\Services\Posting\SalesReceiptPoster;
 use App\Services\Posting\TaxCalculator;
 use Carbon\CarbonImmutable;
@@ -47,6 +48,10 @@ final class SaveSalesReceipt
     public function handle(array $data, ?SalesReceipt $receipt = null): SalesReceipt
     {
         return DB::transaction(function () use ($data, $receipt): SalesReceipt {
+            if ($receipt?->exists) {
+                PostingGuard::lockDraft($receipt);
+            }
+
             $company = app('current_company');
             $receiptDate = CarbonImmutable::parse($data['receipt_date']);
 

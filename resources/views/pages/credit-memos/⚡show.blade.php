@@ -210,6 +210,12 @@ new #[Title('Credit memo')] class extends Component {
 
 <section class="w-full">
     <x-edit-lock.banner :lock="$this->editLockBanner" />
+    @php
+        $isDraft = $creditMemo->status === CreditMemoStatus::Draft && $creditMemo->journal_entry_id === null && $creditMemo->posted_at === null;
+    @endphp
+    @unless ($isDraft)
+        <x-posted-document-lock />
+    @endunless
 
     <div class="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
@@ -287,7 +293,7 @@ new #[Title('Credit memo')] class extends Component {
                             {{ __('Print') }}
                         </flux:menu.item>
                     @endif
-                    @if ($creditMemo->status !== CreditMemoStatus::Void)
+                    @if ($isDraft)
                         <flux:menu.item icon="pencil" :href="route('credit-memos.edit', ['company' => $company->slug, 'credit_memo' => $creditMemo->id])" wire:navigate data-test="edit-credit-memo-button">
                             {{ __('Edit') }}
                         </flux:menu.item>

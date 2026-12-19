@@ -175,8 +175,11 @@ class StreamingGeneralLedgerReader
                 }
 
                 [$debit, $credit] = $hasDebitCredit
-                    ? [CsvParser::parseCents($get('debit')) ?? 0, CsvParser::parseCents($get('credit')) ?? 0]
-                    : $this->splitSignedAmount(CsvParser::parseCents($get('amount')) ?? 0);
+                    ? [$this->amount($get('debit')), $this->amount($get('credit'))]
+                    : $this->splitSignedAmount($this->amount($get('amount')));
+                if ($debit < 0 || $credit < 0 || ($debit > 0 && $credit > 0)) {
+                    throw new RuntimeException('A journal line must have a non-negative debit or credit, not both.');
+                }
 
                 $current['lines'][] = [
                     'account' => $account,
@@ -221,6 +224,9 @@ class StreamingGeneralLedgerReader
                         $splCols = $this->columnPositions($cells);
                         break;
                     case 'TRNS':
+                        if ($current !== null) {
+                            throw new RuntimeException('IIF transaction missing ENDTRNS.');
+                        }
                         if ($trnsCols === null) {
                             throw new RuntimeException('IIF file has a TRNS row before its !TRNS header.');
                         }
@@ -236,9 +242,10 @@ class StreamingGeneralLedgerReader
                         $this->appendIifLine($current, $cells, $trnsCols);
                         break;
                     case 'SPL':
-                        if ($current !== null && $splCols !== null) {
-                            $this->appendIifLine($current, $cells, $splCols);
+                        if ($current === null || $splCols === null) {
+                            throw new RuntimeException('IIF split has no transaction or !SPL header.');
                         }
+                        $this->appendIifLine($current, $cells, $splCols);
                         break;
                     case 'ENDTRNS':
                         if ($current !== null) {
@@ -247,6 +254,9 @@ class StreamingGeneralLedgerReader
                         }
                         break;
                 }
+            }
+            if ($current !== null) {
+                throw new RuntimeException('IIF transaction missing ENDTRNS.');
             }
         } finally {
             fclose($handle);
@@ -266,7 +276,7 @@ class StreamingGeneralLedgerReader
             return;
         }
 
-        [$debit, $credit] = $this->splitSignedAmount(CsvParser::parseCents($this->cell($cells, $cols, 'AMOUNT')) ?? 0);
+        [$debit, $credit] = $this->splitSignedAmount($this->amount($this->cell($cells, $cols, 'AMOUNT')));
 
         $block['lines'][] = [
             'account' => $account,
@@ -300,6 +310,15 @@ class StreamingGeneralLedgerReader
     protected function splitSignedAmount(int $cents): array
     {
         return $cents >= 0 ? [$cents, 0] : [0, abs($cents)];
+    }
+
+    private function amount(?string $value): int
+    {
+        if ($value === null) {
+            return 0;
+        }
+
+        return CsvParser::parseCents($value) ?? throw new RuntimeException("Invalid journal amount '{$value}'.");
     }
 
     /**

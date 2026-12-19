@@ -46,6 +46,19 @@ it('sits on the right in English and the left in Arabic, with the mezan mark', f
         ->assertSee('data-side="left"', false);
 });
 
+it('reads the organization tax number even when the model is offline', function () {
+    config(['services.openai.key' => null, 'assistant.min_reply_ms' => 0]);
+    $user = User::factory()->create(['locale' => 'ar']);
+    $this->actingAs($user);
+    $user->currentCompany->update(['tax_number' => '311456789100003']);
+
+    Livewire::test('platform-assistant')
+        ->set('draft', 'الرقم الضريبي كام؟')
+        ->call('send')
+        ->call('reply')
+        ->assertSee('311456789100003');
+});
+
 it('answers from the local guide when no AI key is configured', function () {
     config(['services.openai.key' => null, 'assistant.min_reply_ms' => 0]);
 

@@ -3,9 +3,10 @@
 use App\Actions\Banking\SaveCheque;
 use App\Actions\Contacts\UpdateContactAddress;
 use App\Enums\AccountSubtype;
-use App\Enums\ChequeStatus;
 use App\Exceptions\Posting\PeriodLockedException;
+use App\Exceptions\Posting\PostedRecordLockedException;
 use App\Exceptions\Posting\PostingValidationException;
+use App\Livewire\Concerns\EditsDraftDocument;
 use App\Livewire\Concerns\GuardsEditLockedForm;
 use App\Livewire\Concerns\HandlesPeriodLockOverride;
 use App\Livewire\Concerns\ManagesLineContacts;
@@ -43,6 +44,7 @@ use Livewire\WithFileUploads;
 
 new #[Title('Cheque')] class extends Component
 {
+    use EditsDraftDocument;
     use GuardsEditLockedForm;
     use HandlesPeriodLockOverride;
     use ManagesLineContacts;
@@ -113,9 +115,9 @@ new #[Title('Cheque')] class extends Component
         $this->company = $company;
 
         if ($cheque && $cheque->exists) {
-            // A posted cheque is editable — saving reposts its GL entry in
-            // place (see save()). Only a voided one is frozen.
-            abort_if($cheque->status === ChequeStatus::Void, 403);
+            if ($this->redirectIfPosted($cheque, 'cheques.show', 'cheque')) {
+                return;
+            }
 
             $this->cheque = $cheque->load('lines');
             $this->bank_account_id = $cheque->bank_account_id;
@@ -541,20 +543,12 @@ new #[Title('Cheque')] class extends Component
             return;
         }
 
-        if ($this->cheque?->journal_entry_id) {
-            $this->addError('lines', __('This :label is already posted. Use Save changes to update it.', [
-                'label' => mb_strtolower($this->company->jurisdiction->cheque('singular')),
-            ]));
-
-            return;
-        }
-
         // A draft writes nothing to the ledger, so there is nothing yet to
         // mis-attribute: the AR/AP contact is only demanded at the post. A
         // refund cheque is still held to the credit it pays back.
         try {
             $this->cheque = app(SaveCheque::class)->handle($this->validatedChequeData(requireContacts: false), $this->cheque);
-        } catch (PostingValidationException $e) {
+        } catch (PostedRecordLockedException|PostingValidationException $e) {
             $this->addError('lines', $e->getMessage());
 
             return;
@@ -567,12 +561,6 @@ new #[Title('Cheque')] class extends Component
         $this->redirectRoute('cheques.edit', ['company' => $this->company->slug, 'cheque' => $this->cheque->id], navigate: true);
     }
 
-    /**
-     * Save and (re)post as ONE unit of work, as the API does: editing a posted
-     * cheque rebuilds its existing journal entry in place, so a period, tax or
-     * reconciliation lock failure must roll the line rewrite back with it
-     * rather than leave the cheque out of step with the ledger.
-     */
     public function postCheque(ChequePoster $poster): void
     {
         if ($this->promptAddressWriteBack('post')) {
@@ -580,13 +568,12 @@ new #[Title('Cheque')] class extends Component
         }
 
         $data = $this->validatedChequeData();
-        $wasPosted = $this->cheque?->journal_entry_id !== null;
 
         try {
-            DB::transaction(function () use ($data, $poster, $wasPosted): void {
+            DB::transaction(function () use ($data, $poster): void {
                 $this->cheque = app(SaveCheque::class)->handle($data, $this->cheque);
 
-                $wasPosted ? $poster->repost($this->cheque) : $poster->post($this->cheque);
+                $poster->post($this->cheque);
             });
         } catch (PeriodLockedException $e) {
             if (! $this->offerPeriodLockOverride($e, 'postCheque')) {
@@ -605,7 +592,7 @@ new #[Title('Cheque')] class extends Component
 
         $label = $this->company->jurisdiction->cheque('singular');
 
-        Flux::toast(variant: 'success', text: $wasPosted ? $label.' updated.' : $label.' posted.');
+        Flux::toast(variant: 'success', text: $label.' posted.');
         $this->redirectRoute('cheques.show', ['company' => $this->company->slug, 'cheque' => $this->cheque->id], navigate: true);
     }
 
@@ -659,6 +646,11 @@ new #[Title('Cheque')] class extends Component
     }
 
     public function confirmAddressWriteBack(bool $updateContact, ChequePoster $poster): void
+    {
+        $this->withDraftLock(fn () => $this->saveWithAddress($updateContact, $poster));
+    }
+
+    private function saveWithAddress(bool $updateContact, ChequePoster $poster): void
     {
         $this->addressWriteBackAnswered = true;
         Flux::modal('cheque-address-writeback')->close();
@@ -1211,12 +1203,8 @@ new #[Title('Cheque')] class extends Component
             <flux:button variant="filled" type="button" icon="plus" wire:click="addLine">{{ __('Add line') }}</flux:button>
 
             <div class="flex gap-2">
-                @if ($cheque?->journal_entry_id)
-                    <flux:button variant="primary" type="submit" data-test="post-cheque-button">{{ __('Save changes') }}</flux:button>
-                @else
-                    <flux:button variant="filled" type="button" wire:click="saveDraft" data-test="save-draft-button">{{ __('Save draft') }}</flux:button>
-                    <flux:button variant="primary" type="submit" data-test="post-cheque-button">{{ $j->chequeLabel('post') }}</flux:button>
-                @endif
+                <flux:button variant="filled" type="button" wire:click="saveDraft" data-test="save-draft-button">{{ __('Save draft') }}</flux:button>
+                <flux:button variant="primary" type="submit" data-test="post-cheque-button">{{ $j->chequeLabel('post') }}</flux:button>
             </div>
         </div>
     </form>

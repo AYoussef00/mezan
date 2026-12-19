@@ -12,6 +12,7 @@ use App\Services\Migration\Importers\CompanyCsvImporter;
 use App\Services\OpeningBalances\DepositInTransitSync;
 use App\Services\OpeningBalances\Importers\DepositsInTransitCsvImporter;
 use App\Services\OpeningBalances\OpeningBalanceStatusBuilder;
+use App\Services\OpeningBalances\OpeningBalanceDetail;
 use App\Support\Money;
 use Carbon\CarbonImmutable;
 use Flux\Flux;
@@ -24,7 +25,7 @@ use Livewire\WithFileUploads;
 new #[Title('Deposits in transit')] class extends Component {
     use HoldsEditLock;
     use ImportsCsvList {
-        runImport as baseRunImport;
+        runImport as protected baseRunImport;
     }
     use InteractsWithOpeningBalances;
     use WithFileUploads;
@@ -51,7 +52,7 @@ new #[Title('Deposits in transit')] class extends Component {
         $this->resolveObState();
     }
 
-    /** @return Collection<int, Deposit> */
+    /** @return Collection<int, Deposit|OpeningBalanceDetail> */
     #[Computed]
     public function deposits(): Collection
     {
@@ -60,7 +61,9 @@ new #[Title('Deposits in transit')] class extends Component {
             ->where('is_opening_balance', true)
             ->where('status', '!=', \App\Enums\DepositStatus::Void)
             ->orderBy('deposit_date')
-            ->get();
+            ->get()->toBase()->concat(
+                $this->obState->details()->where('kind', 'deposit')->with('bankAccount')->orderBy('item_date')->get()
+            );
     }
 
     /** @return Collection<int, Account> */
@@ -83,6 +86,10 @@ new #[Title('Deposits in transit')] class extends Component {
 
     public function openCreate(): void
     {
+        if (! $this->obEditable()) {
+            return;
+        }
+
         $this->releaseEditLock();
         $this->reset(['editingId', 'f_bank_account_id', 'f_description', 'f_amount', 'f_memo']);
         $this->f_deposit_date = $this->obState->asOf()->toDateString();
@@ -91,7 +98,11 @@ new #[Title('Deposits in transit')] class extends Component {
 
     public function openEdit(int $id): void
     {
-        $deposit = Deposit::query()->with('lines')->where('is_opening_balance', true)->findOrFail($id);
+        if (! $this->obEditable()) {
+            return;
+        }
+
+        $deposit = $this->obState->details()->where('kind', 'deposit')->findOrFail($id);
 
         if (! $this->acquireEditLock($deposit, reopen: 'openEdit', reopenArgs: [$id])) {
             return;
@@ -99,8 +110,8 @@ new #[Title('Deposits in transit')] class extends Component {
 
         $this->editingId = $deposit->id;
         $this->f_bank_account_id = (string) $deposit->bank_account_id;
-        $this->f_deposit_date = $deposit->deposit_date->toDateString();
-        $this->f_description = (string) ($deposit->lines->first()?->description ?? '');
+        $this->f_deposit_date = $deposit->item_date->toDateString();
+        $this->f_description = (string) ($deposit->description ?? '');
         $this->f_amount = Money::fromCents((int) $deposit->amount_cents)->toDecimalString();
         $this->f_memo = (string) ($deposit->memo ?? '');
 
@@ -109,7 +120,7 @@ new #[Title('Deposits in transit')] class extends Component {
 
     public function save(): void
     {
-        if ($this->editingId !== null && ! $this->ensureEditLockForSave(Deposit::class, $this->editingId)) {
+        if ($this->editingId !== null && ! $this->ensureEditLockForSave(OpeningBalanceDetail::class, $this->editingId)) {
             return;
         }
 
@@ -135,7 +146,7 @@ new #[Title('Deposits in transit')] class extends Component {
 
         try {
             if ($this->editingId) {
-                $deposit = Deposit::query()->where('is_opening_balance', true)->findOrFail($this->editingId);
+                $deposit = $this->obState->details()->where('kind', 'deposit')->findOrFail($this->editingId);
 
                 if ((int) $this->f_bank_account_id !== (int) $deposit->bank_account_id) {
                     Flux::toast(variant: 'danger', text: __('To move a deposit to another bank account, remove it and add it again.'));
@@ -166,7 +177,7 @@ new #[Title('Deposits in transit')] class extends Component {
             return;
         }
 
-        $deposit = Deposit::query()->where('is_opening_balance', true)->findOrFail($id);
+        $deposit = $this->obState->details()->where('kind', 'deposit')->findOrFail($id);
 
         try {
             $removed = $this->guardEditLockedWrite($deposit, fn () => app(DepositInTransitSync::class)->remove($this->obState, $deposit));
@@ -182,7 +193,7 @@ new #[Title('Deposits in transit')] class extends Component {
 
         $this->obState->refresh();
         unset($this->deposits, $this->footer);
-        Flux::toast(variant: 'success', text: __('Deposit removed (voided).'));
+        Flux::toast(variant: 'success', text: __('Deposit removed from the draft.'));
     }
 
     public function runImport(): void
@@ -220,8 +231,8 @@ new #[Title('Deposits in transit')] class extends Component {
             {{ __('Deposits recorded in your previous system that had not reached a bank statement at the conversion date.') }}
         </flux:text>
         <div class="flex gap-2">
-            <flux:button icon="arrow-up-tray" wire:click="openImport" :disabled="$obState->isFinalized()" data-test="ob-deposits-import-button">{{ __('Import') }}</flux:button>
-            <flux:button variant="primary" icon="plus" wire:click="openCreate" :disabled="$obState->isFinalized()" data-test="ob-deposit-add">{{ __('Add deposit') }}</flux:button>
+            <flux:button icon="arrow-up-tray" wire:click="openImport" :disabled="$this->obReadOnly" data-test="ob-deposits-import-button">{{ __('Import') }}</flux:button>
+            <flux:button variant="primary" icon="plus" wire:click="openCreate" :disabled="$this->obReadOnly" data-test="ob-deposit-add">{{ __('Add deposit') }}</flux:button>
         </div>
     </div>
 
@@ -240,15 +251,17 @@ new #[Title('Deposits in transit')] class extends Component {
                 </thead>
                 <tbody>
                     @foreach ($this->deposits as $deposit)
-                        <tr class="border-t border-zinc-100 dark:border-zinc-800" wire:key="ob-deposit-{{ $deposit->id }}" data-test="ob-deposit-row">
-                            <td class="py-1.5 pr-3">{{ $deposit->deposit_no }}</td>
-                            <td class="py-1.5 pr-3">{{ $deposit->deposit_date->toDateString() }}</td>
-                            <td class="py-1.5 pr-3">{{ $deposit->lines->first()?->description ?? '—' }}</td>
+                        <tr class="border-t border-zinc-100 dark:border-zinc-800" wire:key="ob-deposit-{{ $deposit->getTable() }}-{{ $deposit->id }}" data-test="ob-deposit-row">
+                            <td class="py-1.5 pr-3">{{ $deposit->deposit_no ?? __('Draft') }}</td>
+                            <td class="py-1.5 pr-3">{{ ($deposit instanceof \App\Services\OpeningBalances\OpeningBalanceDetail ? $deposit->item_date : $deposit->deposit_date)->toDateString() }}</td>
+                            <td class="py-1.5 pr-3">{{ ($deposit instanceof \App\Services\OpeningBalances\OpeningBalanceDetail ? $deposit->description : $deposit->lines->first()?->description) ?? '—' }}</td>
                             <td class="py-1.5 pr-3">{{ $deposit->bankAccount?->displayName() }}</td>
                             <td class="py-1.5 pr-3 text-right tabular-nums">{{ $this->money((int) $deposit->amount_cents) }}</td>
                             <td class="py-1.5 text-right">
-                                <flux:button size="xs" variant="ghost" icon="pencil-square" wire:click="openEdit({{ $deposit->id }})" :disabled="$obState->isFinalized()" data-test="ob-deposit-edit-{{ $deposit->id }}" />
-                                <flux:button size="xs" variant="ghost" icon="trash" wire:click="remove({{ $deposit->id }})" wire:confirm="{{ __('Remove this deposit in transit? Its posting will be voided and the bank re-netted.') }}" :disabled="$obState->isFinalized()" data-test="ob-deposit-remove-{{ $deposit->id }}" />
+                                @if ($deposit instanceof \App\Services\OpeningBalances\OpeningBalanceDetail && ! $this->obReadOnly)
+                                <flux:button size="xs" variant="ghost" icon="pencil-square" wire:click="openEdit({{ $deposit->id }})" :disabled="$this->obReadOnly" data-test="ob-deposit-edit-{{ $deposit->id }}" />
+                                <flux:button size="xs" variant="ghost" icon="trash" wire:click="remove({{ $deposit->id }})" wire:confirm="{{ __('Remove this deposit in transit?') }}" :disabled="$this->obReadOnly" data-test="ob-deposit-remove-{{ $deposit->id }}" />
+                                @endif
                             </td>
                         </tr>
                     @endforeach

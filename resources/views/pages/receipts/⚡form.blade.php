@@ -3,9 +3,9 @@
 use App\Actions\Sales\SaveReceipt;
 use App\Enums\AccountSubtype;
 use App\Enums\InvoiceStatus;
-use App\Enums\ReceiptStatus;
 use App\Exceptions\Posting\PeriodLockedException;
 use App\Livewire\Attributes\LockedRows;
+use App\Livewire\Concerns\EditsDraftDocument;
 use App\Livewire\Concerns\GuardsEditLockedForm;
 use App\Livewire\Concerns\HandlesPeriodLockOverride;
 use App\Models\Account;
@@ -29,6 +29,7 @@ use Livewire\Attributes\Title;
 use Livewire\Component;
 
 new #[Title('Receive payment')] class extends Component {
+    use EditsDraftDocument;
     use GuardsEditLockedForm;
     use HandlesPeriodLockOverride;
 
@@ -88,7 +89,10 @@ new #[Title('Receive payment')] class extends Component {
         $this->company = $company;
 
         if ($receipt && $receipt->exists) {
-            abort_if($receipt->status === ReceiptStatus::Void, 403, 'Voided receipts cannot be edited.');
+            if ($this->redirectIfPosted($receipt, 'receipts.show', 'receipt')) {
+                return;
+            }
+
             abort_if($receipt->isRefund(), 403, 'A refund can\'t be edited. Remove it and record it again.');
 
             $this->refundedCents = $receipt->refundedCents();
@@ -328,6 +332,11 @@ new #[Title('Receive payment')] class extends Component {
 
     public function save(ReceiptPoster $poster): void
     {
+        $this->withDraftLock(fn () => $this->saveReceipt($poster), 'amount');
+    }
+
+    private function saveReceipt(ReceiptPoster $poster): void
+    {
         $companyId = $this->company->id;
 
         if ($this->contact_creating) {
@@ -404,14 +413,8 @@ new #[Title('Receive payment')] class extends Component {
             return;
         }
 
-        $wasPosted = $this->receipt?->journal_entry_id !== null;
-
-        // Save and (re)post as ONE unit of work, as the API does: a repost
-        // refused by the poster (locked period, bad amount) must roll the
-        // rewritten applications back too, or the invoices would be left
-        // re-applied on paper with nothing recomputed.
         try {
-            $receipt = DB::transaction(function () use ($validated, $amountCents, $applications, $wasPosted, $poster): CustomerReceipt {
+            $receipt = DB::transaction(function () use ($validated, $amountCents, $applications, $poster): CustomerReceipt {
                 $receipt = app(SaveReceipt::class)->handle([
                     'contact_id' => $validated['contact_id'],
                     'receipt_no' => $validated['receipt_no'],
@@ -424,7 +427,7 @@ new #[Title('Receive payment')] class extends Component {
                     'applications' => $applications,
                 ], $this->receipt);
 
-                $wasPosted ? $poster->repost($receipt) : $poster->post($receipt);
+                $poster->post($receipt);
 
                 return $receipt;
             });
@@ -445,7 +448,7 @@ new #[Title('Receive payment')] class extends Component {
             return;
         }
 
-        Flux::toast(variant: 'success', text: $wasPosted ? __('Receipt updated.') : __('Payment recorded.'));
+        Flux::toast(variant: 'success', text: __('Payment recorded.'));
         $this->redirectRoute('receipts.show', ['company' => $this->company->slug, 'receipt' => $receipt->id], navigate: true);
     }
 

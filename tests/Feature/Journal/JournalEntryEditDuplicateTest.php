@@ -1,14 +1,20 @@
 <?php
 
+use App\Actions\Accounting\DeleteDraftJournalEntry;
+use App\Actions\Accounting\SaveJournalEntry;
+use App\Actions\Accounting\UpdateJournalEntryHeader;
 use App\Enums\AccountSubtype;
 use App\Enums\CompanyRole;
+use App\Exceptions\Posting\PostedRecordLockedException;
 use App\Models\Account;
 use App\Models\Company;
+use App\Models\Contact;
 use App\Models\JournalEntry;
 use App\Models\User;
 use App\Services\Posting\JournalPoster;
 use Illuminate\Support\Carbon;
 use Livewire\Livewire;
+use Tests\Feature\Journal\JournalSnapshot;
 
 beforeEach(function () {
     // Pinned: entries dated a few days back must not cross into a prior fiscal year (which opens the back-dated warning dialog).
@@ -29,7 +35,7 @@ afterEach(function () {
     app()->forgetInstance('current_company');
 });
 
-function makePostedEntry(int $cents = 10000): JournalEntry
+function makeJournalEditDraft(int $cents = 10000): JournalEntry
 {
     $entry = JournalEntry::create([
         'entry_no' => 'JE-SRC-1',
@@ -42,9 +48,12 @@ function makePostedEntry(int $cents = 10000): JournalEntry
         ['account_id' => test()->income->id, 'debit_cents' => 0, 'credit_cents' => $cents, 'line_order' => 1],
     ]);
 
-    app(JournalPoster::class)->post($entry);
-
     return $entry->fresh('lines');
+}
+
+function makePostedEntry(): JournalEntry
+{
+    return app(JournalPoster::class)->post(makeJournalEditDraft());
 }
 
 it('prefills a new entry from a source entry with a fresh number and today\'s date', function () {
@@ -106,14 +115,25 @@ it('ignores from= when the source entry belongs to another company', function ()
         ->assertSet('lines.0.account_id', null);
 });
 
-it('edits a posted entry in place and recomputes balances', function () {
-    $entry = makePostedEntry(10000);
+it('saves a draft header without rebuilding lines and posts edited amounts once', function () {
+    $entry = makeJournalEditDraft();
+    $ids = $entry->lines->modelKeys();
+    $entry = app(UpdateJournalEntryHeader::class)->handle($entry, [
+        'entry_no' => 'JE-DRAFT',
+        'entry_date' => '2026-10-13',
+        'memo' => 'Updated draft',
+    ]);
+    expect($entry->lines->modelKeys())->toBe($ids)
+        ->and($entry->entry_no)->toBe('JE-DRAFT')
+        ->and($entry->memo)->toBe('Updated draft')
+        ->and($entry->entry_date->toDateString())->toBe('2026-10-13');
 
     Livewire::test('pages::journal.form', ['company' => $this->company, 'entry' => $entry])
-        ->assertSet('isPosted', true)
+        ->assertNoRedirect()
+        ->assertSeeHtml('data-test="save-draft-button"')
         ->set('lines.0.debit', '200.00')
         ->set('lines.1.credit', '200.00')
-        ->call('saveChanges')
+        ->call('postEntry')
         ->assertHasNoErrors()
         ->assertRedirect();
 
@@ -127,16 +147,86 @@ it('edits a posted entry in place and recomputes balances', function () {
         ->and($this->income->fresh()->balance_cents)->toBe(20000);
 });
 
-it('refuses to save a posted entry that no longer balances', function () {
-    $entry = makePostedEntry(10000);
-
-    Livewire::test('pages::journal.form', ['company' => $this->company, 'entry' => $entry])
+it('refuses the retired saveChanges action even on a stale form', function () {
+    config(['edit_locks.enabled' => false]);
+    $entry = makeJournalEditDraft();
+    $form = Livewire::test('pages::journal.form', ['company' => $this->company, 'entry' => $entry])
         ->set('lines.0.debit', '250.00')
-        ->call('saveChanges')
-        ->assertHasErrors('lines');
+        ->set('lines.1.credit', '250.00');
 
-    $entry->refresh();
+    app(JournalPoster::class)->post($entry->fresh());
+    $before = JournalSnapshot::capture();
+    $form->call('saveChanges')->assertStatus(409);
 
-    expect($entry->totalDebitsCents())->toBe(10000)
-        ->and($entry->totalCreditsCents())->toBe(10000);
+    expect(JournalSnapshot::capture())->toBe($before);
+});
+
+it('stops stale form writes before inline contact creation or posting', function (string $action) {
+    config(['edit_locks.enabled' => false]);
+    $entry = makeJournalEditDraft();
+    $ar = Account::query()->where('subtype', AccountSubtype::AccountsReceivable->value)->firstOrFail();
+    $form = Livewire::test('pages::journal.form', ['company' => $this->company, 'entry' => $entry])
+        ->set('entryNo', 'JE-CHANGED')
+        ->set('memo', 'Never save')
+        ->set('lines.0.account_id', $ar->id)
+        ->set('lines.0.contact_query', 'Stale form customer')
+        ->call('startNewLineContact', 0)
+        ->set('lines.0.debit', '250.00')
+        ->set('lines.1.credit', '250.00');
+
+    app(JournalPoster::class)->post($entry->fresh());
+    $before = JournalSnapshot::capture();
+    $form->call($action)
+        ->assertDispatched('toast-show')
+        ->assertRedirect(route('journal.show', ['company' => $this->company->slug, 'entry' => $entry->id]));
+
+    expect(JournalSnapshot::capture())->toBe($before)
+        ->and(Contact::query()->where('display_name', 'Stale form customer')->exists())->toBeFalse();
+})->with(['saveDraft', 'postEntry', 'confirmBackdated']);
+
+it('rechecks a stale draft under lock before each journal action', function () {
+    $entry = makeJournalEditDraft();
+    $staleHeader = $entry->fresh();
+    $staleDelete = $entry->fresh();
+    app(JournalPoster::class)->post($entry->fresh());
+    $before = JournalSnapshot::capture();
+    $data = [
+        'entry_no' => 'JE-CHANGED',
+        'entry_date' => '2026-10-14',
+        'memo' => 'Do not save',
+        'is_posted' => false,
+        'posted_at' => null,
+        'lines' => [
+            ['account_id' => $this->bank->id, 'debit_cents' => 25000],
+            ['account_id' => $this->income->id, 'credit_cents' => 25000],
+        ],
+    ];
+
+    expect(fn () => app(SaveJournalEntry::class)->handle($data, $entry))->toThrow(PostedRecordLockedException::class);
+    expect(JournalSnapshot::capture())->toBe($before);
+
+    expect(fn () => app(UpdateJournalEntryHeader::class)->handle($staleHeader, $data))->toThrow(PostedRecordLockedException::class);
+    expect(JournalSnapshot::capture())->toBe($before);
+
+    expect(fn () => app(DeleteDraftJournalEntry::class)->handle($staleDelete))->toThrow(PostedRecordLockedException::class);
+    expect(JournalSnapshot::capture())->toBe($before);
+});
+
+it('keeps the explicit draft reversal workflow available without editing posted lines', function () {
+    $entry = makePostedEntry();
+    $before = JournalSnapshot::capture();
+    Livewire::test('pages::journal.show', ['company' => $this->company, 'entry' => $entry])
+        ->call('reverse')
+        ->assertRedirect();
+
+    $reversal = JournalEntry::query()->where('reverses_entry_id', $entry->id)->sole();
+    expect($reversal->isPosted())->toBeFalse()
+        ->and($reversal->lines->firstWhere('account_id', $this->bank->id)->credit_cents)->toBe(10000)
+        ->and($entry->fresh()->getRawOriginal())->toBe($before['headers'][0])
+        ->and($entry->fresh('lines')->lines->map->getRawOriginal()->all())->toBe($before['lines']);
+
+    app(JournalPoster::class)->post($reversal);
+    expect($entry->fresh()->reversed_by_entry_id)->toBe($reversal->id)
+        ->and($entry->fresh()->isVoided())->toBeFalse()
+        ->and($this->bank->fresh()->balance_cents)->toBe(0);
 });

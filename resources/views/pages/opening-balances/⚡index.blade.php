@@ -1,18 +1,18 @@
 <?php
 
-use App\Enums\AuditAction;
 use App\Livewire\Concerns\ImportsCsvList;
 use App\Livewire\Concerns\InteractsWithOpeningBalances;
 use App\Models\Company;
 use App\Models\OpeningBalanceState;
-use App\Services\Audit\AccountingAuditRecorder;
 use App\Services\Migration\Importers\CompanyCsvImporter;
 use App\Services\OpeningBalances\Importers\FixedAssetsCompanyImporter;
 use App\Services\OpeningBalances\Importers\InventoryOpeningBalanceCompanyImporter;
+use App\Services\OpeningBalances\OpeningBalanceJournalSynchronizer;
 use App\Services\OpeningBalances\OpeningBalanceStatusBuilder;
 use App\Support\Money;
 use Flux\Flux;
 use Livewire\Attributes\Computed;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithFileUploads;
@@ -25,6 +25,9 @@ new #[Title('Opening balances')] class extends Component {
     public Company $company;
 
     public string $asOfDate = '';
+
+    #[Locked]
+    public string $reviewedRevision = '';
 
     /** Which extra importer the shared CSV modal is currently serving. */
     public string $extraImportKind = 'inventory';
@@ -41,7 +44,10 @@ new #[Title('Opening balances')] class extends Component {
     #[Computed]
     public function status(): array
     {
-        return app(OpeningBalanceStatusBuilder::class)->build($this->obState->refresh());
+        $status = app(OpeningBalanceStatusBuilder::class)->build($this->obState->refresh());
+        $this->reviewedRevision = $status['revision'];
+
+        return $status;
     }
 
     public function saveAsOf(): void
@@ -56,65 +62,31 @@ new #[Title('Opening balances')] class extends Component {
             return;
         }
 
-        $this->obState->update(['as_of_date' => $this->asOfDate]);
-        $this->applyToBooks();
-        unset($this->status);
-
-        Flux::toast(variant: 'success', text: __('As-of date moved to :date. The opening entry was re-dated; existing detail documents keep their own dates.', ['date' => $this->asOfDate]));
+        if ($this->editDraft(fn (OpeningBalanceState $draft) => $draft->update(['as_of_date' => $this->asOfDate]))) {
+            unset($this->status);
+            Flux::toast(variant: 'success', text: __('Draft conversion date saved. Bank items keep their original dates.'));
+        }
     }
 
     public function finalize(): void
     {
-        $this->obState->refresh();
+        $this->resetErrorBag('finalize');
+        if ($this->asOfDate !== $this->obState->refresh()->asOf()->toDateString()) {
+            $this->addError('finalize', __('Save or reload the conversion date before finalizing.'));
 
-        if ($this->obState->isFinalized()) {
             return;
         }
+        try {
+            app(OpeningBalanceJournalSynchronizer::class)->finalize($this->obState, $this->reviewedRevision);
+        } catch (RuntimeException $e) {
+            $this->addError('finalize', $e->getMessage());
 
-        $previousLock = $this->company->lock_date?->toDateString();
-        $newLock = $this->obState->asOf()->toDateString();
-
-        $this->company->update(['lock_date' => $newLock]);
-        $this->obState->update(['status' => OpeningBalanceState::STATUS_FINALIZED]);
-
-        app(AccountingAuditRecorder::class)->record(
-            (int) $this->company->id,
-            AuditAction::PeriodLockChanged,
-            $this->company,
-            ['from' => $previousLock, 'to' => $newLock, 'reason' => 'opening_balances_finalized'],
-        );
-
-        unset($this->status);
-        Flux::toast(variant: 'success', text: __('Opening balances finalized — books locked through :date.', ['date' => $newLock]));
-    }
-
-    public function unfinalize(): void
-    {
-        $this->obState->refresh();
-
-        if (! $this->obState->isFinalized()) {
             return;
+        } finally {
+            $this->obState->refresh();
+            unset($this->status, $this->obReadOnly);
         }
-
-        $previousLock = $this->company->lock_date?->toDateString();
-
-        // Only release the lock we set: a lock moved later (e.g. a filed year)
-        // is someone else's decision to undo.
-        if ($previousLock === $this->obState->asOf()->toDateString()) {
-            $this->company->update(['lock_date' => null]);
-
-            app(AccountingAuditRecorder::class)->record(
-                (int) $this->company->id,
-                AuditAction::PeriodLockChanged,
-                $this->company,
-                ['from' => $previousLock, 'to' => null, 'reason' => 'opening_balances_unfinalized'],
-            );
-        }
-
-        $this->obState->update(['status' => OpeningBalanceState::STATUS_ACTIVE]);
-
-        unset($this->status);
-        Flux::toast(variant: 'success', text: __('Opening balances re-opened for editing.'));
+        Flux::toast(variant: 'success', text: __('Opening balances finalized — books locked through :date.', ['date' => $this->asOfDate]));
     }
 
     public function openExtraImport(string $kind): void
@@ -159,19 +131,16 @@ new #[Title('Opening balances')] class extends Component {
             <flux:heading size="lg">{{ __('Conversion date') }}</flux:heading>
             <flux:text>{{ __('The date your balances are carried over as of — usually your last fiscal year-end in the old system.') }}</flux:text>
             <div class="flex items-end gap-2">
-                <flux:input type="date" wire:model="asOfDate" :label="__('As of')" :disabled="$obState->isFinalized()" data-test="ob-as-of" />
-                <flux:button wire:click="saveAsOf" :disabled="$obState->isFinalized()" data-test="ob-save-as-of">{{ __('Save') }}</flux:button>
+                <flux:input type="date" wire:model="asOfDate" :label="__('As of')" :disabled="$this->obReadOnly" data-test="ob-as-of" />
+                <flux:button wire:click="saveAsOf" :disabled="$this->obReadOnly" data-test="ob-save-as-of">{{ __('Save') }}</flux:button>
             </div>
 
-            @if ($obState->isFinalized())
-                <flux:button variant="filled" wire:click="unfinalize" wire:confirm="{{ __('Re-open opening balances for editing? This lifts the period lock this workspace set.') }}" data-test="ob-unfinalize">
-                    {{ __('Un-finalize') }}
-                </flux:button>
-            @else
-                <flux:button variant="filled" wire:click="finalize" wire:confirm="{{ __('Finalize opening balances? This locks the books through the as-of date. You can un-finalize later.') }}" data-test="ob-finalize">
+            @unless ($this->obReadOnly)
+                <flux:button variant="filled" wire:click="finalize" wire:confirm="{{ __('Post all opening drafts and lock the books through the conversion date? This cannot be undone.') }}" data-test="ob-finalize">
                     {{ __('Finalize & lock') }}
                 </flux:button>
-            @endif
+            @endunless
+            @error('finalize') <flux:text class="text-red-600">{{ $message }}</flux:text> @enderror
         </flux:card>
 
         {{-- Draft TB summary --}}
@@ -185,7 +154,7 @@ new #[Title('Opening balances')] class extends Component {
                 </div>
             </div>
             <flux:button size="sm" variant="filled" :href="route('opening-balances.trial-balance', ['company' => $company->slug])" wire:navigate>
-                {{ __('Edit the draft') }}
+                {{ __('View trial balance') }}
             </flux:button>
         </flux:card>
 
@@ -197,11 +166,36 @@ new #[Title('Opening balances')] class extends Component {
             </div>
             <flux:text>
                 {{ $s['obe']['residual'] === 0
-                    ? __('Everything ties: the books fully explain the draft trial balance.')
-                    : __('Sitting in Opening Balance Equity until the remaining detail is entered or the draft is corrected.') }}
+                    ? __('No projected difference in Opening Balance Equity.')
+                    : __('Review the projected difference in Opening Balance Equity before finalizing.') }}
             </flux:text>
         </flux:card>
     </div>
+
+    @if ($s['rows'])
+        <flux:card class="mt-6 space-y-3 overflow-x-auto" data-test="ob-projection">
+            <flux:heading size="lg">{{ __('Opening balances — debit positive, credit negative') }}</flux:heading>
+            <table class="w-full text-sm text-right tabular-nums">
+                <thead><tr>
+                    <th class="text-left">{{ __('Account') }}</th><th>{{ __('Target') }}</th>
+                    <th>{{ __('Posted') }}</th><th>{{ __('Target less posted') }}</th><th>{{ __('Projected') }}</th>
+                </tr></thead>
+                <tbody>
+                    @foreach ($s['rows'] as $row)
+                        <tr class="border-t">
+                            <td class="text-left">{{ $row['code'] }} — {{ $row['name'] }}</td>
+                            @foreach (['target', 'actual', 'variance', 'projected'] as $field)
+                                <td>{{ $this->money($row[$field]) }}</td>
+                            @endforeach
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+            @foreach ($s['errors'] as $issue)
+                <flux:text class="text-amber-600">{{ $issue }}</flux:text>
+            @endforeach
+        </flux:card>
+    @endif
 
     {{-- AR / AP ties --}}
     <div class="mt-6 grid gap-6 lg:grid-cols-2">
@@ -212,13 +206,13 @@ new #[Title('Opening balances')] class extends Component {
                 <div class="text-sm space-y-1">
                     <div class="flex justify-between"><span>{{ __('Draft target') }}</span><span class="tabular-nums">{{ $this->money(abs($block['target'])) }}</span></div>
                     <div class="flex justify-between"><span>{{ __('Entered per contact') }}</span><span class="tabular-nums">{{ $this->money($block['detail']) }}</span></div>
-                    @php($variance = ($key === 'ap' ? -$block['target'] : $block['target']) - ($key === 'ap' ? -$block['gl'] : $block['gl']))
+                    @php($variance = ($key === 'ap' ? -$block['target'] : $block['target']) - ($key === 'ap' ? -$block['projected'] : $block['projected']))
                     <div class="flex justify-between font-medium {{ $variance === 0 ? 'text-emerald-600' : 'text-amber-600' }}" data-test="ob-{{ $key }}-variance">
                         <span>{{ __('Still to explain') }}</span><span class="tabular-nums">{{ $this->money(abs($variance)) }}</span>
                     </div>
                 </div>
                 <flux:button size="sm" variant="filled" :href="route($routeName, ['company' => $company->slug])" wire:navigate>
-                    {{ __('Enter balances') }}
+                    {{ __('View balances') }}
                 </flux:button>
             </flux:card>
         @endforeach
@@ -228,7 +222,7 @@ new #[Title('Opening balances')] class extends Component {
     @if ($s['banks'] !== [])
         <flux:card class="mt-6 space-y-3">
             <flux:heading size="lg">{{ __('Bank accounts') }}</flux:heading>
-            <flux:text>{{ __('When you run each account’s first reconciliation, use the statement-side figure below as the beginning balance — the opening entry’s bank line is already marked cleared for you.') }}</flux:text>
+            <flux:text>{{ __('When you run each account’s first reconciliation, use the statement-side figure below as the beginning balance — finalizing marks the opening entry’s bank line cleared.') }}</flux:text>
             <div class="overflow-x-auto">
                 <table class="w-full text-sm">
                     <thead class="text-left text-muted-foreground">
@@ -258,21 +252,21 @@ new #[Title('Opening balances')] class extends Component {
 
     {{-- Inventory / fixed assets --}}
     <flux:card class="mt-6 space-y-4">
-        <flux:heading size="lg">{{ __('Other opening data') }}</flux:heading>
+        <flux:heading size="lg">{{ __('Independent imports — committed immediately') }}</flux:heading>
         <div class="grid gap-4 lg:grid-cols-3 text-sm">
             <div class="space-y-2">
                 <flux:heading size="sm">{{ __('Inventory on hand') }}</flux:heading>
                 <flux:text>{{ __('Load item quantities and values as of the conversion date.') }}</flux:text>
                 <div class="flex gap-2">
-                    <flux:button size="sm" variant="filled" wire:click="openExtraImport('inventory')" :disabled="$obState->isFinalized()" data-test="ob-import-inventory">{{ __('Import CSV') }}</flux:button>
+                    <flux:button size="sm" variant="filled" wire:click="openExtraImport('inventory')" :disabled="$this->obReadOnly" data-test="ob-import-inventory">{{ __('Import CSV') }}</flux:button>
                     <flux:button size="sm" variant="ghost" :href="route('inventory.index', ['company' => $company->slug])" wire:navigate>{{ __('Stock on hand') }}</flux:button>
                 </div>
             </div>
             <div class="space-y-2">
                 <flux:heading size="sm">{{ __('Fixed assets') }}</flux:heading>
-                <flux:text>{{ __('Cost and accumulated depreciation per asset — the draft absorbs their postings automatically.') }}</flux:text>
+                <flux:text>{{ __('Cost and accumulated depreciation per asset — posted immediately, separately from this draft.') }}</flux:text>
                 <div class="flex gap-2">
-                    <flux:button size="sm" variant="filled" wire:click="openExtraImport('fixed_assets')" :disabled="$obState->isFinalized()" data-test="ob-import-assets">{{ __('Import CSV') }}</flux:button>
+                    <flux:button size="sm" variant="filled" wire:click="openExtraImport('fixed_assets')" :disabled="$this->obReadOnly" data-test="ob-import-assets">{{ __('Import CSV') }}</flux:button>
                     <flux:button size="sm" variant="ghost" :href="route('assets.index', ['company' => $company->slug])" wire:navigate>{{ __('Fixed assets') }}</flux:button>
                 </div>
             </div>

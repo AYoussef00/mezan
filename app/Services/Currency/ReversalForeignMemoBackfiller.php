@@ -5,17 +5,11 @@ namespace App\Services\Currency;
 use App\Actions\Accounting\ReverseJournalEntry;
 use App\Enums\AccountSubtype;
 use App\Models\Account;
-use App\Models\Bill;
-use App\Models\Company;
 use App\Models\CurrencyRevaluation;
-use App\Models\Invoice;
 use App\Models\JournalLine;
-use App\Services\Posting\BillReconciler;
 use App\Services\Posting\CurrencyRevaluationService;
-use App\Services\Posting\InvoiceReconciler;
 use App\Services\Posting\JournalPoster;
 use Carbon\CarbonImmutable;
-use Closure;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\Query\JoinClause;
@@ -24,7 +18,7 @@ use Illuminate\Support\Facades\DB;
 use stdClass;
 
 /**
- * Copies the foreign-currency memo onto reversal lines that were written without it.
+ * Reports missing foreign-currency memos; only draft reversals may be filled.
  *
  * Until the fix, {@see JournalPoster::void()} and {@see ReverseJournalEntry} swapped
  * each line's home debit and credit but left currency_code, fx_rate and the foreign
@@ -52,30 +46,11 @@ use stdClass;
  * foreign units on some account and contact (what has to be reported when it
  * cannot be filled), so an edited reversal is listed rather than passed over.
  *
- * Writing. Only a blank reversal line (no currency, rate or foreign amount) is
- * written, only its four memo columns, and only from the original line it pairs
- * with: the original's currency and rate, its foreign credit as the debit and its
- * foreign debit as the credit — {@see JournalLine::reversingForeignMemo()}, the
- * same mirror a void now writes. Home amounts are never touched, so balances,
- * reports and the audit chain (whose snapshots hold no foreign columns) are
- * unchanged. Then each customer and vendor whose control-account lines changed is
- * re-checked once with releaseExcessReconciliation(), which re-opens an invoice or
- * bill a voided credit had closed: the step the void took at the time, but
- * against a foreign balance that still held the credit. It runs once per company,
- * after every line is in, because a partial fill can overstate a balance.
- *
- * Each company's writes and re-checks commit together, so an interrupted run
- * leaves nothing half-done. Idempotent: a filled line is no longer blank, so a
- * second run matches nothing. A dry run counts what a live run would fill, and
- * which balances it would re-check, without writing.
+ * A draft cannot affect posted balances. Never reopen invoices or bills in
+ * response to a draft edit or a historical discrepancy.
  */
 class ReversalForeignMemoBackfiller
 {
-    public function __construct(
-        private InvoiceReconciler $invoiceReconciler,
-        private BillReconciler $billReconciler,
-    ) {}
-
     /**
      * The account subtypes the Home Currency Adjustment revalues (when they carry
      * a foreign currency) — see {@see CurrencyRevaluationService::revalue()}.
@@ -89,11 +64,11 @@ class ReversalForeignMemoBackfiller
 
     /**
      * `revaluations` counts the Home Currency Adjustments dated on or after
-     * `since`, the earliest posted reversal filled on a revalued account: each of
+     * `since`, the earliest affected posted reversal on a revalued account: each of
      * those revalued the phantom units as if they were still open.
      *
      * @param  bool  $dryRun  Count what a live run would change, without writing.
-     * @return array{lines: int, reversals: int, contacts: int, invoices: int, bills: int, revaluations: int, since: ?string, skipped: list<array{id: int, entry_no: string, original_id: int, original_no: string, reason: string}>}
+     * @return array{lines: int, reversals: int, protected: int, revaluations: int, since: ?string, skipped: list<array{id: int, entry_no: string, original_id: int, original_no: string, reason: string}>}
      */
     public function backfill(int $companyId, bool $dryRun = false): array
     {
@@ -101,16 +76,31 @@ class ReversalForeignMemoBackfiller
             $lines = 0;
             $reversals = 0;
             $skipped = [];
-            $customers = [];
-            $vendors = [];
+            $protected = 0;
             $since = null;
 
-            $receivables = $this->accountIds($companyId, AccountSubtype::AccountsReceivable);
-            $payables = $this->accountIds($companyId, AccountSubtype::AccountsPayable);
             $revalued = $this->revaluedAccountIds($companyId);
 
             foreach ($this->candidates($companyId) as $candidate) {
-                $plan = $this->plan($this->linesOf((int) $candidate->original_id), $this->linesOf((int) $candidate->id));
+                // Serialize draft maintenance with posting, then inspect both
+                // parent and line evidence, even for inconsistent legacy rows.
+                $draft = DB::table('journal_entries')->where('company_id', $companyId)->where('id', $candidate->id)
+                    ->where('is_posted', false)->whereNull('posted_at')->whereNull('posted_by_user_id')
+                    ->whereNull('voided_at')->whereNull('reversed_by_entry_id')
+                    ->when(! $dryRun, fn (Builder $q) => $q->lockForUpdate())->first();
+                $reversal = $this->linesOf((int) $candidate->id);
+                $plan = $this->plan($this->linesOf((int) $candidate->original_id), $reversal);
+
+                if (is_array($plan) && $plan !== [] && (! $draft || $reversal->contains('is_posted', true))) {
+                    $protected += count($plan);
+                    foreach ($plan as [$line]) {
+                        if (in_array((int) $line->account_id, $revalued, true)) {
+                            $date = CarbonImmutable::parse($candidate->entry_date)->toDateString();
+                            $since = $since === null ? $date : min($since, $date);
+                        }
+                    }
+                    $plan = sprintf('%d line(s) have missing foreign-currency memos; posted history is immutable.', count($plan));
+                }
 
                 if (is_string($plan)) {
                     $skipped[] = [
@@ -132,35 +122,12 @@ class ReversalForeignMemoBackfiller
 
                 $lines += count($filled);
                 $reversals++;
-                $date = CarbonImmutable::parse($candidate->entry_date)->toDateString();
-
-                foreach ($filled as $line) {
-                    if ((bool) $candidate->is_posted && in_array((int) $line->account_id, $revalued, true)) {
-                        $since = $since === null ? $date : min($since, $date);
-                    }
-
-                    if ($line->contact_id === null) {
-                        continue;
-                    }
-
-                    if (in_array((int) $line->account_id, $receivables, true)) {
-                        $customers[(int) $line->contact_id] = true;
-                    } elseif (in_array((int) $line->account_id, $payables, true)) {
-                        $vendors[(int) $line->contact_id] = true;
-                    }
-                }
             }
-
-            [$invoices, $bills] = $dryRun
-                ? [0, 0]
-                : $this->reopen($companyId, array_keys($customers), array_keys($vendors));
 
             return [
                 'lines' => $lines,
                 'reversals' => $reversals,
-                'contacts' => count($customers) + count($vendors),
-                'invoices' => $invoices,
-                'bills' => $bills,
+                'protected' => $protected,
                 'revaluations' => $since === null ? 0 : CurrencyRevaluation::query()
                     ->withoutGlobalScopes()
                     ->where('company_id', $companyId)
@@ -421,81 +388,11 @@ class ReversalForeignMemoBackfiller
     private function blank(EloquentBuilder $query): EloquentBuilder
     {
         return $query
+            ->where('is_posted', false)
             ->whereNull('currency_code')
             ->whereNull('fx_rate')
             ->where('foreign_debit_cents', 0)
             ->where('foreign_credit_cents', 0);
-    }
-
-    /**
-     * Re-open what a voided credit had closed, now that the foreign balances
-     * hold the reversal: the same releaseExcessReconciliation() a void runs. It
-     * only ever re-opens — a document is never closed here.
-     *
-     * @param  list<int>  $customerIds
-     * @param  list<int>  $vendorIds
-     * @return array{int, int} invoices and bills re-opened
-     */
-    private function reopen(int $companyId, array $customerIds, array $vendorIds): array
-    {
-        if ($customerIds === [] && $vendorIds === []) {
-            return [0, 0];
-        }
-
-        $company = Company::query()->withoutGlobalScopes()->findOrFail($companyId);
-
-        // Scope the document reads to this tenant, and put back whatever the
-        // caller had bound.
-        $previous = app()->bound('current_company') ? app('current_company') : null;
-        app()->instance('current_company', $company);
-
-        try {
-            $invoices = 0;
-
-            foreach ($customerIds as $contactId) {
-                $invoices += $this->countReopened(
-                    Invoice::query()->where('contact_id', $contactId),
-                    fn () => $this->invoiceReconciler->releaseExcessReconciliation($company, $contactId),
-                );
-            }
-
-            $bills = 0;
-
-            foreach ($vendorIds as $contactId) {
-                $bills += $this->countReopened(
-                    Bill::query()->where('contact_id', $contactId),
-                    fn () => $this->billReconciler->releaseExcessReconciliation($company, $contactId),
-                );
-            }
-
-            return [$invoices, $bills];
-        } finally {
-            if ($previous !== null) {
-                app()->instance('current_company', $previous);
-            } else {
-                app()->forgetInstance('current_company');
-            }
-        }
-    }
-
-    /**
-     * Run a release and count the documents whose reconciled amount it lowered.
-     *
-     * @param  EloquentBuilder<Invoice>|EloquentBuilder<Bill>  $documents
-     */
-    private function countReopened(EloquentBuilder $documents, Closure $release): int
-    {
-        $before = (clone $documents)->where('reconciled_cents', '>', 0)->pluck('reconciled_cents', 'id');
-
-        if ($before->isEmpty()) {
-            return 0;
-        }
-
-        $release();
-
-        $after = (clone $documents)->whereKey($before->keys()->all())->pluck('reconciled_cents', 'id');
-
-        return $before->filter(fn ($cents, $id): bool => (int) ($after[$id] ?? 0) < (int) $cents)->count();
     }
 
     /**
@@ -508,20 +405,6 @@ class ReversalForeignMemoBackfiller
             ->where('company_id', $companyId)
             ->whereNotNull('currency_code')
             ->whereIn('subtype', array_map(fn (AccountSubtype $subtype): string => $subtype->value, self::REVALUED_SUBTYPES))
-            ->pluck('id')
-            ->map(fn ($id): int => (int) $id)
-            ->all();
-    }
-
-    /**
-     * @return list<int>
-     */
-    private function accountIds(int $companyId, AccountSubtype $subtype): array
-    {
-        return Account::query()
-            ->withoutGlobalScopes()
-            ->where('company_id', $companyId)
-            ->where('subtype', $subtype->value)
             ->pluck('id')
             ->map(fn ($id): int => (int) $id)
             ->all();

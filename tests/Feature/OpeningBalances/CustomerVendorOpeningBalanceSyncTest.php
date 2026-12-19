@@ -7,9 +7,11 @@ use App\Models\Company;
 use App\Models\Contact;
 use App\Models\CreditMemo;
 use App\Models\Invoice;
+use App\Models\JournalEntry;
 use App\Models\OpeningBalanceState;
 use App\Models\VendorCredit;
 use App\Services\OpeningBalances\CustomerOpeningBalanceSync;
+use App\Services\OpeningBalances\OpeningBalanceJournalSynchronizer;
 use App\Services\OpeningBalances\VendorOpeningBalanceSync;
 use App\Services\Reporting\OpenDocumentAgingBuilder;
 use App\Services\Reporting\ReportCalculator;
@@ -38,40 +40,27 @@ function apSync(): VendorOpeningBalanceSync
     return app(VendorOpeningBalanceSync::class);
 }
 
-it('posts, edits in place, flips sign and zeroes a customer opening balance', function () {
+function finalizeContactDraft(OpeningBalanceState $state, string $code, int $signed): void
+{
+    foreach ([$code => $signed, '3000' => -$signed] as $account => $amount) {
+        $state->rows()->create([
+            'company_id' => $state->company_id, 'account_id' => Account::query()->where('code', $account)->firstOrFail()->id,
+            'debit_cents' => max(0, $amount), 'credit_cents' => max(0, -$amount),
+        ]);
+    }
+    app(OpeningBalanceJournalSynchronizer::class)->finalize($state);
+}
+
+it('edits, flips and zeroes customer drafts without creating or voiding documents', function () {
     $customer = Contact::factory()->customer()->create(['company_id' => $this->company->id]);
-
-    // Post
-    arSync()->set($this->state, $customer, 125000);
-
-    $invoice = Invoice::query()->where('contact_id', $customer->id)->where('is_opening_balance', true)->firstOrFail();
-    expect($invoice->total_cents)->toBe(125000);
-    expect($invoice->invoice_date->toDateString())->toBe('2026-06-30');
-    expect($invoice->journal_entry_id)->not->toBeNull();
-    expect($customer->fresh()->ar_balance_cents)->toBe(125000);
-
-    // Edit in place — the same invoice and journal entry, a new amount.
-    arSync()->set($this->state, $customer, 110000);
-
-    $edited = $invoice->fresh();
-    expect($edited->total_cents)->toBe(110000);
-    expect($edited->journal_entry_id)->toBe($invoice->journal_entry_id);
-    expect($customer->fresh()->ar_balance_cents)->toBe(110000);
-
-    // Sign flip — invoice voided, credit memo created.
-    arSync()->set($this->state, $customer, -20000);
-
-    expect($invoice->fresh()->voided_at)->not->toBeNull();
-    $memo = CreditMemo::query()->where('contact_id', $customer->id)->where('is_opening_balance', true)->whereNull('voided_at')->firstOrFail();
-    expect($memo->total_cents)->toBe(20000);
-    expect($customer->fresh()->ar_balance_cents)->toBe(-20000);
-
-    // Zero — everything voided.
-    arSync()->set($this->state, $customer, 0);
-
-    expect($memo->fresh()->voided_at)->not->toBeNull();
-    expect($customer->fresh()->ar_balance_cents)->toBe(0);
-    expect(arSync()->currentFor($customer)['net'])->toBe(0);
+    foreach ([125000, 110000, -20000, 0] as $amount) {
+        arSync()->set($this->state, $customer, $amount);
+        expect(arSync()->currentFor($customer)['net'])->toBe($amount)
+            ->and((int) $customer->fresh()->ar_balance_cents)->toBe(0);
+    }
+    expect($this->state->details()->count())->toBe(0)
+        ->and(Invoice::query()->count())->toBe(0)->and(CreditMemo::query()->count())->toBe(0)
+        ->and(JournalEntry::query()->count())->toBe(0);
 });
 
 it('ties the AR aging grand total to the control account with no unattributed row', function () {
@@ -81,6 +70,7 @@ it('ties the AR aging grand total to the control account with no unattributed ro
     arSync()->set($this->state, $alice, 100000);
     arSync()->set($this->state, $bob, -25000);
 
+    finalizeContactDraft($this->state, '1100', 75000);
     $asOf = CarbonImmutable::parse('2026-06-30');
     $summary = app(OpenDocumentAgingBuilder::class)->summary($this->company, 'ar', $asOf, false);
 
@@ -94,37 +84,26 @@ it('ties the AR aging grand total to the control account with no unattributed ro
     expect(implode('|', $names))->not->toContain('no customer');
 });
 
-it('posts, edits in place, flips sign and zeroes a vendor opening balance', function () {
+it('edits, flips and zeroes AP before finalizing one vendor credit', function () {
     $vendor = Contact::factory()->vendor()->create(['company_id' => $this->company->id]);
-
-    apSync()->set($this->state, $vendor, 80000);
-
-    $bill = Bill::query()->where('contact_id', $vendor->id)->where('is_opening_balance', true)->firstOrFail();
-    expect($bill->total_cents)->toBe(80000);
-    expect(str_starts_with($bill->bill_no, 'OB-'))->toBeTrue();
-    expect($vendor->fresh()->ap_balance_cents)->toBe(80000);
-
-    apSync()->set($this->state, $vendor, 60000);
-
-    expect($bill->fresh()->total_cents)->toBe(60000);
-    expect($bill->fresh()->journal_entry_id)->toBe($bill->journal_entry_id);
-
-    apSync()->set($this->state, $vendor, -10000);
-
-    expect($bill->fresh()->voided_at)->not->toBeNull();
-    $credit = VendorCredit::query()->where('contact_id', $vendor->id)->where('is_opening_balance', true)->whereNull('voided_at')->firstOrFail();
-    expect($credit->total_cents)->toBe(10000);
-    expect($vendor->fresh()->ap_balance_cents)->toBe(-10000);
-
-    apSync()->set($this->state, $vendor, 0);
-    expect($credit->fresh()->voided_at)->not->toBeNull();
-    expect($vendor->fresh()->ap_balance_cents)->toBe(0);
+    foreach ([80000, 60000, 0, -10000] as $amount) {
+        apSync()->set($this->state, $vendor, $amount);
+        expect(apSync()->currentFor($vendor)['net'])->toBe($amount);
+    }
+    expect(Bill::query()->count())->toBe(0)->and(VendorCredit::query()->count())->toBe(0)
+        ->and((int) $vendor->fresh()->ap_balance_cents)->toBe(0);
+    finalizeContactDraft($this->state, '2000', 10000);
+    $credit = VendorCredit::query()->sole();
+    expect(fn () => apSync()->set($this->state, $vendor, 0))->toThrow(RuntimeException::class, 'finalized');
+    expect($credit->fresh()->getAttributes())->toBe($credit->getAttributes())
+        ->and($credit->total_cents)->toBe(10000)->and($vendor->fresh()->ap_balance_cents)->toBe(-10000);
 });
 
 it('ties the AP aging grand total to the control account', function () {
     $vendor = Contact::factory()->vendor()->create(['company_id' => $this->company->id]);
 
     apSync()->set($this->state, $vendor, 43210);
+    finalizeContactDraft($this->state, '2000', -43210);
 
     $asOf = CarbonImmutable::parse('2026-06-30');
     $summary = app(OpenDocumentAgingBuilder::class)->summary($this->company, 'ap', $asOf, false);
@@ -135,36 +114,22 @@ it('ties the AP aging grand total to the control account', function () {
     expect(app(ReportCalculator::class)->balanceAsOf($apAccount, $asOf))->toBe(43210);
 });
 
-it('consolidates multiple opening documents into one', function () {
+it('preserves legacy opening invoices, payments and source journals instead of consolidating', function () {
     $customer = Contact::factory()->customer()->create(['company_id' => $this->company->id]);
-
-    // Two docs exist (e.g. one from the customers page, one from a CSV).
-    arSync()->set($this->state, $customer, 40000);
-    $first = Invoice::query()->where('contact_id', $customer->id)->firstOrFail();
-
-    Invoice::query()->whereKey($first->id)->update(['total_cents' => 40000]); // untouched
-    app(PostCustomerOpeningBalance::class)->handle($customer, 10000, CarbonImmutable::parse('2026-06-30'));
-
+    $action = app(PostCustomerOpeningBalance::class);
+    $first = $action->handle($customer, 40000, $this->state->asOf());
+    $action->handle($customer, 10000, $this->state->asOf());
+    Invoice::query()->whereKey($first)->update(['amount_paid_cents' => 5000]);
+    $before = Invoice::query()->with('lines', 'journalEntry.lines')->orderBy('id')->get()->toArray();
     expect(arSync()->currentFor($customer)['net'])->toBe(50000);
-
-    // Setting a new figure voids both and posts one clean document.
-    arSync()->set($this->state, $customer, 45000);
-
-    $live = Invoice::query()->where('contact_id', $customer->id)->where('is_opening_balance', true)->whereNull('voided_at')->get();
-    expect($live)->toHaveCount(1);
-    expect((int) $live->first()->total_cents)->toBe(45000);
-    expect($customer->fresh()->ar_balance_cents)->toBe(45000);
-});
-
-it('refuses to rewrite an opening invoice that already has payments applied', function () {
-    $customer = Contact::factory()->customer()->create(['company_id' => $this->company->id]);
-
-    arSync()->set($this->state, $customer, 30000);
-
-    Invoice::query()->where('contact_id', $customer->id)->update(['amount_paid_cents' => 5000]);
-
-    expect(fn () => arSync()->set($this->state, $customer, 20000))
-        ->toThrow(RuntimeException::class, 'payments applied');
+    foreach ([45000, -5000, 0] as $amount) {
+        expect(fn () => arSync()->set($this->state, $customer, $amount))->toThrow(RuntimeException::class, 'read-only');
+    }
+    expect(fn () => arSync()->renameDocument($customer, 'RENAME'))->toThrow(RuntimeException::class, 'read-only');
+    expect(fn () => app(OpeningBalanceJournalSynchronizer::class)->finalize($this->state))->toThrow(RuntimeException::class, 'read-only');
+    expect(Invoice::query()->with('lines', 'journalEntry.lines')->orderBy('id')->get()->toArray())->toBe($before)
+        ->and($customer->fresh()->ar_balance_cents)->toBe(50000)
+        ->and(JournalEntry::query()->count())->toBe(2);
 });
 
 it('names the opening invoice with the number the operator supplies', function () {
@@ -172,25 +137,23 @@ it('names the opening invoice with the number the operator supplies', function (
 
     arSync()->set($this->state, $customer, 125000, 'INV 27/10020');
 
+    finalizeContactDraft($this->state, '1100', 125000);
     $invoice = Invoice::query()->where('contact_id', $customer->id)->firstOrFail();
     expect($invoice->invoice_no)->toBe('INV 27/10020');
     expect($invoice->journalEntry->memo)->toContain('INV 27/10020');
 });
 
-it('renumbers an existing opening invoice and reposts its journal memo', function () {
+it('renames only the draft and protects the final reference and journal memo', function () {
     $customer = Contact::factory()->customer()->create(['company_id' => $this->company->id]);
-
     arSync()->set($this->state, $customer, 125000);
-    $invoice = Invoice::query()->where('contact_id', $customer->id)->firstOrFail();
-    $entryId = $invoice->journal_entry_id;
-
     expect(arSync()->renameDocument($customer, 'INV 27/10020'))->toBeTrue();
-
-    $renamed = $invoice->fresh();
-    expect($renamed->invoice_no)->toBe('INV 27/10020');
-    expect($renamed->journal_entry_id)->toBe($entryId);
-    expect($renamed->journalEntry->memo)->toContain('INV 27/10020');
-    expect(arSync()->documentNumberFor($customer))->toBe('INV 27/10020');
+    expect(Invoice::query()->count())->toBe(0);
+    finalizeContactDraft($this->state, '1100', 125000);
+    $invoice = Invoice::query()->sole();
+    expect(fn () => arSync()->renameDocument($customer, 'NEW'))->toThrow(RuntimeException::class, 'finalized');
+    expect($invoice->fresh()->invoice_no)->toBe('INV 27/10020')
+        ->and($invoice->journalEntry->memo)->toContain('INV 27/10020')
+        ->and(arSync()->documentNumberFor($customer))->toBe('INV 27/10020');
 });
 
 it('reports the number back through documentNumberFor for a credit memo', function () {
@@ -199,6 +162,7 @@ it('reports the number back through documentNumberFor for a credit memo', functi
     arSync()->set($this->state, $customer, -2550, 'CM-2027-004');
 
     expect(arSync()->documentNumberFor($customer))->toBe('CM-2027-004');
+    finalizeContactDraft($this->state, '1100', -2550);
     expect(CreditMemo::query()->where('contact_id', $customer->id)->value('credit_memo_no'))->toBe('CM-2027-004');
 });
 
@@ -217,7 +181,7 @@ it('refuses a document number another document already owns', function () {
     expect(fn () => arSync()->renameDocument($second, 'INV 27/10020'))
         ->toThrow(RuntimeException::class, 'already in use');
 
-    expect(Invoice::query()->where('contact_id', $second->id)->value('invoice_no'))->toBe('INV 27/10021');
+    expect(arSync()->documentNumberFor($second))->toBe('INV 27/10021');
 });
 
 it('keeps the supplied number when the balance is edited afterwards', function () {
@@ -226,6 +190,7 @@ it('keeps the supplied number when the balance is edited afterwards', function (
     arSync()->set($this->state, $customer, 125000, 'INV 27/10020');
     arSync()->set($this->state, $customer, 110000, 'INV 27/10020');
 
+    finalizeContactDraft($this->state, '1100', 110000);
     $invoice = Invoice::query()->where('contact_id', $customer->id)->firstOrFail();
     expect($invoice->invoice_no)->toBe('INV 27/10020');
     expect((int) $invoice->total_cents)->toBe(110000);
@@ -236,11 +201,12 @@ it('renames a vendor opening bill and honours a supplied bill number', function 
 
     apSync()->set($this->state, $vendor, 42500, 'BILL-88213');
 
-    $bill = Bill::query()->where('contact_id', $vendor->id)->firstOrFail();
-    expect($bill->bill_no)->toBe('BILL-88213');
+    expect(Bill::query()->count())->toBe(0);
     expect(apSync()->documentNumberFor($vendor))->toBe('BILL-88213');
-
     expect(apSync()->renameDocument($vendor, 'BILL-88999'))->toBeTrue();
+    finalizeContactDraft($this->state, '2000', -42500);
+    $bill = Bill::query()->sole();
+    expect(fn () => apSync()->renameDocument($vendor, 'NEW'))->toThrow(RuntimeException::class, 'finalized');
     expect($bill->fresh()->bill_no)->toBe('BILL-88999');
     expect($bill->fresh()->journalEntry->memo)->toContain('BILL-88999');
 });

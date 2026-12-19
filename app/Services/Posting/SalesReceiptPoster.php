@@ -5,9 +5,8 @@ namespace App\Services\Posting;
 use App\Enums\AuditAction;
 use App\Enums\SalesReceiptStatus;
 use App\Exceptions\Inventory\InsufficientStockException;
-use App\Exceptions\Posting\AlreadyPostedException;
 use App\Exceptions\Posting\PeriodLockedException;
-use App\Exceptions\Posting\UnbalancedJournalException;
+use App\Exceptions\Posting\PostedRecordLockedException;
 use App\Models\Account;
 use App\Models\JournalEntry;
 use App\Models\SalesReceipt;
@@ -17,7 +16,6 @@ use App\Services\Audit\AuditMute;
 use App\Services\Currency\ExchangeRateService;
 use App\Services\Inventory\InventoryCostingFactory;
 use App\Services\Inventory\MovementContext;
-use App\Services\Reconciliation\BankReconciliationLockGuard;
 use App\Services\Tax\TaxPeriodLockGuard;
 use App\Support\Banking\BankLineMemo;
 use App\Support\Currency;
@@ -49,17 +47,13 @@ class SalesReceiptPoster
         protected TaxPeriodLockGuard $taxLockGuard,
         protected InventoryCostingFactory $costingFactory,
         protected ExchangeRateService $exchangeRates,
-        protected BankReconciliationLockGuard $reconciliationLockGuard,
     ) {}
 
     public function post(SalesReceipt $receipt): JournalEntry
     {
         return DB::transaction(fn () => AuditMute::silence(function () use ($receipt) {
-            $receipt->loadMissing('lines.taxCode.agency', 'lines.secondaryTaxCode.agency', 'lines.item', 'company', 'contact');
-
-            if ($receipt->journal_entry_id) {
-                throw AlreadyPostedException::for((int) $receipt->journal_entry_id);
-            }
+            PostingGuard::lockDraft($receipt);
+            $receipt->load('lines.taxCode.agency', 'lines.secondaryTaxCode.agency', 'lines.item', 'company', 'contact');
 
             if ($receipt->company->isLockedFor(CarbonImmutable::parse($receipt->receipt_date))) {
                 throw PeriodLockedException::for(
@@ -127,105 +121,9 @@ class SalesReceiptPoster
         }));
     }
 
-    /**
-     * Re-post a posted sales receipt in place after the user edits it. Mutates the
-     * existing journal entry: reverses the original stock movements, deletes the
-     * lines, rebuilds them, and recomputes balances on every touched account.
-     * Lock-date is enforced on both the original and the (possibly new) date.
-     */
     public function repost(SalesReceipt $receipt): JournalEntry
     {
-        return DB::transaction(fn () => AuditMute::silence(function () use ($receipt) {
-            $receipt->loadMissing('lines.taxCode.agency', 'lines.secondaryTaxCode.agency', 'lines.item', 'company', 'journalEntry.lines', 'contact');
-
-            if (! $receipt->journal_entry_id) {
-                throw new RuntimeException('Sales receipt has not been posted yet — call post() instead.');
-            }
-
-            if ($receipt->status === SalesReceiptStatus::Void) {
-                throw new RuntimeException('Cannot repost a voided sales receipt.');
-            }
-
-            $entry = $receipt->journalEntry;
-            $journalBefore = AccountingAuditRecorder::snapshotJournalEntry($entry);
-            $lockDate = $receipt->company->lock_date;
-
-            $originalEntryDate = CarbonImmutable::parse($entry->entry_date);
-            $newEntryDate = CarbonImmutable::parse($receipt->receipt_date);
-
-            if ($receipt->company->isLockedFor($originalEntryDate)) {
-                throw PeriodLockedException::for($originalEntryDate, CarbonImmutable::parse($lockDate));
-            }
-
-            if ($receipt->company->isLockedFor($newEntryDate)) {
-                throw PeriodLockedException::for($newEntryDate, CarbonImmutable::parse($lockDate));
-            }
-
-            $taxCodeIds = $receipt->lines->pluck('tax_code_id')->merge(
-                $entry->lines->pluck('tax_code_id')
-            )->all();
-
-            $this->taxLockGuard->ensureNotFiled((int) $receipt->company_id, $taxCodeIds, $originalEntryDate);
-            $this->taxLockGuard->ensureNotFiled((int) $receipt->company_id, $taxCodeIds, $newEntryDate);
-
-            $receipt->recalculateTotals();
-
-            if ($receipt->lines->isEmpty() || $receipt->total_cents <= 0) {
-                throw new RuntimeException('Sales receipt has no lines or zero total; cannot repost.');
-            }
-
-            // The rebuild deletes and rewrites every line, so refuse it if a
-            // completed reconciliation has claimed one of them.
-            $this->reconciliationLockGuard->ensureLinesNotReconciled((int) $receipt->company_id, $entry->lines);
-
-            $oldAccountIds = $entry->lines->pluck('account_id')->all();
-
-            $this->reverseStockMovements($receipt, $entry);
-            $this->preflightStockCheck($receipt);
-
-            $entry->forceFill([
-                'entry_date' => $receipt->receipt_date,
-                'memo' => $this->entryMemo($receipt),
-            ])->save();
-
-            $entry->lines()->delete();
-
-            $order = $this->writeCashAndRevenueLines($receipt, $entry, 0);
-            $this->writeCogsAndIssues($receipt, $entry, $order);
-
-            $entry->refresh();
-
-            if (! $entry->isBalanced()) {
-                throw UnbalancedJournalException::from(
-                    $entry->totalDebitsCents(),
-                    $entry->totalCreditsCents(),
-                );
-            }
-
-            $this->journalPoster->ensureLineAccountsInCompany($entry);
-
-            $newAccountIds = $entry->lines->pluck('account_id')->all();
-            foreach (array_unique(array_merge($oldAccountIds, $newAccountIds)) as $id) {
-                Account::withoutGlobalScopes()->find($id)?->recomputeBalance();
-            }
-
-            $entry = $entry->fresh();
-
-            $this->auditRecorder->record(
-                (int) $receipt->company_id,
-                AuditAction::SalesReceiptReposted,
-                $receipt,
-                [
-                    'sales_receipt_no' => $receipt->sales_receipt_no,
-                    'total_cents' => (int) $receipt->total_cents,
-                    'journal_before' => $journalBefore,
-                    'journal_after' => AccountingAuditRecorder::snapshotJournalEntry($entry),
-                ],
-                $entry,
-            );
-
-            return $entry;
-        }));
+        throw new PostedRecordLockedException;
     }
 
     /**
@@ -342,8 +240,8 @@ class SalesReceiptPoster
     }
 
     /**
-     * Lock the receipt's exchange rate: reuse the stored rate if present (so a
-     * repost keeps the original rate), else resolve it for the receipt date.
+     * Lock the receipt's exchange rate: reuse the stored rate if present; otherwise
+     * resolve it for the receipt date.
      */
     protected function lockRate(SalesReceipt $receipt): string
     {

@@ -9,6 +9,7 @@ use App\Models\Company;
 use App\Models\Contact;
 use App\Services\Posting\BillPaymentPoster;
 use App\Services\Posting\DocumentNumberGenerator;
+use App\Services\Posting\PostingGuard;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
@@ -47,6 +48,10 @@ final class SaveBillPayment
     public function handle(array $data, ?BillPayment $payment = null): BillPayment
     {
         return DB::transaction(function () use ($data, $payment): BillPayment {
+            if ($payment?->exists) {
+                PostingGuard::lockDraft($payment);
+            }
+
             $company = app('current_company');
             $paymentType = isset($data['payment_type'])
                 ? BillType::from($data['payment_type'])
@@ -69,8 +74,6 @@ final class SaveBillPayment
                 $header['payment_no'] = $data['payment_no'];
             }
 
-            $previousBillIds = [];
-            $previousContactId = null;
             $existing = $payment && $payment->exists ? $payment : null;
 
             // Before anything is written: each application must be to a posted
@@ -86,8 +89,6 @@ final class SaveBillPayment
             );
 
             if ($payment && $payment->exists) {
-                $previousBillIds = $payment->applications()->pluck('bill_id')->map(fn ($id) => (int) $id)->all();
-                $previousContactId = (int) $payment->contact_id;
                 $payment->update($header);
             } else {
                 $payment = BillPayment::create($header + [
@@ -108,10 +109,7 @@ final class SaveBillPayment
                 ]);
             }
 
-            // Remembered so BillPaymentPoster::repost() also recomputes the
-            // bills this payment no longer applies to.
-            return $payment->fresh(['applications'])
-                ->rememberPreviousApplications($previousBillIds, $previousContactId);
+            return $payment->fresh(['applications']);
         });
     }
 

@@ -10,6 +10,7 @@ use App\Models\Contact;
 use App\Models\CustomerReceipt;
 use App\Models\Invoice;
 use App\Services\Posting\InvoicePoster;
+use Tests\Feature\Accounting\PostedLedger;
 
 beforeEach(function () {
     $this->company = Company::factory()->create();
@@ -124,19 +125,17 @@ it('edits a draft via update', function () {
         ->assertJsonPath('data.status', 'draft');
 });
 
-it('reposts a posted receipt in place via update', function () {
+it('rejects updating or posting a posted receipt again', function () {
     $id = $this->postJson('/api/v1/receipts', receiptPayload(), receiptAuthHeader())->json('data.id');
 
-    $this->patchJson("/api/v1/receipts/{$id}", receiptPayload([
+    PostedLedger::assertConflict(fn () => $this->patchJson("/api/v1/receipts/{$id}", receiptPayload([
         'amount_cents' => 7500,
         'applications' => [[
             'invoice_id' => $this->invoice->id,
             'amount_cents' => 7500,
         ]],
-    ]), receiptAuthHeader())
-        ->assertStatus(200)
-        ->assertJsonPath('data.amount_cents', 7500)
-        ->assertJsonPath('data.status', 'posted');
+    ]), receiptAuthHeader()));
+    PostedLedger::assertConflict(fn () => $this->postJson("/api/v1/receipts/{$id}/post", [], receiptAuthHeader()));
 });
 
 it('rejects applications exceeding the receipt amount', function () {
@@ -181,14 +180,11 @@ it('rejects an application for another customer invoice', function () {
         ->assertJsonValidationErrors('applications.0.invoice_id');
 });
 
-it('voids a posted receipt and writes a reversing entry', function () {
+it('does not void a posted receipt on delete', function () {
     $id = $this->postJson('/api/v1/receipts', receiptPayload(), receiptAuthHeader())->json('data.id');
 
-    $this->deleteJson("/api/v1/receipts/{$id}", [], receiptAuthHeader())
-        ->assertStatus(200)
-        ->assertJsonPath('data.status', 'void');
-
-    expect(CustomerReceipt::withoutGlobalScopes()->find($id)->status)->toBe(ReceiptStatus::Void);
+    PostedLedger::assertConflict(fn () => $this->deleteJson("/api/v1/receipts/{$id}", [], receiptAuthHeader()));
+    expect(CustomerReceipt::withoutGlobalScopes()->findOrFail($id)->status)->toBe(ReceiptStatus::Posted);
 });
 
 it('deletes a draft receipt', function () {

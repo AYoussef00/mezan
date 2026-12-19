@@ -11,6 +11,7 @@ use App\Rules\MoneyString;
 use App\Services\Migration\Importers\CompanyCsvImporter;
 use App\Services\OpeningBalances\Importers\OutstandingChequesCsvImporter;
 use App\Services\OpeningBalances\OpeningBalanceStatusBuilder;
+use App\Services\OpeningBalances\OpeningBalanceDetail;
 use App\Services\OpeningBalances\OutstandingChequeSync;
 use App\Support\Money;
 use Carbon\CarbonImmutable;
@@ -24,7 +25,7 @@ use Livewire\WithFileUploads;
 new #[Title('Outstanding cheques')] class extends Component {
     use HoldsEditLock;
     use ImportsCsvList {
-        runImport as baseRunImport;
+        runImport as protected baseRunImport;
     }
     use InteractsWithOpeningBalances;
     use WithFileUploads;
@@ -53,7 +54,7 @@ new #[Title('Outstanding cheques')] class extends Component {
         $this->resolveObState();
     }
 
-    /** @return Collection<int, Cheque> */
+    /** @return Collection<int, Cheque|OpeningBalanceDetail> */
     #[Computed]
     public function cheques(): Collection
     {
@@ -63,7 +64,9 @@ new #[Title('Outstanding cheques')] class extends Component {
             ->where('status', '!=', \App\Enums\ChequeStatus::Void)
             ->orderBy('cheque_date')
             ->orderBy('cheque_no')
-            ->get();
+            ->get()->toBase()->concat(
+                $this->obState->details()->where('kind', 'cheque')->with('bankAccount')->orderBy('item_date')->get()
+            );
     }
 
     /** @return Collection<int, Account> */
@@ -86,6 +89,10 @@ new #[Title('Outstanding cheques')] class extends Component {
 
     public function openCreate(): void
     {
+        if (! $this->obEditable()) {
+            return;
+        }
+
         $this->releaseEditLock();
         $this->reset(['editingId', 'f_bank_account_id', 'f_cheque_no', 'f_payee_name', 'f_amount', 'f_memo']);
         $this->f_cheque_date = $this->obState->asOf()->toDateString();
@@ -94,7 +101,11 @@ new #[Title('Outstanding cheques')] class extends Component {
 
     public function openEdit(int $id): void
     {
-        $cheque = Cheque::query()->where('is_opening_balance', true)->findOrFail($id);
+        if (! $this->obEditable()) {
+            return;
+        }
+
+        $cheque = $this->obState->details()->where('kind', 'cheque')->findOrFail($id);
 
         if (! $this->acquireEditLock($cheque, reopen: 'openEdit', reopenArgs: [$id])) {
             return;
@@ -102,8 +113,8 @@ new #[Title('Outstanding cheques')] class extends Component {
 
         $this->editingId = $cheque->id;
         $this->f_bank_account_id = (string) $cheque->bank_account_id;
-        $this->f_cheque_no = (string) $cheque->cheque_no;
-        $this->f_cheque_date = $cheque->cheque_date->toDateString();
+        $this->f_cheque_no = (string) $cheque->document_no;
+        $this->f_cheque_date = $cheque->item_date->toDateString();
         $this->f_payee_name = (string) $cheque->payee_name;
         $this->f_amount = Money::fromCents((int) $cheque->amount_cents)->toDecimalString();
         $this->f_memo = (string) ($cheque->memo ?? '');
@@ -113,7 +124,7 @@ new #[Title('Outstanding cheques')] class extends Component {
 
     public function save(): void
     {
-        if ($this->editingId !== null && ! $this->ensureEditLockForSave(Cheque::class, $this->editingId)) {
+        if ($this->editingId !== null && ! $this->ensureEditLockForSave(OpeningBalanceDetail::class, $this->editingId)) {
             return;
         }
 
@@ -123,7 +134,7 @@ new #[Title('Outstanding cheques')] class extends Component {
 
         $this->validate([
             'f_bank_account_id' => ['required', 'integer'],
-            'f_cheque_no' => ['required', 'string', 'max:50'],
+            'f_cheque_no' => ['required', 'string', 'max:40'],
             'f_cheque_date' => ['required', 'date'],
             'f_payee_name' => ['required', 'string', 'max:255'],
             'f_amount' => ['required', new MoneyString],
@@ -141,7 +152,7 @@ new #[Title('Outstanding cheques')] class extends Component {
 
         try {
             if ($this->editingId) {
-                $cheque = Cheque::query()->where('is_opening_balance', true)->findOrFail($this->editingId);
+                $cheque = $this->obState->details()->where('kind', 'cheque')->findOrFail($this->editingId);
                 app(OutstandingChequeSync::class)->update($this->obState, $cheque, $data);
             } else {
                 app(OutstandingChequeSync::class)->create($this->obState, $data);
@@ -165,7 +176,7 @@ new #[Title('Outstanding cheques')] class extends Component {
             return;
         }
 
-        $cheque = Cheque::query()->where('is_opening_balance', true)->findOrFail($id);
+        $cheque = $this->obState->details()->where('kind', 'cheque')->findOrFail($id);
 
         try {
             $removed = $this->guardEditLockedWrite($cheque, fn () => app(OutstandingChequeSync::class)->remove($this->obState, $cheque));
@@ -181,7 +192,7 @@ new #[Title('Outstanding cheques')] class extends Component {
 
         $this->obState->refresh();
         unset($this->cheques, $this->footer);
-        Flux::toast(variant: 'success', text: __('Cheque removed (voided).'));
+        Flux::toast(variant: 'success', text: __('Cheque removed from the draft.'));
     }
 
     public function runImport(): void
@@ -216,11 +227,11 @@ new #[Title('Outstanding cheques')] class extends Component {
 
     <div class="mb-4 flex items-center justify-between gap-3">
         <flux:text>
-            {{ __('Cheques written in your previous system that had not cleared the bank at the conversion date. Each posts at its original date so a future reconciliation can tick it when it cashes.') }}
+            {{ __('Cheques written in your previous system that had not cleared the bank at the conversion date. Finalization posts each at its original date so a future reconciliation can tick it when it cashes.') }}
         </flux:text>
         <div class="flex gap-2">
-            <flux:button icon="arrow-up-tray" wire:click="openImport" :disabled="$obState->isFinalized()" data-test="ob-cheques-import-button">{{ __('Import') }}</flux:button>
-            <flux:button variant="primary" icon="plus" wire:click="openCreate" :disabled="$obState->isFinalized()" data-test="ob-cheque-add">{{ __('Add cheque') }}</flux:button>
+            <flux:button icon="arrow-up-tray" wire:click="openImport" :disabled="$this->obReadOnly" data-test="ob-cheques-import-button">{{ __('Import') }}</flux:button>
+            <flux:button variant="primary" icon="plus" wire:click="openCreate" :disabled="$this->obReadOnly" data-test="ob-cheque-add">{{ __('Add cheque') }}</flux:button>
         </div>
     </div>
 
@@ -239,15 +250,17 @@ new #[Title('Outstanding cheques')] class extends Component {
                 </thead>
                 <tbody>
                     @foreach ($this->cheques as $cheque)
-                        <tr class="border-t border-zinc-100 dark:border-zinc-800" wire:key="ob-cheque-{{ $cheque->id }}" data-test="ob-cheque-row">
-                            <td class="py-1.5 pr-3">{{ $cheque->cheque_no }}</td>
-                            <td class="py-1.5 pr-3">{{ $cheque->cheque_date->toDateString() }}</td>
+                        <tr class="border-t border-zinc-100 dark:border-zinc-800" wire:key="ob-cheque-{{ $cheque->getTable() }}-{{ $cheque->id }}" data-test="ob-cheque-row">
+                            <td class="py-1.5 pr-3">{{ $cheque->cheque_no ?? $cheque->document_no }}</td>
+                            <td class="py-1.5 pr-3">{{ ($cheque instanceof \App\Services\OpeningBalances\OpeningBalanceDetail ? $cheque->item_date : $cheque->cheque_date)->toDateString() }}</td>
                             <td class="py-1.5 pr-3">{{ $cheque->payee_name }}</td>
                             <td class="py-1.5 pr-3">{{ $cheque->bankAccount?->displayName() }}</td>
                             <td class="py-1.5 pr-3 text-right tabular-nums">{{ $this->money((int) $cheque->amount_cents) }}</td>
                             <td class="py-1.5 text-right">
-                                <flux:button size="xs" variant="ghost" icon="pencil-square" wire:click="openEdit({{ $cheque->id }})" :disabled="$obState->isFinalized()" data-test="ob-cheque-edit-{{ $cheque->cheque_no }}" />
-                                <flux:button size="xs" variant="ghost" icon="trash" wire:click="remove({{ $cheque->id }})" wire:confirm="{{ __('Remove this outstanding cheque? Its posting will be voided and the bank re-netted.') }}" :disabled="$obState->isFinalized()" data-test="ob-cheque-remove-{{ $cheque->cheque_no }}" />
+                                @if ($cheque instanceof \App\Services\OpeningBalances\OpeningBalanceDetail && ! $this->obReadOnly)
+                                <flux:button size="xs" variant="ghost" icon="pencil-square" wire:click="openEdit({{ $cheque->id }})" :disabled="$this->obReadOnly" data-test="ob-cheque-edit-{{ $cheque->cheque_no ?? $cheque->document_no }}" />
+                                <flux:button size="xs" variant="ghost" icon="trash" wire:click="remove({{ $cheque->id }})" wire:confirm="{{ __('Remove this outstanding cheque?') }}" :disabled="$this->obReadOnly" data-test="ob-cheque-remove-{{ $cheque->cheque_no ?? $cheque->document_no }}" />
+                                @endif
                             </td>
                         </tr>
                     @endforeach

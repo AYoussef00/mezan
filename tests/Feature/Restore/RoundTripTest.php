@@ -44,6 +44,9 @@ use App\Models\VendorCredit;
 use App\Services\Audit\AccountingAuditRecorder;
 use App\Services\Backup\BackupTableRegistry;
 use App\Services\Backup\CompanyExporter;
+use App\Services\OpeningBalances\OpeningBalanceDetail;
+use App\Services\Posting\InvoicePoster;
+use App\Services\Posting\JournalPoster;
 use App\Services\Restore\CompanyImporter;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Artisan;
@@ -155,9 +158,6 @@ beforeEach(function () {
         'entry_no' => 'JE-001',
         'entry_date' => CarbonImmutable::create(2026, 5, 3),
         'memo' => 'opening balance',
-        'posted_by_user_id' => $this->bob->id,
-        'is_posted' => true,
-        'posted_at' => CarbonImmutable::create(2026, 5, 3),
     ]);
     $this->journalEntry->lines()->create([
         'account_id' => $this->bankAccount->id,
@@ -171,6 +171,8 @@ beforeEach(function () {
         'credit_cents' => 100_000,
         'line_order' => 1,
     ]);
+    $this->actingAs($this->bob);
+    $this->journalEntry = app(JournalPoster::class)->post($this->journalEntry);
 
     // ---- Opening Balances workspace: the state anchors on the JE above and
     //      carries two draft trial-balance targets. Exercises the
@@ -188,6 +190,11 @@ beforeEach(function () {
         'debit_cents' => 100_000,
         'credit_cents' => 0,
         'updated_by_user_id' => $this->bob->id,
+    ]);
+    OpeningBalanceDetail::create([
+        'opening_balance_state_id' => $this->openingState->id, 'kind' => 'cheque',
+        'contact_id' => $this->vendor->id, 'bank_account_id' => $this->bankAccount->id,
+        'amount_cents' => 12345,
     ]);
     OpeningBalanceRow::create([
         'opening_balance_state_id' => $this->openingState->id,
@@ -313,6 +320,8 @@ afterEach(function () {
 });
 
 it('restores a bundle staged on object storage', function () {
+    $entry = app(InvoicePoster::class)->post($this->invoice);
+    $sourceLines = $entry->lines()->get()->toArray();
     // On a multi-container host the worker shares only the bucket with the
     // request that took the upload, so the importer must fetch it from there.
     Storage::fake('s3');
@@ -342,6 +351,17 @@ it('restores a bundle staged on object storage', function () {
 
     expect($restore->status)->toBe(CompanyRestoreStatus::Completed)
         ->and(Company::find($restore->company_id)?->name)->toBe('Acme Inc.');
+    $copy = Invoice::withoutGlobalScopes()->where('company_id', $restore->company_id)->sole();
+    $journal = JournalEntry::withoutGlobalScopes()->findOrFail($copy->journal_entry_id);
+    expect($copy->status)->toBe(InvoiceStatus::Posted)
+        ->and($copy->lines()->count())->toBe(3)
+        ->and($journal->company_id)->toBe($restore->company_id)
+        ->and($journal->id)->not->toBe($entry->id)
+        ->and($journal->source_id)->toBe($copy->id)
+        ->and($journal->is_posted)->toBeTrue()
+        ->and($journal->lines()->where('is_posted', true)->whereDate('entry_date', $journal->entry_date)->count())
+        ->toBe(count($sourceLines))
+        ->and($entry->lines()->get()->toArray())->toBe($sourceLines);
 });
 
 it('leaves no company behind when a restore fails partway', function () {
@@ -586,6 +606,12 @@ it('round-trips a company through export and import', function () {
 
     expect($targetsB->get($bankAccountB->id))->toBe(100_000)
         ->and($targetsB->get($incomeAccountB->id))->toBe(-100_000);
+    $detail = OpeningBalanceDetail::withoutGlobalScopes()->where('company_id', $companyB->id)->sole();
+    expect($detail->opening_balance_state_id)->toBe($stateB->id)
+        ->and($detail->bank_account_id)->toBe($bankAccountB->id)
+        ->and($detail->contact_id)->toBe(Contact::withoutGlobalScopes()->where('company_id', $companyB->id)
+            ->where('display_name', $this->vendor->display_name)->value('id'))
+        ->and($detail->amount_cents)->toBe(12345);
 
     // ---- 4. Attachment bytes round-trip identically. ----
     $attachmentsB = Attachment::query()

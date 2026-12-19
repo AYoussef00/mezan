@@ -17,9 +17,8 @@ use Illuminate\Support\Facades\DB;
  * reconstruction resolves the customer/vendor separately, so the two can disagree. That makes a
  * customer's GL-driven AR/AP Statement disagree with their aging.
  *
- * This backfills `journal_lines.contact_id` on AR/AP control-account lines from their source
- * document's contact, wherever the line is currently untagged. It is purely an attribution fix:
- * debits/credits and account balances are untouched. Set-based and idempotent.
+ * Report those missing links for review. Attribution is part of posted
+ * history, even where a document suggests an unambiguous match.
  */
 class ContactLinkBackfiller
 {
@@ -37,7 +36,7 @@ class ContactLinkBackfiller
     ];
 
     /**
-     * @return array{updated: int}
+     * @return array{updated: int, skipped: int}
      */
     public function backfill(int $companyId): array
     {
@@ -51,7 +50,7 @@ class ContactLinkBackfiller
                 ->all();
         }
 
-        $updated = 0;
+        $skipped = 0;
 
         foreach (self::DOCUMENT_CONTROL as $sourceType => [$subtype, $table]) {
             $accountIds = $accountIdsBySubtype[$subtype->value];
@@ -60,30 +59,16 @@ class ContactLinkBackfiller
                 continue;
             }
 
-            // A join-based UPDATE isn't portable: SQLite rewrites it into a
-            // `rowid IN (subquery)` form that drops the joined alias from the SET
-            // clause. Instead, restrict the rows with a plain IN subquery and pull
-            // the contact via a correlated subquery that never touches journal_lines.
-            $updated += DB::table('journal_lines')
-                ->whereIn('account_id', $accountIds)
-                ->whereNull('contact_id')
-                ->whereIn('journal_entry_id', function ($query) use ($companyId, $sourceType, $table) {
-                    $query->select('je.id')
-                        ->from('journal_entries as je')
-                        ->join("{$table} as d", 'd.id', '=', 'je.source_id')
-                        ->where('je.company_id', $companyId)
-                        ->where('je.source_type', $sourceType)
-                        ->whereNotNull('d.contact_id');
-                })
-                ->update([
-                    'contact_id' => DB::raw(
-                        '(select d.contact_id from journal_entries as je'
-                        ." inner join {$table} as d on d.id = je.source_id"
-                        .' where je.id = journal_lines.journal_entry_id)'
-                    ),
-                ]);
+            $skipped += DB::table('journal_lines as l')
+                ->join('journal_entries as je', 'je.id', '=', 'l.journal_entry_id')
+                ->join("{$table} as d", 'd.id', '=', 'je.source_id')
+                ->where('je.company_id', $companyId)->where('d.company_id', $companyId)
+                ->where('je.source_type', $sourceType)
+                ->whereIn('l.account_id', $accountIds)
+                ->whereNull('l.contact_id')->whereNotNull('d.contact_id')
+                ->count();
         }
 
-        return ['updated' => $updated];
+        return ['updated' => 0, 'skipped' => $skipped];
     }
 }

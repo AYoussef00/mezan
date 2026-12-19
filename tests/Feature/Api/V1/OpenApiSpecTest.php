@@ -258,7 +258,8 @@ it('reflects the 1.1.0 schema additions', function () {
         ->and($schemas['ChequeLineInput']['description'])->toContain('ignored')
         ->and($schemas['ChequeInput']['properties']['cheque_no']['description'])->toContain('Not unique')
         ->and($schemas['Cheque']['properties'])->toHaveKeys(['payee_address', 'credit_memo_id'])
-        ->and($spec['paths']['/cheques/{cheque}']['patch']['summary'])->toContain('reposted');
+        ->and(strtolower($spec['paths']['/cheques/{cheque}']['patch']['summary']))->toContain('draft')
+        ->and($spec['paths']['/cheques/{cheque}']['patch']['responses'])->toHaveKey('409');
 });
 
 it('documents overpayment refunds and signed deposit lines', function () {

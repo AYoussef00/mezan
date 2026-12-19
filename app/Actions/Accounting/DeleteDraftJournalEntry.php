@@ -3,9 +3,9 @@
 namespace App\Actions\Accounting;
 
 use App\Exceptions\Posting\LinkedJournalEntryException;
-use App\Exceptions\Posting\PostedDocumentDeletionException;
 use App\Models\JournalEntry;
 use App\Services\Posting\JournalPoster;
+use App\Services\Posting\PostingGuard;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -26,19 +26,13 @@ final class DeleteDraftJournalEntry
     public function handle(JournalEntry $entry): void
     {
         DB::transaction(function () use ($entry): void {
-            // Re-read under a row lock so an entry posted after this request
-            // loaded it is still refused.
-            $entry = JournalEntry::query()->lockForUpdate()->findOrFail($entry->id);
-
-            if ($entry->isPosted()) {
-                throw PostedDocumentDeletionException::for($entry);
-            }
+            PostingGuard::lockDraft($entry);
 
             if ($entry->source_type !== null) {
                 throw LinkedJournalEntryException::for($entry);
             }
 
-            $entry->lines->each->delete();
+            $entry->lines()->get()->each->delete();
             $entry->delete();
         });
     }

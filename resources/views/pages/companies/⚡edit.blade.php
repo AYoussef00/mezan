@@ -846,129 +846,161 @@ new class extends Component
                     @endphp
 
                     @if ($showSetupProgress)
-                    <div class="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-border bg-card p-4" data-test="company-setup-progress">
-                        <div class="min-w-0">
-                            <flux:heading size="sm">{{ __('Organization setup') }}</flux:heading>
-                            <flux:subheading>
-                                @if ($setup['percent'] >= 100)
-                                    {{ __('Your organization profile is complete.') }}
-                                @else
-                                    {{ __('You’re :percent% set up — :count items still need attention.', ['percent' => $setup['percent'], 'count' => count($setup['missing'])]) }}
-                                @endif
-                            </flux:subheading>
-                        </div>
-
-                        <flux:modal.trigger name="company-setup-checklist">
-                            <button
-                                type="button"
-                                class="group relative flex size-20 shrink-0 items-center justify-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                                data-test="company-setup-progress-button"
-                                aria-label="{{ __('Organization setup :percent%', ['percent' => $setup['percent']]) }}"
-                            >
-                                <svg viewBox="0 0 36 36" class="size-20 -rotate-90" aria-hidden="true">
+                    <div
+                        class="setup-progress"
+                        data-test="company-setup-progress"
+                        data-setup-percent="{{ $setupDash }}"
+                        x-data="{
+                            open: false,
+                            shown: 0,
+                            ring: 0,
+                            target: 0,
+                            init() {
+                                this.target = Number(this.$el.dataset.setupPercent || 0);
+                                const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                                if (reduce) {
+                                    this.shown = this.target;
+                                    this.ring = this.target;
+                                    return;
+                                }
+                                const start = performance.now();
+                                const tick = (now) => {
+                                    const t = Math.min(1, (now - start) / 780);
+                                    const eased = 1 - Math.pow(1 - t, 3);
+                                    this.shown = Math.round(this.target * eased);
+                                    this.ring = this.target * eased;
+                                    if (t < 1) requestAnimationFrame(tick);
+                                };
+                                requestAnimationFrame(tick);
+                            },
+                            go(anchor) {
+                                if (!/^[a-z0-9-]+$/.test(anchor)) return;
+                                this.open = false;
+                                this.$nextTick(() => {
+                                    document.querySelector('[data-test=' + anchor + ']')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                                });
+                            }
+                        }"
+                        x-on:keydown.escape.window="open = false"
+                        x-on:click.outside="open = false"
+                    >
+                        <button
+                            type="button"
+                            class="setup-progress__trigger"
+                            data-test="company-setup-progress-button"
+                            x-on:click="open = ! open"
+                            x-bind:aria-expanded="open.toString()"
+                            aria-controls="company-setup-dropdown"
+                            aria-label="{{ __('Organization setup :percent%', ['percent' => $setup['percent']]) }}"
+                        >
+                            <span class="setup-progress__ring" aria-hidden="true">
+                                <svg viewBox="0 0 36 36">
+                                    <circle class="setup-progress__track" cx="18" cy="18" r="15.5" fill="none" pathLength="{{ $setupCircumference }}" />
                                     <circle
+                                        class="setup-progress__value {{ $setup['percent'] >= 100 ? 'is-complete' : '' }}"
                                         cx="18"
                                         cy="18"
                                         r="15.5"
                                         fill="none"
-                                        stroke-width="3"
                                         pathLength="{{ $setupCircumference }}"
-                                        class="stroke-zinc-200 dark:stroke-zinc-700"
-                                    />
-                                    <circle
-                                        cx="18"
-                                        cy="18"
-                                        r="15.5"
-                                        fill="none"
-                                        stroke-width="3"
-                                        pathLength="{{ $setupCircumference }}"
-                                        stroke-dasharray="{{ $setupDash }} {{ $setupCircumference }}"
                                         stroke-linecap="round"
-                                        @class([
-                                            'transition-[stroke-dasharray] duration-500',
-                                            'stroke-emerald-500' => $setup['percent'] >= 100,
-                                            'stroke-amber-500' => $setup['percent'] >= 50 && $setup['percent'] < 100,
-                                            'stroke-primary' => $setup['percent'] < 50,
-                                        ])
+                                        stroke-dasharray="0 {{ $setupCircumference }}"
+                                        x-bind:stroke-dasharray="ring + ' {{ $setupCircumference }}'"
                                     />
                                 </svg>
-                                <span class="absolute inset-0 flex items-center justify-center text-sm font-semibold tabular-nums group-hover:underline">
-                                    {{ $setup['percent'] }}%
-                                </span>
-                            </button>
-                        </flux:modal.trigger>
-                    </div>
+                                <span class="setup-progress__percent" x-text="shown + '%'">{{ $setup['percent'] }}%</span>
+                            </span>
 
-                    <flux:modal name="company-setup-checklist" class="md:max-w-lg">
-                        <div class="space-y-4">
-                            <div>
-                                <flux:heading size="lg">{{ __('Organization setup') }}</flux:heading>
-                                <flux:subheading>
-                                    {{ __(':completed of :total complete', ['completed' => $setup['completed'], 'total' => $setup['total']]) }}
-                                </flux:subheading>
+                            <span class="setup-progress__copy">
+                                <span class="setup-progress__title">{{ __('Organization setup') }}</span>
+                                <span class="setup-progress__hint">
+                                    @if ($setup['percent'] >= 100)
+                                        {{ __('Your organization profile is complete.') }}
+                                    @else
+                                        {{ __('You’re :percent% set up — :count items still need attention.', ['percent' => $setup['percent'], 'count' => count($setup['missing'])]) }}
+                                    @endif
+                                </span>
+                            </span>
+
+                            <span class="setup-progress__chevron" x-bind:class="open && 'is-open'" aria-hidden="true">
+                                <svg viewBox="0 0 20 20" fill="none">
+                                    <path d="M5 7.5 10 12.5 15 7.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+                                </svg>
+                            </span>
+                        </button>
+
+                        <div
+                            id="company-setup-dropdown"
+                            class="setup-progress__panel"
+                            data-test="company-setup-dropdown"
+                            x-cloak
+                            x-show="open"
+                            x-transition:enter="setup-progress-enter"
+                            x-transition:enter-start="setup-progress-enter-start"
+                            x-transition:enter-end="setup-progress-enter-end"
+                            x-transition:leave="setup-progress-leave"
+                            x-transition:leave-start="setup-progress-leave-start"
+                            x-transition:leave-end="setup-progress-leave-end"
+                            role="dialog"
+                            aria-label="{{ __('Organization setup') }}"
+                        >
+                            <div class="setup-progress__panel-head">
+                                <div>
+                                    <p class="setup-progress__panel-title">{{ __('Still missing') }}</p>
+                                    <p class="setup-progress__panel-meta">{{ __(':completed of :total complete', ['completed' => $setup['completed'], 'total' => $setup['total']]) }}</p>
+                                </div>
+                                <span class="setup-progress__badge">{{ $setup['percent'] }}%</span>
                             </div>
 
                             @if ($setup['missing'] === [])
-                                <flux:callout variant="success" icon="check-circle" data-test="company-setup-complete">
+                                <p class="setup-progress__complete" data-test="company-setup-complete">
                                     {{ __('Nothing left — your organization setup is complete.') }}
-                                </flux:callout>
+                                </p>
                             @else
-                                <div class="space-y-1" data-test="company-setup-missing-list">
-                                    <flux:text class="mb-2 font-medium">{{ __('Still missing') }}</flux:text>
-                                    <ul class="divide-y divide-border rounded-lg border border-border">
-                                        @foreach ($setup['missing'] as $item)
-                                            <li class="flex items-start justify-between gap-3 px-3 py-3" data-test="company-setup-missing-{{ $item['key'] }}">
-                                                <div class="min-w-0 space-y-0.5">
-                                                    <div class="flex items-center gap-2">
-                                                        <flux:icon.exclamation-circle class="size-4 shrink-0 text-amber-500" />
-                                                        <span class="font-medium">{{ $item['label'] }}</span>
-                                                    </div>
-                                                    <flux:text size="sm" class="text-muted-foreground">{{ $item['description'] }}</flux:text>
-                                                </div>
-                                                @if ($item['route'])
-                                                    <flux:button
-                                                        :href="route($item['route'], ['company' => $companyModel])"
-                                                        size="sm"
-                                                        variant="ghost"
-                                                        wire:navigate
-                                                    >
-                                                        {{ $item['route_label'] ?? __('Open') }}
-                                                    </flux:button>
-                                                @elseif ($item['anchor'])
-                                                    <flux:modal.close>
-                                                        <flux:button
-                                                            type="button"
-                                                            size="sm"
-                                                            variant="ghost"
-                                                            x-on:click="document.querySelector('[data-test=\'' + @js($item['anchor']) + '\']')?.scrollIntoView({ behavior: 'smooth', block: 'center' })"
-                                                        >
-                                                            {{ __('Go') }}
-                                                        </flux:button>
-                                                    </flux:modal.close>
-                                                @endif
-                                            </li>
-                                        @endforeach
-                                    </ul>
-                                </div>
+                                <ul class="setup-progress__list" data-test="company-setup-missing-list">
+                                    @foreach ($setup['missing'] as $item)
+                                        <li class="setup-progress__item" data-test="company-setup-missing-{{ $item['key'] }}" style="--setup-item: {{ $loop->index }}">
+                                            <span class="setup-progress__dot" aria-hidden="true"></span>
+                                            <span class="setup-progress__item-copy">
+                                                <span class="setup-progress__item-label">{{ $item['label'] }}</span>
+                                                <span class="setup-progress__item-desc">{{ $item['description'] }}</span>
+                                            </span>
+                                            @if ($item['route'])
+                                                <a
+                                                    href="{{ route($item['route'], ['company' => $companyModel]) }}"
+                                                    class="setup-progress__action"
+                                                    wire:navigate
+                                                >
+                                                    {{ $item['route_label'] ?? __('Open') }}
+                                                </a>
+                                            @elseif ($item['anchor'])
+                                                <button
+                                                    type="button"
+                                                    class="setup-progress__action"
+                                                    data-setup-anchor="{{ $item['anchor'] }}"
+                                                    x-on:click="go($el.dataset.setupAnchor)"
+                                                >
+                                                    {{ __('Go') }}
+                                                </button>
+                                            @endif
+                                        </li>
+                                    @endforeach
+                                </ul>
                             @endif
 
-                            <details class="rounded-lg border border-border p-3">
-                                <summary class="cursor-pointer text-sm font-medium">{{ __('Show full checklist') }}</summary>
-                                <ul class="mt-3 space-y-2" data-test="company-setup-full-list">
+                            <details class="setup-progress__all">
+                                <summary>{{ __('Show full checklist') }}</summary>
+                                <ul data-test="company-setup-full-list">
                                     @foreach ($setup['items'] as $item)
-                                        <li class="flex items-start gap-2 text-sm">
-                                            @if ($item['done'])
-                                                <flux:icon.check-circle variant="solid" class="mt-0.5 size-4 shrink-0 text-emerald-500" />
-                                            @else
-                                                <flux:icon.exclamation-circle class="mt-0.5 size-4 shrink-0 text-amber-500" />
-                                            @endif
-                                            <span @class(['text-muted-foreground' => $item['done']])>{{ $item['label'] }}</span>
+                                        <li>
+                                            <span class="setup-progress__mark {{ $item['done'] ? 'is-done' : '' }}" aria-hidden="true"></span>
+                                            <span @class(['is-done' => $item['done']])>{{ $item['label'] }}</span>
                                         </li>
                                     @endforeach
                                 </ul>
                             </details>
                         </div>
-                    </flux:modal>
+                    </div>
                     @endif
 
                     <div class="space-y-4">

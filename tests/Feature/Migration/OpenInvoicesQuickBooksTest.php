@@ -4,13 +4,15 @@ use App\Enums\AccountSubtype;
 use App\Models\Account;
 use App\Models\Company;
 use App\Models\Contact;
-use App\Models\DataMigrationRun;
 use App\Models\Invoice;
 use App\Services\Migration\ImportContext;
 use App\Services\Migration\Importers\OpenInvoicesImporter;
+use App\Services\Migration\QuickBooksMigrationService;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Storage;
 
 beforeEach(function () {
+    Storage::fake('local');
     $this->company = Company::factory()->create();
     app()->instance('current_company', $this->company);
 
@@ -18,7 +20,7 @@ beforeEach(function () {
 
     $this->ctx = new ImportContext(
         company: $this->company,
-        run: new DataMigrationRun(['company_id' => $this->company->id]),
+        run: app(QuickBooksMigrationService::class)->startOrResume($this->company, CarbonImmutable::create(2026, 7, 31)),
         conversionDate: CarbonImmutable::create(2026, 7, 31),
     );
 });
@@ -47,7 +49,10 @@ it('imports a QuickBooks Open Invoices report, netting credits per customer', fu
     $result = app(OpenInvoicesImporter::class)->commit($path, $this->ctx);
 
     expect($result->isOk())->toBeTrue()
-        ->and($result->summary['created'])->toBe(2); // 3000 (net 150) + 4000 (75); 2000 nets to 0
+        ->and($result->summary['pending'])->toBe(2)
+        ->and(Contact::withoutGlobalScopes()->where('company_id', $this->company->id)->where('display_name', '4000')->exists())->toBeFalse();
+    $final = app(QuickBooksMigrationService::class)->finalize($this->ctx->run->fresh());
+    expect($final->step_results['open_invoices']['created'])->toBe(2); // 3000 (net 150) + 4000 (75); 2000 nets to 0
 
     // Customer 3000: invoice net to 150.
     $b = Invoice::withoutGlobalScopes()->where('company_id', $this->company->id)->where('invoice_no', 'INV-B')->first();

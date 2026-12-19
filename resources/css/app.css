@@ -936,6 +936,352 @@ main .overflow-x-auto.rounded-xl,
 }
 
 
+/* Organization setup ring + missing-items dropdown */
+.setup-progress {
+    position: relative;
+}
+
+.setup-progress__trigger {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.9rem 1rem;
+    border: 1px solid var(--border);
+    border-radius: 1rem;
+    background:
+        radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--mezan-mint) 16%, transparent), transparent 46%),
+        var(--card);
+    color: var(--card-foreground);
+    text-align: start;
+    cursor: pointer;
+    box-shadow: 0 10px 28px -22px color-mix(in srgb, var(--mezan-ink) 55%, transparent);
+    transition: border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
+}
+
+.setup-progress__trigger:hover {
+    border-color: color-mix(in srgb, var(--primary) 45%, var(--border));
+    box-shadow: 0 16px 32px -22px color-mix(in srgb, var(--mezan-ink) 60%, transparent);
+    transform: translateY(-1px);
+}
+
+.setup-progress__trigger:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+}
+
+.setup-progress__ring {
+    position: relative;
+    display: grid;
+    width: 4.75rem;
+    height: 4.75rem;
+    flex: 0 0 auto;
+    place-items: center;
+}
+
+.setup-progress__ring svg {
+    width: 100%;
+    height: 100%;
+    transform: rotate(-90deg);
+}
+
+.setup-progress__track,
+.setup-progress__value {
+    stroke-width: 3.2;
+}
+
+.setup-progress__track {
+    stroke: color-mix(in srgb, var(--mezan-ink) 10%, var(--border));
+}
+
+.setup-progress__value {
+    stroke: var(--mezan-amber);
+    filter: drop-shadow(0 0 4px color-mix(in srgb, var(--mezan-gold) 55%, transparent));
+}
+
+.setup-progress__value.is-complete {
+    stroke: var(--mezan-emerald);
+    filter: drop-shadow(0 0 4px color-mix(in srgb, var(--mezan-mint) 60%, transparent));
+}
+
+.setup-progress__percent {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.95rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.03em;
+    line-height: 1;
+    white-space: nowrap;
+}
+
+.setup-progress__copy {
+    display: flex;
+    min-width: 0;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 0.2rem;
+}
+
+.setup-progress__title {
+    font-size: 0.95rem;
+    font-weight: 700;
+}
+
+.setup-progress__hint {
+    color: var(--muted-foreground);
+    font-size: 0.82rem;
+    line-height: 1.45;
+}
+
+.setup-progress__chevron {
+    display: grid;
+    width: 1.75rem;
+    height: 1.75rem;
+    flex: 0 0 auto;
+    place-items: center;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--muted) 80%, white);
+    color: var(--muted-foreground);
+    transition: transform 220ms ease, background-color 180ms ease;
+}
+
+.setup-progress__chevron svg {
+    width: 1rem;
+    height: 1rem;
+}
+
+.setup-progress__chevron.is-open {
+    transform: rotate(180deg);
+    background: color-mix(in srgb, var(--mezan-gold) 28%, white);
+    color: var(--foreground);
+}
+
+.setup-progress__panel {
+    position: absolute;
+    z-index: 30;
+    inset-inline: 0;
+    top: calc(100% + 0.55rem);
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 1rem;
+    background: var(--card);
+    box-shadow: 0 22px 48px -24px color-mix(in srgb, var(--mezan-ink) 55%, transparent);
+    transform-origin: top center;
+}
+
+.setup-progress-enter,
+.setup-progress-leave {
+    transition: opacity 180ms ease, transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.setup-progress-enter-start,
+.setup-progress-leave-end {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.98);
+}
+
+.setup-progress-enter-end,
+.setup-progress-leave-start {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+}
+
+.setup-progress__panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.9rem 1rem 0.7rem;
+}
+
+.setup-progress__panel-title {
+    margin: 0;
+    font-size: 0.9rem;
+    font-weight: 700;
+}
+
+.setup-progress__panel-meta {
+    margin: 0.15rem 0 0;
+    color: var(--muted-foreground);
+    font-size: 0.75rem;
+}
+
+.setup-progress__badge {
+    display: inline-flex;
+    min-width: 2.6rem;
+    justify-content: center;
+    padding: 0.2rem 0.5rem;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--mezan-gold) 32%, white);
+    color: var(--mezan-ink);
+    font-size: 0.75rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.setup-progress__list {
+    display: flex;
+    max-height: 22rem;
+    flex-direction: column;
+    gap: 0.4rem;
+    margin: 0;
+    padding: 0 0.7rem 0.7rem;
+    overflow: auto;
+    list-style: none;
+}
+
+.setup-progress__item {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.7rem;
+    padding: 0.7rem 0.75rem;
+    border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
+    border-radius: 0.8rem;
+    background: color-mix(in srgb, var(--background) 70%, white);
+    animation: setup-progress-item 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation-delay: calc(var(--setup-item, 0) * 45ms);
+}
+
+.setup-progress__dot {
+    width: 0.55rem;
+    height: 0.55rem;
+    margin-top: 0.4rem;
+    flex: 0 0 auto;
+    border-radius: 999px;
+    background: var(--mezan-amber);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--mezan-gold) 28%, transparent);
+}
+
+.setup-progress__item-copy {
+    display: flex;
+    min-width: 0;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 0.15rem;
+}
+
+.setup-progress__item-label {
+    font-size: 0.86rem;
+    font-weight: 650;
+}
+
+.setup-progress__item-desc {
+    color: var(--muted-foreground);
+    font-size: 0.75rem;
+    line-height: 1.4;
+}
+
+.setup-progress__action {
+    flex: 0 0 auto;
+    align-self: center;
+    padding: 0.28rem 0.6rem;
+    border: 0;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--primary) 12%, white);
+    color: var(--primary);
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background-color 160ms ease, transform 160ms ease;
+}
+
+.setup-progress__action:hover {
+    background: color-mix(in srgb, var(--primary) 20%, white);
+    transform: translateY(-1px);
+}
+
+.setup-progress__complete {
+    margin: 0 1rem 0.9rem;
+    padding: 0.75rem 0.85rem;
+    border-radius: 0.8rem;
+    background: color-mix(in srgb, var(--mezan-mint) 18%, white);
+    color: var(--foreground);
+    font-size: 0.84rem;
+}
+
+.setup-progress__all {
+    border-top: 1px solid var(--border);
+    padding: 0.7rem 1rem 0.85rem;
+}
+
+.setup-progress__all summary {
+    cursor: pointer;
+    font-size: 0.78rem;
+    font-weight: 650;
+}
+
+.setup-progress__all ul {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    margin: 0.65rem 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.setup-progress__all li {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.78rem;
+}
+
+.setup-progress__all li .is-done {
+    color: var(--muted-foreground);
+}
+
+.setup-progress__mark {
+    width: 0.45rem;
+    height: 0.45rem;
+    border-radius: 999px;
+    background: var(--mezan-amber);
+}
+
+.setup-progress__mark.is-done {
+    background: var(--mezan-emerald);
+}
+
+.dark .setup-progress__trigger,
+.dark .setup-progress__panel {
+    background: var(--card);
+}
+
+.dark .setup-progress__chevron,
+.dark .setup-progress__badge,
+.dark .setup-progress__item,
+.dark .setup-progress__action,
+.dark .setup-progress__complete {
+    background: color-mix(in srgb, var(--card) 70%, black);
+}
+
+@keyframes setup-progress-item {
+    from {
+        opacity: 0;
+        transform: translateY(6px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .setup-progress__trigger,
+    .setup-progress__chevron,
+    .setup-progress__action,
+    .setup-progress-enter,
+    .setup-progress-leave,
+    .setup-progress__item {
+        transition: none;
+        animation: none;
+    }
+}
+
 /* Marketing home styles: resources/css/marketing.css */
 
 /* \[:where(&)\]:size-4 {

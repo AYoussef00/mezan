@@ -11,7 +11,7 @@ use App\Models\CustomerReceipt;
 use App\Models\User;
 use App\Services\Posting\InvoicePoster;
 use App\Services\Posting\ReceiptPoster;
-use Livewire\Livewire;
+use Tests\Feature\Accounting\PostedLedger;
 
 beforeEach(function () {
     $this->user = User::factory()->create();
@@ -55,13 +55,16 @@ afterEach(function () {
     app()->forgetInstance('current_company');
 });
 
-it('refuses to lower a paid invoice below its receipts and saves nothing', function () {
-    Livewire::test('pages::invoices.form', ['company' => $this->company, 'invoice' => $this->invoice])
-        ->set('lines.0.unit_price', '60.00')
-        ->set('memo', 'Price adjusted')
-        ->call('postInvoice')
-        ->assertHasErrors('lines')
-        ->assertNoRedirect();
+it('locks paid invoices even when an edit would cover all receipts', function (int $price) {
+    PostedLedger::assertLocked(fn () => app(SaveInvoice::class)->handle([
+        'contact_id' => $this->contact->id,
+        'invoice_date' => $this->invoice->invoice_date->toDateString(),
+        'memo' => 'Price adjusted',
+        'lines' => [[
+            'account_id' => $this->income->id, 'description' => 'Service',
+            'quantity' => '1', 'unit_price_cents' => $price,
+        ]],
+    ], $this->invoice));
 
     $invoice = $this->invoice->fresh('lines');
     expect($invoice->total_cents)->toBe(10000)
@@ -71,17 +74,9 @@ it('refuses to lower a paid invoice below its receipts and saves nothing', funct
         ->and($invoice->lines->sole()->unit_price_cents)->toBe(10000);
 
     expect($this->ar->fresh()->balance_cents)->toBe(0);
-});
+})->with([6000, 10000, 12000]);
 
-it('still saves edits to a paid invoice that keep the total at or above its receipts', function () {
-    Livewire::test('pages::invoices.form', ['company' => $this->company, 'invoice' => $this->invoice])
-        ->set('memo', 'Thanks for the prompt payment')
-        ->call('postInvoice')
-        ->assertHasNoErrors()
-        ->assertRedirect();
-
-    $invoice = $this->invoice->fresh();
-    expect($invoice->memo)->toBe('Thanks for the prompt payment')
-        ->and($invoice->total_cents)->toBe(10000)
-        ->and($invoice->status)->toBe(InvoiceStatus::Paid);
+it('redirects the paid invoice edit URL to its detail page', function () {
+    $params = ['company' => $this->company->slug, 'invoice' => $this->invoice->id];
+    $this->get(route('invoices.edit', $params))->assertRedirect(route('invoices.show', $params));
 });

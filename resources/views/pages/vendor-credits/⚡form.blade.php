@@ -2,8 +2,8 @@
 
 use App\Actions\Purchasing\SaveVendorCredit;
 use App\Enums\AccountType;
-use App\Enums\VendorCreditStatus;
 use App\Exceptions\Posting\PeriodLockedException;
+use App\Livewire\Concerns\EditsDraftDocument;
 use App\Livewire\Concerns\GuardsEditLockedForm;
 use App\Livewire\Concerns\HandlesPeriodLockOverride;
 use App\Models\Account;
@@ -31,6 +31,7 @@ use Livewire\Component;
 
 new #[Title('Vendor credit')] class extends Component
 {
+    use EditsDraftDocument;
     use GuardsEditLockedForm;
     use HandlesPeriodLockOverride;
 
@@ -69,7 +70,9 @@ new #[Title('Vendor credit')] class extends Component
         $this->company = $company;
 
         if ($vendor_credit && $vendor_credit->exists) {
-            abort_if($vendor_credit->status === VendorCreditStatus::Void, 403, 'Voided vendor credits cannot be edited.');
+            if ($this->redirectIfPosted($vendor_credit, 'vendor-credits.show', 'vendor_credit')) {
+                return;
+            }
 
             $this->vendorCredit = $vendor_credit->load('lines');
             $this->contact_id = $vendor_credit->contact_id;
@@ -307,25 +310,23 @@ new #[Title('Vendor credit')] class extends Component
 
     public function saveDraft(): void
     {
-        if ($this->vendorCredit?->journal_entry_id) {
-            $this->addError('lines', __('This vendor credit is posted. Use Post to update it in place.'));
-
+        if (! $this->withDraftLock(fn () => $this->persist())) {
             return;
         }
 
-        $this->persist();
         Flux::toast(variant: 'success', text: __('Draft saved.'));
         $this->redirectRoute('vendor-credits.edit', ['company' => $this->company->slug, 'vendor_credit' => $this->vendorCredit->id], navigate: true);
     }
 
     public function postVendorCredit(VendorCreditPoster $poster): void
     {
-        $wasPosted = $this->vendorCredit?->journal_entry_id !== null;
-
-        $this->persist();
-
         try {
-            $wasPosted ? $poster->repost($this->vendorCredit) : $poster->post($this->vendorCredit);
+            if (! $this->withDraftLock(function () use ($poster): void {
+                $this->persist();
+                $poster->post($this->vendorCredit);
+            })) {
+                return;
+            }
         } catch (PeriodLockedException $e) {
             if (! $this->offerPeriodLockOverride($e, 'postVendorCredit')) {
                 $this->addError('lines', $e->getMessage());
@@ -338,7 +339,7 @@ new #[Title('Vendor credit')] class extends Component
             return;
         }
 
-        Flux::toast(variant: 'success', text: $wasPosted ? __('Vendor credit updated.') : __('Vendor credit posted.'));
+        Flux::toast(variant: 'success', text: __('Vendor credit posted.'));
         $this->redirectRoute('vendor-credits.show', ['company' => $this->company->slug, 'vendor_credit' => $this->vendorCredit->id], navigate: true);
     }
 
@@ -734,7 +735,7 @@ new #[Title('Vendor credit')] class extends Component
 
             <div class="flex items-center gap-2">
                 <flux:button variant="ghost" type="button" wire:click="saveDraft" data-test="save-draft-button">{{ __('Save draft') }}</flux:button>
-                <flux:button variant="primary" type="submit" data-test="post-vendor-credit-button">{{ $vendorCredit?->journal_entry_id ? __('Update') : __('Post') }}</flux:button>
+                <flux:button variant="primary" type="submit" data-test="post-vendor-credit-button">{{ __('Post') }}</flux:button>
             </div>
         </div>
     </form>

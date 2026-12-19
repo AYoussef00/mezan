@@ -42,7 +42,7 @@ final class AccountReferenceRegistry
             // Self-FK: the loser's children re-parent to the survivor.
             ['table' => 'accounts', 'column' => 'parent_id'],
 
-            // GL — the heart of the merge: posted activity moves wholesale.
+            // Only draft references may move.
             ['table' => 'journal_lines', 'column' => 'account_id'],
 
             // Company-level defaults (FK-less integer columns).
@@ -120,6 +120,7 @@ final class AccountReferenceRegistry
             // on (opening_balance_state_id, account_id); MergeAccounts folds a
             // colliding pair into the survivor's row before this blind repoint.
             ['table' => 'opening_balance_rows', 'column' => 'account_id'],
+            ['table' => 'opening_balance_details', 'column' => 'bank_account_id'],
 
             // Fixed assets.
             ['table' => 'asset_categories', 'column' => 'default_asset_account_id'],

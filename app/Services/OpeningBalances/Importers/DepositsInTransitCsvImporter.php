@@ -10,7 +10,6 @@ use App\Services\Migration\Csv\CsvParser;
 use App\Services\Migration\Importers\CompanyCsvImporter;
 use App\Services\Migration\ImportResult;
 use App\Services\OpeningBalances\DepositInTransitSync;
-use App\Services\OpeningBalances\OpeningBalanceJournalSynchronizer;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Throwable;
@@ -22,10 +21,11 @@ use Throwable;
  */
 class DepositsInTransitCsvImporter implements CompanyCsvImporter
 {
+    use CommitsOpeningDraft;
+
     public function __construct(
         protected CsvParser $parser,
         protected DepositInTransitSync $sync,
-        protected OpeningBalanceJournalSynchronizer $synchronizer,
     ) {}
 
     public function templateHeaders(): array
@@ -51,7 +51,7 @@ class DepositsInTransitCsvImporter implements CompanyCsvImporter
 
     public function commitForCompany(string $csvPath, Company $company): ImportResult
     {
-        return $this->run($csvPath, $company, false);
+        return $this->commitDraft($company, fn () => $this->run($csvPath, $company, false));
     }
 
     protected function run(string $csvPath, Company $company, bool $dryRun): ImportResult
@@ -144,11 +144,9 @@ class DepositsInTransitCsvImporter implements CompanyCsvImporter
         try {
             DB::transaction(function () use ($state, $accepted): void {
                 foreach ($accepted as $data) {
-                    $this->sync->create($state, $data, apply: false);
+                    $this->sync->create($state, $data);
                 }
             });
-
-            $this->synchronizer->applyQuietly($state->refresh());
         } catch (Throwable $e) {
             $errors[] = ['row' => 0, 'message' => 'Import aborted: '.$e->getMessage()];
         }

@@ -5,16 +5,14 @@ namespace App\Services\Posting;
 use App\Enums\AccountSubtype;
 use App\Enums\AuditAction;
 use App\Enums\VendorCreditStatus;
-use App\Exceptions\Posting\AlreadyPostedException;
 use App\Exceptions\Posting\PeriodLockedException;
-use App\Exceptions\Posting\UnbalancedJournalException;
+use App\Exceptions\Posting\PostedRecordLockedException;
 use App\Models\Account;
 use App\Models\JournalEntry;
 use App\Models\VendorCredit;
 use App\Services\Audit\AccountingAuditRecorder;
 use App\Services\Audit\AuditMute;
 use App\Services\Currency\ExchangeRateService;
-use App\Services\Reconciliation\BankReconciliationLockGuard;
 use App\Services\Tax\TaxPeriodLockGuard;
 use App\Support\Currency;
 use Carbon\CarbonImmutable;
@@ -47,17 +45,13 @@ class VendorCreditPoster
         protected ControlAccountResolver $controlAccounts,
         protected ExchangeRateService $exchangeRates,
         protected BillReconciler $billReconciler,
-        protected BankReconciliationLockGuard $reconciliationLockGuard,
     ) {}
 
     public function post(VendorCredit $credit): JournalEntry
     {
         return DB::transaction(fn () => AuditMute::silence(function () use ($credit) {
-            $credit->loadMissing('lines.taxCode.agency', 'lines.secondaryTaxCode.agency', 'contact', 'company');
-
-            if ($credit->journal_entry_id) {
-                throw AlreadyPostedException::for((int) $credit->journal_entry_id);
-            }
+            PostingGuard::lockDraft($credit);
+            $credit->load('lines.taxCode.agency', 'lines.secondaryTaxCode.agency', 'contact', 'company');
 
             if ($credit->company->isLockedFor(CarbonImmutable::parse($credit->vendor_credit_date))) {
                 throw PeriodLockedException::for(
@@ -123,100 +117,9 @@ class VendorCreditPoster
         }));
     }
 
-    /**
-     * Re-post a posted vendor credit in place after the user edits it.
-     */
     public function repost(VendorCredit $credit): JournalEntry
     {
-        return DB::transaction(fn () => AuditMute::silence(function () use ($credit) {
-            $credit->loadMissing('lines.taxCode.agency', 'lines.secondaryTaxCode.agency', 'company', 'journalEntry.lines', 'contact');
-
-            if (! $credit->journal_entry_id) {
-                throw new RuntimeException('Vendor credit has not been posted yet — call post() instead.');
-            }
-
-            if ($credit->status === VendorCreditStatus::Void) {
-                throw new RuntimeException('Cannot repost a voided vendor credit.');
-            }
-
-            $entry = $credit->journalEntry;
-            $journalBefore = AccountingAuditRecorder::snapshotJournalEntry($entry);
-            $lockDate = $credit->company->lock_date;
-
-            $originalEntryDate = CarbonImmutable::parse($entry->entry_date);
-            $newEntryDate = CarbonImmutable::parse($credit->vendor_credit_date);
-
-            if ($credit->company->isLockedFor($originalEntryDate)) {
-                throw PeriodLockedException::for($originalEntryDate, CarbonImmutable::parse($lockDate));
-            }
-
-            if ($credit->company->isLockedFor($newEntryDate)) {
-                throw PeriodLockedException::for($newEntryDate, CarbonImmutable::parse($lockDate));
-            }
-
-            $taxCodeIds = $credit->lines->pluck('tax_code_id')->merge(
-                $entry->lines->pluck('tax_code_id')
-            )->all();
-
-            $this->taxLockGuard->ensureNotFiled((int) $credit->company_id, $taxCodeIds, $originalEntryDate);
-            $this->taxLockGuard->ensureNotFiled((int) $credit->company_id, $taxCodeIds, $newEntryDate);
-
-            $credit->recalculateTotals();
-
-            if ($credit->lines->isEmpty() || $credit->total_cents <= 0) {
-                throw new RuntimeException('Vendor credit has no lines or zero total; cannot repost.');
-            }
-
-            // The rebuild deletes and rewrites every line, so refuse it if a
-            // completed reconciliation has claimed one of them.
-            $this->reconciliationLockGuard->ensureLinesNotReconciled((int) $credit->company_id, $entry->lines);
-
-            $oldAccountIds = $entry->lines->pluck('account_id')->all();
-
-            $entry->forceFill([
-                'entry_date' => $credit->vendor_credit_date,
-                'memo' => 'Vendor credit '.$credit->vendor_credit_no.' — '.$credit->contact->display_name,
-            ])->save();
-
-            $entry->lines()->delete();
-
-            $this->writeExpenseAndApLines($credit, $entry, 0);
-
-            $entry->refresh();
-
-            if (! $entry->isBalanced()) {
-                throw UnbalancedJournalException::from(
-                    $entry->totalDebitsCents(),
-                    $entry->totalCreditsCents(),
-                );
-            }
-
-            $this->journalPoster->ensureLineAccountsInCompany($entry);
-
-            $newAccountIds = $entry->lines->pluck('account_id')->all();
-            foreach (array_unique(array_merge($oldAccountIds, $newAccountIds)) as $id) {
-                Account::withoutGlobalScopes()->find($id)?->recomputeBalance();
-            }
-
-            $credit->contact->recomputeApBalance();
-
-            $entry = $entry->fresh();
-
-            $this->auditRecorder->record(
-                (int) $credit->company_id,
-                AuditAction::VendorCreditReposted,
-                $credit,
-                [
-                    'vendor_credit_no' => $credit->vendor_credit_no,
-                    'total_cents' => (int) $credit->total_cents,
-                    'journal_before' => $journalBefore,
-                    'journal_after' => AccountingAuditRecorder::snapshotJournalEntry($entry),
-                ],
-                $entry,
-            );
-
-            return $entry;
-        }));
+        throw new PostedRecordLockedException;
     }
 
     /**
@@ -333,7 +236,7 @@ class VendorCreditPoster
     }
 
     /**
-     * Lock the vendor credit's exchange rate (reused on repost), persisting it.
+     * Lock the vendor credit's exchange rate, persisting it.
      */
     protected function lockRate(VendorCredit $credit): string
     {

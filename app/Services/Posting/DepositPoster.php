@@ -7,10 +7,9 @@ use App\Enums\AuditAction;
 use App\Enums\DepositStatus;
 use App\Enums\ReceiptStatus;
 use App\Enums\SalesReceiptStatus;
-use App\Exceptions\Posting\AlreadyPostedException;
 use App\Exceptions\Posting\PeriodLockedException;
+use App\Exceptions\Posting\PostedRecordLockedException;
 use App\Exceptions\Posting\PostingValidationException;
-use App\Exceptions\Posting\UnbalancedJournalException;
 use App\Models\Account;
 use App\Models\CustomerReceipt;
 use App\Models\Deposit;
@@ -21,7 +20,6 @@ use App\Scopes\CompanyScope;
 use App\Services\Audit\AccountingAuditRecorder;
 use App\Services\Audit\AuditMute;
 use App\Services\Currency\ExchangeRateService;
-use App\Services\Reconciliation\BankReconciliationLockGuard;
 use App\Support\Banking\BankLineMemo;
 use App\Support\Currency;
 use App\Support\Money;
@@ -57,17 +55,13 @@ class DepositPoster
         protected EntryNumberGenerator $entryNumbers,
         protected AccountingAuditRecorder $auditRecorder,
         protected ExchangeRateService $exchangeRates,
-        protected BankReconciliationLockGuard $reconciliationLockGuard,
     ) {}
 
     public function post(Deposit $deposit): JournalEntry
     {
         return DB::transaction(fn () => AuditMute::silence(function () use ($deposit) {
-            $deposit->loadMissing('lines.customerReceipt', 'lines.salesReceipt', 'bankAccount', 'company');
-
-            if ($deposit->journal_entry_id) {
-                throw AlreadyPostedException::for((int) $deposit->journal_entry_id);
-            }
+            PostingGuard::lockDraft($deposit);
+            $deposit->load('lines.customerReceipt', 'lines.salesReceipt', 'bankAccount', 'company');
 
             if ($deposit->company->isLockedFor(CarbonImmutable::parse($deposit->deposit_date))) {
                 throw PeriodLockedException::for(
@@ -127,98 +121,9 @@ class DepositPoster
         }));
     }
 
-    /**
-     * Edit a posted deposit in place: rebuild its GL entry's lines on the same
-     * journal entry (keeping the source link and deposit.journal_entry_id intact),
-     * then recompute every touched account balance.
-     *
-     * Use this when the user edits a posted deposit without the void+recreate
-     * ceremony. Because a deposit moves money in and out of the bank account, the
-     * rebuild is refused if a completed reconciliation has ticked one of its lines.
-     * JournalPoster::post() is not re-run, so the lock date is enforced explicitly
-     * here on both the original and the (possibly new) deposit date.
-     */
     public function repost(Deposit $deposit): JournalEntry
     {
-        return DB::transaction(fn () => AuditMute::silence(function () use ($deposit) {
-            $deposit->loadMissing('lines.customerReceipt', 'lines.salesReceipt', 'bankAccount', 'company', 'journalEntry.lines');
-
-            if (! $deposit->journal_entry_id) {
-                throw new RuntimeException('Deposit has not been posted yet — call post() instead.');
-            }
-
-            if ($deposit->status === DepositStatus::Void) {
-                throw new RuntimeException('Cannot repost a voided deposit.');
-            }
-
-            $entry = $deposit->journalEntry;
-            $journalBefore = AccountingAuditRecorder::snapshotJournalEntry($entry);
-            $lockDate = $deposit->company->lock_date;
-
-            $originalEntryDate = CarbonImmutable::parse($entry->entry_date);
-            $newEntryDate = CarbonImmutable::parse($deposit->deposit_date);
-
-            foreach ([$originalEntryDate, $newEntryDate] as $date) {
-                if ($deposit->company->isLockedFor($date)) {
-                    throw PeriodLockedException::for($date, CarbonImmutable::parse($lockDate));
-                }
-            }
-
-            $deposit->recalculateAmount();
-
-            if ($deposit->lines->isEmpty() || (int) $deposit->amount_cents === 0) {
-                throw new PostingValidationException(__('A deposit needs at least one line and a total other than zero.'));
-            }
-
-            $undeposited = $this->undepositedFundsAccount($deposit);
-
-            // The rebuild deletes and rewrites every line, so refuse it if a
-            // completed reconciliation has claimed one of them.
-            $this->reconciliationLockGuard->ensureLinesNotReconciled((int) $deposit->company_id, $entry->lines);
-
-            $oldAccountIds = $entry->lines->pluck('account_id')->all();
-
-            $entry->forceFill([
-                'entry_date' => $deposit->deposit_date,
-                'memo' => 'Deposit '.$deposit->deposit_no,
-            ])->save();
-
-            $entry->lines()->delete();
-
-            $this->buildDepositLines($deposit, $entry, $undeposited);
-
-            $entry->refresh();
-
-            if (! $entry->isBalanced()) {
-                throw UnbalancedJournalException::from($entry->totalDebitsCents(), $entry->totalCreditsCents());
-            }
-
-            $this->journalPoster->ensureLineAccountsInCompany($entry);
-
-            foreach (array_unique([...$oldAccountIds, ...$entry->lines->pluck('account_id')->all()]) as $id) {
-                Account::withoutGlobalScopes()->find($id)?->recomputeBalance();
-            }
-
-            $entry = $entry->fresh();
-
-            $this->auditRecorder->record(
-                (int) $deposit->company_id,
-                AuditAction::DepositReposted,
-                $deposit,
-                [
-                    'deposit_no' => $deposit->deposit_no,
-                    'deposit_date' => optional($deposit->deposit_date)->toDateString(),
-                    'amount_cents' => (int) $deposit->amount_cents,
-                    'bank_account_id' => (int) $deposit->bank_account_id,
-                    'journal_entry_id' => (int) $entry->id,
-                    'journal_before' => $journalBefore,
-                    'journal_after' => AccountingAuditRecorder::snapshotJournalEntry($entry),
-                ],
-                $entry,
-            );
-
-            return $entry;
-        }));
+        throw new PostedRecordLockedException;
     }
 
     /**

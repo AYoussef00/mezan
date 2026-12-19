@@ -21,6 +21,8 @@ use Throwable;
  */
 class OpeningVendorBalancesCsvImporter implements CompanyCsvImporter, HasOptionalCsvHeaders
 {
+    use CommitsOpeningDraft;
+
     public function __construct(
         protected CsvParser $parser,
         protected VendorOpeningBalanceSync $sync,
@@ -52,7 +54,7 @@ class OpeningVendorBalancesCsvImporter implements CompanyCsvImporter, HasOptiona
 
     public function commitForCompany(string $csvPath, Company $company): ImportResult
     {
-        return $this->run($csvPath, $company, false);
+        return $this->commitDraft($company, fn () => $this->run($csvPath, $company, false));
     }
 
     protected function run(string $csvPath, Company $company, bool $dryRun): ImportResult
@@ -118,7 +120,7 @@ class OpeningVendorBalancesCsvImporter implements CompanyCsvImporter, HasOptiona
             $preview[] = [
                 'row' => $rowNum,
                 'name' => $name,
-                'action' => $current === $balance ? 'unchanged' : ($current === 0 ? 'create' : 'update'),
+                'action' => $current === $balance && ($documentNo === null || $this->sync->documentNumberFor($contact) === $documentNo) ? 'unchanged' : ($current === 0 ? 'create' : 'update'),
                 'balance' => CsvParser::centsLabel($balance),
             ];
         }

@@ -6,6 +6,7 @@ use App\Enums\TransferStatus;
 use App\Exceptions\Posting\PostingValidationException;
 use App\Models\Transfer;
 use App\Services\Posting\DocumentNumberGenerator;
+use App\Services\Posting\PostingGuard;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -66,6 +67,7 @@ final class SaveTransfer
             ];
 
             if ($transfer && $transfer->exists) {
+                PostingGuard::lockDraft($transfer);
                 $transfer->update($header);
             } else {
                 $transfer = Transfer::create($header + [

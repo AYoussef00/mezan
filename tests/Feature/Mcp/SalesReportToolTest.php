@@ -3,12 +3,12 @@
 declare(strict_types=1);
 
 use App\Enums\AccountSubtype;
-use App\Enums\InvoiceStatus;
 use App\Mcp\Tools\SalesReportTool;
 use App\Models\Account;
 use App\Models\Company;
 use App\Models\Contact;
 use App\Models\Invoice;
+use App\Services\Posting\InvoicePoster;
 use Laravel\Mcp\Request;
 
 it('SalesReport: renders a sales-by-customer report without error', function (): void {
@@ -66,13 +66,13 @@ it('SalesReport: groups by sales rep, crediting the rep on the invoice', functio
         // currentDateTime(), which can trail UTC by a day.
         'invoice_date' => $company->currentDateTime()->startOfMonth()->toDateString(),
         'due_date' => $company->currentDateTime()->startOfMonth()->toDateString(),
-        'status' => InvoiceStatus::Posted->value,
     ]);
     $invoice->lines()->create([
         'account_id' => $income->id, 'description' => 'x', 'quantity' => '1',
         'unit_price_cents' => 40000, 'line_subtotal_cents' => 40000,
         'line_tax_cents' => 0, 'line_total_cents' => 40000, 'line_order' => 0,
     ]);
+    app(InvoicePoster::class)->post($invoice);
 
     bindMcpTenant($company);
 

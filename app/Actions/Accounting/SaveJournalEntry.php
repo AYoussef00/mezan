@@ -10,6 +10,7 @@ use App\Services\Currency\ExchangeRateService;
 use App\Services\Currency\MissingExchangeRateException;
 use App\Services\Posting\EntryNumberGenerator;
 use App\Services\Posting\JournalPoster;
+use App\Services\Posting\PostingGuard;
 use App\Support\Accounting\ForeignJournalLines;
 use App\Support\Currency;
 use Carbon\CarbonImmutable;
@@ -18,7 +19,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Builds or rebuilds a journal entry header and its lines. Shared by the
+ * Builds or rebuilds a draft journal entry header and its lines. Shared by the
  * Livewire journal form, the API, the MCP write tools and the generators
  * (recurring entries, depreciation, …). Does NOT post — balance enforcement,
  * period locking and the draft → posted flip stay in JournalPoster.
@@ -54,7 +55,7 @@ use Illuminate\Validation\ValidationException;
  * (lines.N.fx_rate, …).
  *
  * Every line must be on one of the current organization's accounts, checked
- * here as well as at posting, because this also rewrites a posted entry in place.
+ * here as well as at posting.
  */
 final class SaveJournalEntry
 {
@@ -72,6 +73,14 @@ final class SaveJournalEntry
     public function handle(array $data, ?JournalEntry $entry = null): JournalEntry
     {
         return DB::transaction(function () use ($data, $entry): JournalEntry {
+            if ($entry?->exists) {
+                PostingGuard::lockDraft($entry);
+
+                if ($entry->source_type !== null) {
+                    throw LinkedJournalEntryException::for($entry);
+                }
+            }
+
             $company = app('current_company');
             $entryDate = CarbonImmutable::parse($data['entry_date'])->toDateString();
             $lines = array_values($data['lines']);
@@ -82,10 +91,7 @@ final class SaveJournalEntry
                 'memo' => $data['memo'] ?? null,
             ];
 
-            if ($entry && $entry->exists) {
-                if ($entry->source_type !== null) {
-                    throw LinkedJournalEntryException::for($entry);
-                }
+            if ($entry?->exists) {
                 if (! empty($data['entry_no'])) {
                     $header['entry_no'] = $data['entry_no'];
                 }
@@ -137,9 +143,8 @@ final class SaveJournalEntry
 
     /**
      * Each line's home amounts and foreign memo as {@see handle()} would write
-     * them, in the order given, without writing anything — for callers that
-     * must check the entry balances first (the API's in-place edit of a posted
-     * entry). Index i of the result is line i of $lines.
+     * them, in the order given, without writing anything.
+     * Index i of the result is line i of $lines.
      *
      * @param  array<int, array<string, mixed>>  $lines
      * @return list<array{debit_cents: int, credit_cents: int, currency_code: ?string, fx_rate: ?string, foreign_debit_cents: int, foreign_credit_cents: int, derived: bool}>

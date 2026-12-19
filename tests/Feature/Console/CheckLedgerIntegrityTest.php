@@ -68,9 +68,9 @@ it('fails and alerts when the general ledger is out of balance', function () {
 
     // Tamper a single posted journal line so debits no longer equal credits.
     $lineId = DB::table('journal_lines')->orderBy('id')->value('id');
-    DB::table('journal_lines')->where('id', $lineId)->update([
+    withoutPostedGuards(fn () => DB::table('journal_lines')->where('id', $lineId)->update([
         'debit_cents' => DB::raw('debit_cents + 100'),
-    ]);
+    ]));
 
     $this->artisan('integrity:check', ['company' => $this->companyId])
         ->assertExitCode(1);
@@ -97,9 +97,9 @@ it('does not email when --no-alert is set', function () {
     Notification::fake();
 
     $lineId = DB::table('journal_lines')->orderBy('id')->value('id');
-    DB::table('journal_lines')->where('id', $lineId)->update([
+    withoutPostedGuards(fn () => DB::table('journal_lines')->where('id', $lineId)->update([
         'credit_cents' => DB::raw('credit_cents + 50'),
-    ]);
+    ]));
 
     $this->artisan('integrity:check', ['company' => $this->companyId, '--no-alert' => true])
         ->assertExitCode(1);
@@ -194,20 +194,20 @@ it('reports an over-application it cannot repair, even under --fix', function ()
         'receipt_no' => 'REC-OVER',
         'receipt_date' => now()->toDateString(),
         'deposit_to_account_id' => $undeposited->id,
-        'amount_cents' => 10000,
+        'amount_cents' => 12000,
     ]);
-    $receipt->applications()->create(['invoice_id' => $invoice->id, 'amount_cents' => 10000]);
-    app(ReceiptPoster::class)->post($receipt->fresh('applications'));
-
-    // The invoice total is later reduced below what was applied.
-    DB::table('invoices')->where('id', $invoice->id)->update(['total_cents' => 8000]);
+    // Seed a legacy over-application before sealing the receipt. The current
+    // poster rejects this distribution and posted invoice totals are immutable.
+    $receipt->applications()->create(['invoice_id' => $invoice->id, 'amount_cents' => 12000]);
+    $receipt->forceFill(['status' => 'posted', 'posted_at' => now()])->save();
+    expect($invoice->fresh()->amount_paid_cents)->toBe(0);
 
     $this->artisan('integrity:check', ['company' => $this->companyId, '--fix' => true])
-        ->expectsOutputToContain('has 10000 applied from receipts against a total of 8000')
+        ->expectsOutputToContain('has 12000 applied from receipts against a total of 10000')
         ->assertExitCode(1);
 
     // --fix capped the cache at the total; the over-application itself stays reported.
-    expect($invoice->fresh()->amount_paid_cents)->toBe(8000);
+    expect($invoice->fresh()->amount_paid_cents)->toBe(10000);
 });
 
 it('checks bill paid caches too, and --fix repairs them', function () {
@@ -279,8 +279,8 @@ it('reports a void that leaves foreign-currency units behind, which --fix leaves
     // Rewind the reversal to what voids wrote before they carried the memo.
     $original = $invoice->fresh()->journalEntry;
     $reversal = $original->reversedBy;
-    DB::table('journal_lines')->where('journal_entry_id', $reversal->id)
-        ->update(['currency_code' => null, 'fx_rate' => null, 'foreign_debit_cents' => 0, 'foreign_credit_cents' => 0]);
+    withoutPostedGuards(fn () => DB::table('journal_lines')->where('journal_entry_id', $reversal->id)
+        ->update(['currency_code' => null, 'fx_rate' => null, 'foreign_debit_cents' => 0, 'foreign_credit_cents' => 0]));
     $usdAr = Account::withoutGlobalScopes()->find($this->company->currencies()->where('currency_code', 'USD')->value('ar_account_id'));
 
     // Reported, not repaired: --fix has no cache to heal here.
@@ -290,9 +290,13 @@ it('reports a void that leaves foreign-currency units behind, which --fix leaves
 
     expect(DB::table('journal_lines')->where('journal_entry_id', $reversal->id)->whereNotNull('currency_code')->count())->toBe(0);
 
-    $this->artisan('currency:backfill-reversal-memos', ['company' => $this->companyId])->assertSuccessful();
+    $this->artisan('currency:backfill-reversal-memos', ['company' => $this->companyId])
+        ->expectsOutputToContain('Left 2 posted reversal line(s) unchanged')
+        ->assertSuccessful();
 
-    $this->artisan('integrity:check', ['company' => $this->companyId])
-        ->expectsOutputToContain('Ledger integrity OK.')
-        ->assertExitCode(0);
+    expect(DB::table('journal_lines')->where('journal_entry_id', $reversal->id)->whereNotNull('currency_code')->count())->toBe(0);
+
+    $this->artisan('integrity:check', ['company' => $this->companyId, '--no-alert' => true])
+        ->expectsOutputToContain('do not cancel in foreign units')
+        ->assertExitCode(1);
 });

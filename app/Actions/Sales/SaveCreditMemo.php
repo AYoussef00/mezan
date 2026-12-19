@@ -9,6 +9,7 @@ use App\Models\CreditMemo;
 use App\Models\TaxCode;
 use App\Services\Posting\CreditMemoPoster;
 use App\Services\Posting\DocumentNumberGenerator;
+use App\Services\Posting\PostingGuard;
 use App\Services\Posting\TaxCalculator;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -37,7 +38,6 @@ final class SaveCreditMemo
     public function __construct(
         protected DocumentNumberGenerator $numbers,
         protected TaxCalculator $taxCalculator,
-        protected CreditMemoPoster $poster,
     ) {}
 
     /**
@@ -46,6 +46,10 @@ final class SaveCreditMemo
     public function handle(array $data, ?CreditMemo $memo = null): CreditMemo
     {
         return DB::transaction(function () use ($data, $memo): CreditMemo {
+            if ($memo?->exists) {
+                PostingGuard::lockDraft($memo);
+            }
+
             $company = app('current_company');
 
             $header = [
@@ -125,12 +129,6 @@ final class SaveCreditMemo
 
             $memo->refresh();
             $memo->recalculateTotals();
-
-            // Rejected inside this transaction, so an edit that would take a
-            // refunded credit memo below its refunds writes nothing at all.
-            if ($memo->journal_entry_id !== null) {
-                $this->poster->ensureTotalCoversRefunds($memo);
-            }
 
             return $memo;
         });

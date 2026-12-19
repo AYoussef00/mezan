@@ -71,7 +71,7 @@ beforeEach(function () {
     $this->invoice = $this->invoice->fresh();
 
     $this->airy = fn () => app(SaveFormStyle::class)->handle(['name' => 'Airy', 'layout' => InvoiceLayout::Airy, 'is_default' => true, 'is_active' => true]);
-    $this->html = fn () => app(InvoicePdfRenderer::class)->html($this->company->fresh(), $this->invoice->fresh());
+    $this->html = fn (array $preview = []) => app(InvoicePdfRenderer::class)->html($this->company->fresh(), $this->invoice->fresh()->forceFill($preview));
 });
 
 afterEach(function () {
@@ -119,10 +119,9 @@ it('uses the standard invoice when there is no style, and the same layout when t
 
 it('prints in DejaVu Sans so any currency symbol or name prints', function () {
     ($this->airy)();
-    $this->invoice->forceFill(['currency_code' => 'INR'])->save();
     $this->invoice->contact->update(['first_name' => 'Zoë', 'last_name' => 'Łukasiewicz']);
 
-    expect(($this->html)())
+    expect(($this->html)(['currency_code' => 'INR']))
         ->toContain('font-family: DejaVu Sans')
         ->not->toContain('Helvetica')
         ->toContain('Zoë Łukasiewicz')
@@ -175,9 +174,8 @@ it('leaves item names off when the item column is turned off', function () {
 it('prints ship-to and shipping details when the invoice has them', function () {
     ($this->airy)();
     $this->invoice->contact->update(['shipping_line1' => '99 Dock Rd', 'shipping_city' => 'Leeds', 'shipping_postal_code' => 'LS1 1AA']);
-    $this->invoice->forceFill(['ship_via' => 'Royal Mail', 'tracking_no' => 'RM-123', 'customer_po' => 'PO-55'])->save();
 
-    expect(($this->html)())
+    expect(($this->html)(['ship_via' => 'Royal Mail', 'tracking_no' => 'RM-123', 'customer_po' => 'PO-55']))
         ->toContain('Ship To')->toContain('99 Dock Rd')
         ->toContain('Ship Via')->toContain('Royal Mail')
         ->toContain('Tracking #')->toContain('RM-123')

@@ -21,6 +21,7 @@ use App\Services\Audit\AccountingAuditRecorder;
 use App\Services\Posting\JournalPoster;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Tests\Feature\Accounting\PostedLedger;
 
 beforeEach(function () {
     $this->user = User::factory()->create();
@@ -64,11 +65,10 @@ function mergeAccountsGuardMessage(Account $loser, Account $survivor): string
     test()->fail('Expected the merge to be blocked by a guard, but it succeeded.');
 }
 
-it('merges one account into another, repointing every reference', function () {
+it('moves draft references but rejects the entire account merge after posting', function (bool $posted) {
     $loser = mergeTestAccount('6101', 'Software (dup)');
     $survivor = mergeTestAccount('6201', 'Software');
 
-    // Posted GL activity on both sides: loser 10000, survivor 5000.
     $entry = app(SaveJournalEntry::class)->handle([
         'entry_date' => now()->toDateString(),
         'memo' => 'Merge seed',
@@ -78,11 +78,22 @@ it('merges one account into another, repointing every reference', function () {
             ['account_id' => $this->bank->id, 'debit_cents' => 0, 'credit_cents' => 15000],
         ],
     ]);
-    app(JournalPoster::class)->post($entry);
 
     $item = Item::factory()->create(['expense_account_id' => $loser->id]);
     $child = mergeTestAccount('6102', 'Software sub (dup)', AccountSubtype::Expense, ['parent_id' => $loser->id]);
     $contact = Contact::factory()->vendor()->create(['default_expense_account_id' => $loser->id]);
+
+    if ($posted) {
+        app(JournalPoster::class)->post($entry);
+        $before = PostedLedger::snapshot();
+        expect(mergeAccountsGuardMessage($loser, $survivor))->toContain('posted')
+            ->and(PostedLedger::snapshot())->toBe($before)
+            ->and($item->fresh()->expense_account_id)->toBe($loser->id)
+            ->and($child->fresh()->parent_id)->toBe($loser->id)
+            ->and($loser->fresh()->trashed())->toBeFalse();
+
+        return;
+    }
 
     $result = app(MergeAccounts::class)->handle($loser, $survivor);
 
@@ -94,14 +105,13 @@ it('merges one account into another, repointing every reference', function () {
         ->and($child->fresh()->parent_id)->toBe($survivor->id)
         ->and($contact->fresh()->default_expense_account_id)->toBe($survivor->id);
 
-    // Survivor balance recomputed: its own 5000 plus the loser's 10000.
-    expect($survivor->fresh()->balance_cents)->toBe(15000);
+    expect((int) $survivor->fresh()->balance_cents)->toBe(0);
 
     $trashed = Account::withTrashed()->find($loser->id);
     expect($trashed->trashed())->toBeTrue()
         ->and($trashed->is_active)->toBeFalse()
         ->and((int) $trashed->balance_cents)->toBe(0);
-});
+})->with([false, true]);
 
 it('writes two account.merged audit rows and keeps the hash chain valid', function () {
     $loser = mergeTestAccount('6101', 'Software (dup)');

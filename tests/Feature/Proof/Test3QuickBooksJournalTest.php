@@ -1,5 +1,7 @@
 <?php
 
+use App\Enums\DataMigrationStatus;
+use App\Models\DataMigrationRun;
 use App\Services\Proof\ProofValidator;
 use App\Services\Proof\ScenarioBuilder;
 
@@ -15,6 +17,11 @@ afterEach(function () {
  */
 it('replays a 3-year QuickBooks journal and ties out to the source', function () {
     $scenario = app(ScenarioBuilder::class)->buildQuickBooksJournalScenario(perYear: 40);
+    $run = DataMigrationRun::query()->where('company_id', $scenario->company->id)->sole();
+    expect($run->status)->toBe(DataMigrationStatus::Completed)
+        ->and($run->step_results['general_ledger']['status'])->toBe('done')
+        ->and($scenario->company->fresh()->lock_date)->toBeNull();
+
     $result = app(ProofValidator::class)->validate($scenario);
 
     // Three year-end checkpoints + one source tie-out block.

@@ -122,6 +122,7 @@ use App\Models\UserPreference;
 use App\Models\VendorCredit;
 use App\Models\VendorCreditLine;
 use App\Models\WorkersCompSetting;
+use App\Services\OpeningBalances\OpeningBalanceDetail;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -137,6 +138,30 @@ use Illuminate\Database\Eloquent\Model;
  */
 final class BackupTableRegistry
 {
+    /**
+     * Financial headers and their protected children, including applications.
+     * A transfer has no separate lines. Used for restore ordering and to
+     * identify references that a merge or purge must never rewrite.
+     *
+     * @var array<string, array{string, string}|null>
+     */
+    public const FINANCIAL_HEADERS = [
+        'journal_entries' => ['journal_lines', 'journal_entry_id'],
+        'invoices' => ['invoice_lines', 'invoice_id'],
+        'bills' => ['bill_lines', 'bill_id'],
+        'credit_memos' => ['credit_memo_lines', 'credit_memo_id'],
+        'vendor_credits' => ['vendor_credit_lines', 'vendor_credit_id'],
+        'cheques' => ['cheque_lines', 'cheque_id'],
+        'deposits' => ['deposit_lines', 'deposit_id'],
+        'customer_receipts' => ['receipt_applications', 'customer_receipt_id'],
+        'bill_payments' => ['bill_payment_applications', 'bill_payment_id'],
+        'sales_receipts' => ['sales_receipt_lines', 'sales_receipt_id'],
+        'expenses' => ['expense_lines', 'expense_id'],
+        'transfers' => null,
+        'stock_adjustments' => ['stock_adjustment_lines', 'stock_adjustment_id'],
+        'tax_return_payments' => null,
+    ];
+
     /**
      * Ordered list of tables to export, with their Eloquent model FQCN and a
      * domain group label (for manifest + UI grouping).
@@ -199,6 +224,7 @@ final class BackupTableRegistry
             // rows FK states + accounts, so states restore before rows.
             ['table' => 'opening_balance_states', 'model' => OpeningBalanceState::class, 'group' => 'gl'],
             ['table' => 'opening_balance_rows', 'model' => OpeningBalanceRow::class, 'group' => 'gl'],
+            ['table' => 'opening_balance_details', 'model' => OpeningBalanceDetail::class, 'group' => 'gl'],
 
             // === Sales ===
             ['table' => 'invoice_settings', 'model' => InvoiceSetting::class, 'group' => 'sales'],

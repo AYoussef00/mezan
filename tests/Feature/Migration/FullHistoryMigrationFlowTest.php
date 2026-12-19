@@ -11,8 +11,10 @@ use App\Services\Migration\ImportContext;
 use App\Services\Migration\Importers\GeneralLedgerReplayImporter;
 use App\Services\Migration\QuickBooksMigrationService;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Storage;
 
 beforeEach(function () {
+    Storage::fake('local');
     $this->company = Company::factory()->create();
     app()->instance('current_company', $this->company);
 });
@@ -60,14 +62,17 @@ it('does not lock the books on finalize by default, but can lock at the history 
     expect($this->company->fresh()->lock_date)->toBeNull();
 
     // With an explicit lock + history start date.
-    $run2 = $service->startOrResume($this->company->fresh(), mode: DataMigrationMode::FullHistory);
-    $run2->forceFill(['status' => DataMigrationStatus::InProgress, 'history_start_date' => CarbonImmutable::create(2020, 1, 1)])->save();
+    expect($service->startOrResume($this->company)->status)->toBe(DataMigrationStatus::Completed);
+    $other = Company::factory()->create();
+    app()->instance('current_company', $other);
+    $run2 = $service->startOrResume($other, mode: DataMigrationMode::FullHistory);
+    $run2->forceFill(['history_start_date' => CarbonImmutable::create(2020, 1, 1)])->save();
     $service->finalize($run2->fresh(), lockBooks: true);
 
-    expect($this->company->fresh()->lock_date->toDateString())->toBe('2020-01-01');
+    expect($other->fresh()->lock_date->toDateString())->toBe('2020-01-01');
 });
 
-it('rolls back exactly the replayed entries and recomputes balances to zero', function () {
+it('abandons only the resumable staging, then blocks stale submissions and destructive rollback', function () {
     $service = app(QuickBooksMigrationService::class);
     $run = $service->startOrResume($this->company, mode: DataMigrationMode::FullHistory);
 
@@ -77,7 +82,7 @@ it('rolls back exactly the replayed entries and recomputes balances to zero', fu
     $ctx = new ImportContext(
         company: $this->company,
         run: $run,
-        conversionDate: CarbonImmutable::create(2026, 7, 31),
+        conversionDate: CarbonImmutable::parse($run->conversion_date),
         sourceFormat: 'csv',
     );
 
@@ -87,18 +92,31 @@ it('rolls back exactly the replayed entries and recomputes balances to zero', fu
     $path = tempnam(sys_get_temp_dir(), 'gl').'.csv';
     file_put_contents($path, $csv);
 
+    $result = app(GeneralLedgerReplayImporter::class)->commit($path, $ctx);
+    $resumed = $service->startOrResume($this->company);
+    expect($result->summary['pending'])->toBe(1)
+        ->and($resumed->step_results['general_ledger']['committed'])->toBe(0)
+        ->and((int) $bank->fresh()->balance_cents)->toBe(0)
+        ->and(JournalEntry::withoutGlobalScopes()->where('company_id', $this->company->id)->count())->toBe(0);
+    $abandoned = $service->abandon($resumed);
+    expect($abandoned->status)->toBe(DataMigrationStatus::Abandoned)
+        ->and($abandoned->step_results)->not->toHaveKey('general_ledger');
+
+    $ctx->run = $service->startOrResume($this->company, mode: DataMigrationMode::FullHistory);
+    expect($ctx->run->generation())->not->toBe($run->generation());
     app(GeneralLedgerReplayImporter::class)->commit($path, $ctx);
+    expect(fn () => $service->finalize($run))->toThrow(RuntimeException::class)
+        ->and(fn () => $service->abandon($resumed))->toThrow(RuntimeException::class);
 
-    $bank->recomputeBalance();
-    expect((int) $bank->balance_cents)->toBe(50000);
-
-    $removed = $service->rollbackFullHistory($run->fresh());
-
-    expect($removed)->toBe(1)
-        ->and(JournalEntry::withoutGlobalScopes()->where('company_id', $this->company->id)->where('source_type', 'qbd_import')->count())->toBe(0);
-
-    $bank->refresh()->recomputeBalance();
-    expect((int) $bank->balance_cents)->toBe(0);
+    $completed = $service->finalize($ctx->run->fresh());
+    $entry = JournalEntry::withoutGlobalScopes()->where('company_id', $this->company->id)->sole();
+    $snapshot = $entry->load('lines')->toArray();
+    expect((int) $bank->fresh()->balance_cents)->toBe(50000)
+        ->and(fn () => $service->rollbackFullHistory($completed))->toThrow(RuntimeException::class)
+        ->and(fn () => $service->abandon($ctx->run))->toThrow(RuntimeException::class)
+        ->and(fn () => $service->finalize($ctx->run))->toThrow(RuntimeException::class);
+    expect($entry->fresh(['lines'])->toArray())->toBe($snapshot)
+        ->and((int) $bank->fresh()->balance_cents)->toBe(50000);
 });
 
 it('reproduces a balanced ledger across a full historical year', function () {
@@ -113,7 +131,7 @@ it('reproduces a balanced ledger across a full historical year', function () {
     $ctx = new ImportContext(
         company: $this->company,
         run: $run,
-        conversionDate: CarbonImmutable::create(2026, 7, 31),
+        conversionDate: CarbonImmutable::parse($run->conversion_date),
         sourceFormat: 'csv',
     );
 
@@ -129,7 +147,8 @@ it('reproduces a balanced ledger across a full historical year', function () {
     file_put_contents($path, $csv);
 
     $result = app(GeneralLedgerReplayImporter::class)->commit($path, $ctx);
-    expect($result->isOk())->toBeTrue()->and($result->summary['committed'])->toBe(3);
+    expect($result->isOk())->toBeTrue()->and($result->summary['pending'])->toBe(3);
+    expect($service->finalize($run->fresh())->step_results['general_ledger']['committed'])->toBe(3);
 
     // Ledger integrity: total debits == total credits across all posted lines.
     $totals = JournalLine::query()

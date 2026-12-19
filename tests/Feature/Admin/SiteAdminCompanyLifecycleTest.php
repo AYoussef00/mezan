@@ -12,6 +12,7 @@ use App\Models\SecurityLog;
 use App\Models\User;
 use App\Services\Posting\InvoicePoster;
 use Livewire\Livewire;
+use Tests\Feature\Accounting\PostedLedger;
 
 afterEach(function () {
     app()->forgetInstance('current_company');
@@ -86,9 +87,7 @@ it('permanently deletes a trashed company and its ledger', function () {
     expect(SecurityLog::query()->where('event', SecurityEvent::CompanyPurged->value)->exists())->toBeTrue();
 });
 
-it('purges a company that has posted accounting data', function () {
-    // Exercises the RESTRICT chains a plain forceDelete() trips over:
-    // journal_lines -> accounts, invoice_lines -> accounts, invoices -> contacts.
+it('rejects a purge without changing posted accounting data or logging a successful purge', function () {
     app()->instance('current_company', $this->company);
 
     $customer = Contact::create(['display_name' => 'Acme Corp', 'is_customer' => true]);
@@ -123,21 +122,15 @@ it('purges a company that has posted accounting data', function () {
     Livewire::test('pages::admin.company-show', ['company' => $this->company])
         ->call('deleteCompany');
 
+    $before = PostedLedger::snapshot();
     Livewire::test('pages::admin.company-show', ['company' => $this->company->fresh()])
         ->set('purgeName', 'Acme Books')
         ->call('purgeCompany')
-        ->assertHasNoErrors();
+        ->assertHasErrors('purgeName');
 
-    $this->assertDatabaseMissing('companies', ['id' => $this->company->id]);
-    $this->assertDatabaseMissing('invoices', ['id' => $invoice->id]);
-    $this->assertDatabaseMissing('invoice_lines', ['invoice_id' => $invoice->id]);
-    $this->assertDatabaseMissing('journal_entries', ['id' => $entryId]);
-    // journal_lines has no company_id — it cascades from its entry.
-    $this->assertDatabaseMissing('journal_lines', ['journal_entry_id' => $entryId]);
-    $this->assertDatabaseMissing('contacts', ['id' => $customer->id]);
-    // The immutability trigger blocks a direct DELETE; only the cascade from
-    // the companies row can clear the hash chain, and a purge must clear it.
-    $this->assertDatabaseMissing('accounting_audit_logs', ['company_id' => $this->company->id]);
+    $this->assertSoftDeleted('companies', ['id' => $this->company->id]);
+    expect(PostedLedger::snapshot())->toBe($before)
+        ->and(SecurityLog::query()->where('event', SecurityEvent::CompanyPurged->value)->exists())->toBeFalse();
 });
 
 it('swaps the danger zone between the live and deleted states', function () {

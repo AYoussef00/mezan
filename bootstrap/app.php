@@ -3,6 +3,7 @@
 use App\Contracts\ClientSafeException;
 use App\Exceptions\EditLocks\RecordEditLockedException;
 use App\Exceptions\Posting\AlreadyPostedException;
+use App\Exceptions\Posting\PostedRecordLockedException;
 use App\Http\Middleware\AuthenticateApiKey;
 use App\Http\Middleware\BindMcpCompany;
 use App\Http\Middleware\CheckSiteMaintenance;
@@ -183,8 +184,14 @@ return Application::configure(basePath: dirname(__DIR__))
             }
         });
 
-        // AlreadyPosted is the only client-safe posting exception that maps to 409.
+        // Already posted, and any attempt to change a posted record, map to 409.
         $exceptions->render(function (AlreadyPostedException $e, Request $request) {
+            if ($request->is('api/*')) {
+                return response()->json(['message' => $e->clientSafeMessage()], 409);
+            }
+        });
+
+        $exceptions->render(function (PostedRecordLockedException $e, Request $request) {
             if ($request->is('api/*')) {
                 return response()->json(['message' => $e->clientSafeMessage()], 409);
             }

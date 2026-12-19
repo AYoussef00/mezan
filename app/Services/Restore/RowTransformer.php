@@ -473,6 +473,11 @@ final class RowTransformer
             'opening_balance_state_id' => 'opening_balance_states',
             'account_id' => 'accounts',
         ],
+        'opening_balance_details' => [
+            'opening_balance_state_id' => 'opening_balance_states',
+            'contact_id' => 'contacts',
+            'bank_account_id' => 'accounts',
+        ],
         'company_currencies' => [
             'ar_account_id' => 'accounts',
             'ap_account_id' => 'accounts',
@@ -842,16 +847,17 @@ final class RowTransformer
         // 3. User id remap.
         $row = $this->remapUserColumns($row);
 
+        // Capture original ids before remapping. A self-reference may already
+        // have a mapping; applying that mapping twice can link the wrong row.
+        $deferred = $this->extractDeferredForeignKeys($table, $row);
+
         // 4. Parent FK remap.
         $row = $this->remapParentForeignKeys($table, $row);
 
         // 5. Polymorphic pair remap.
         $row = $this->remapPolymorphicPairs($table, $row);
 
-        // 6. Strip cross-cycle FKs for later post-pass UPDATE.
-        $deferred = $this->extractDeferredForeignKeys($table, $row);
-
-        // 7. Per-table quirks (and `skip` decisions).
+        // 6. Per-table quirks (and `skip` decisions).
         $result = $this->applyTableQuirks($table, $row, $oldId);
         $result['deferred'] = $deferred;
 

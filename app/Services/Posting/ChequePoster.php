@@ -5,9 +5,8 @@ namespace App\Services\Posting;
 use App\Enums\AccountSubtype;
 use App\Enums\AuditAction;
 use App\Enums\ChequeStatus;
-use App\Exceptions\Posting\AlreadyPostedException;
 use App\Exceptions\Posting\PeriodLockedException;
-use App\Exceptions\Posting\UnbalancedJournalException;
+use App\Exceptions\Posting\PostedRecordLockedException;
 use App\Models\Account;
 use App\Models\Cheque;
 use App\Models\ChequeLine;
@@ -17,7 +16,6 @@ use App\Models\JournalLine;
 use App\Services\Audit\AccountingAuditRecorder;
 use App\Services\Audit\AuditMute;
 use App\Services\Currency\ExchangeRateService;
-use App\Services\Reconciliation\BankReconciliationLockGuard;
 use App\Services\Tax\TaxPeriodLockGuard;
 use App\Support\Banking\BankLineMemo;
 use App\Support\Currency;
@@ -48,7 +46,6 @@ class ChequePoster
         protected AccountingAuditRecorder $auditRecorder,
         protected TaxPeriodLockGuard $taxLockGuard,
         protected ExchangeRateService $exchangeRates,
-        protected BankReconciliationLockGuard $reconciliationLockGuard,
         protected CustomerRefundGuard $refundGuard,
         protected InvoiceReconciler $invoiceReconciler,
     ) {}
@@ -56,11 +53,8 @@ class ChequePoster
     public function post(Cheque $cheque): JournalEntry
     {
         return DB::transaction(fn () => AuditMute::silence(function () use ($cheque) {
-            $cheque->loadMissing('lines.taxCode.agency', 'lines.secondaryTaxCode.agency', 'bankAccount', 'company');
-
-            if ($cheque->journal_entry_id) {
-                throw AlreadyPostedException::for((int) $cheque->journal_entry_id);
-            }
+            PostingGuard::lockDraft($cheque);
+            $cheque->load('lines.taxCode.agency', 'lines.secondaryTaxCode.agency', 'bankAccount', 'company');
 
             if ($cheque->company->isLockedFor(CarbonImmutable::parse($cheque->cheque_date))) {
                 throw PeriodLockedException::for(
@@ -133,113 +127,9 @@ class ChequePoster
         }));
     }
 
-    /**
-     * Edit a posted cheque in place: rebuild its GL entry's lines on the same
-     * journal entry (keeping the source link and cheque.journal_entry_id
-     * intact), then recompute every touched account balance.
-     *
-     * Mirrors {@see DepositPoster::repost()}: JournalPoster::post() is not
-     * re-run, so the period lock and tax-period lock are enforced explicitly
-     * here on both the original and the (possibly new) cheque date, and the
-     * rebuild is refused if a completed reconciliation has ticked a line.
-     */
     public function repost(Cheque $cheque): JournalEntry
     {
-        return DB::transaction(fn () => AuditMute::silence(function () use ($cheque) {
-            $cheque->loadMissing('lines.taxCode.agency', 'lines.secondaryTaxCode.agency', 'bankAccount', 'company', 'journalEntry.lines');
-
-            if (! $cheque->journal_entry_id) {
-                throw new RuntimeException('Cheque has not been posted yet — call post() instead.');
-            }
-
-            if ($cheque->status === ChequeStatus::Void) {
-                throw new RuntimeException('Cannot repost a voided cheque.');
-            }
-
-            $entry = $cheque->journalEntry;
-            $journalBefore = AccountingAuditRecorder::snapshotJournalEntry($entry);
-            $lockDate = $cheque->company->lock_date;
-
-            $originalEntryDate = CarbonImmutable::parse($entry->entry_date);
-            $newEntryDate = CarbonImmutable::parse($cheque->cheque_date);
-
-            foreach ([$originalEntryDate, $newEntryDate] as $date) {
-                if ($cheque->company->isLockedFor($date)) {
-                    throw PeriodLockedException::for($date, CarbonImmutable::parse($lockDate));
-                }
-
-                $this->taxLockGuard->ensureNotFiled(
-                    (int) $cheque->company_id,
-                    $cheque->lines->pluck('tax_code_id')->all(),
-                    $date,
-                );
-            }
-
-            $cheque->recalculateAmount();
-
-            if ($cheque->lines->isEmpty() || $cheque->amount_cents <= 0) {
-                throw new RuntimeException('Cheque has no lines or zero amount; cannot post.');
-            }
-
-            $this->refundGuard->assertWithinSource($cheque);
-
-            // The rebuild deletes and rewrites every line, so refuse it if a
-            // completed reconciliation has claimed one of them.
-            $this->reconciliationLockGuard->ensureLinesNotReconciled((int) $cheque->company_id, $entry->lines);
-
-            $oldAccountIds = $entry->lines->pluck('account_id')->all();
-
-            // Keep the old line models too: a contact this edit REMOVES still needs
-            // its cache corrected, and $entry->refresh() below swaps the relation
-            // for the rebuilt lines.
-            $oldLines = $entry->lines->all();
-
-            $entry->forceFill([
-                'entry_date' => $cheque->cheque_date,
-                'memo' => 'Cheque '.$cheque->cheque_no.' — '.$cheque->payee_name,
-            ])->save();
-
-            $entry->lines()->delete();
-
-            $this->buildChequeLines($cheque, $entry);
-
-            $entry->refresh();
-
-            if (! $entry->isBalanced()) {
-                throw UnbalancedJournalException::from($entry->totalDebitsCents(), $entry->totalCreditsCents());
-            }
-
-            $this->journalPoster->ensureLineAccountsInCompany($entry);
-
-            foreach (array_unique([...$oldAccountIds, ...$entry->lines->pluck('account_id')->all()]) as $id) {
-                Account::withoutGlobalScopes()->find($id)?->recomputeBalance();
-            }
-
-            $this->recomputeSubledgerBalances($cheque, [...$oldLines, ...$entry->lines->all()]);
-
-            $this->releaseRefundedReconciliation($cheque);
-
-            $entry = $entry->fresh();
-
-            $this->auditRecorder->record(
-                (int) $cheque->company_id,
-                AuditAction::ChequeReposted,
-                $cheque,
-                [
-                    'cheque_no' => $cheque->cheque_no,
-                    'cheque_date' => optional($cheque->cheque_date)->toDateString(),
-                    'payee_name' => $cheque->payee_name,
-                    'amount_cents' => (int) $cheque->amount_cents,
-                    'bank_account_id' => (int) $cheque->bank_account_id,
-                    'journal_entry_id' => (int) $entry->id,
-                    'journal_before' => $journalBefore,
-                    'journal_after' => AccountingAuditRecorder::snapshotJournalEntry($entry),
-                ],
-                $entry,
-            );
-
-            return $entry;
-        }));
+        throw new PostedRecordLockedException;
     }
 
     /**
@@ -368,9 +258,8 @@ class ChequePoster
      * given lines' control-account legs.
      *
      * Those caches ({@see Contact::recomputeArBalance()}) are derived from the
-     * posted GL, so they must be refreshed after any post / repost / void that
-     * moves a contact's sub-ledger — including for a contact an edit REMOVED,
-     * which is why repost() passes the old and rebuilt lines together.
+     * posted GL, so they must be refreshed after any post or void that
+     * moves a contact's sub-ledger.
      *
      * @param  iterable<JournalLine>  $lines
      */

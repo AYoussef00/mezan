@@ -17,11 +17,12 @@ use App\Models\CustomerReceipt;
 use App\Models\Invoice;
 use App\Services\EditLocks\EditLockManager;
 use App\Services\Posting\InvoicePoster;
+use App\Services\Posting\PostingGuard;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 
-class InvoiceController extends ApiController
+class InvoiceController extends DraftDocumentController
 {
     use AppliesApiListFilters;
 
@@ -64,38 +65,16 @@ class InvoiceController extends ApiController
 
     public function update(UpdateInvoiceRequest $request, Invoice $invoice): InvoiceResource
     {
-        if ($invoice->status === InvoiceStatus::Void) {
-            $this->conflict('A voided invoice cannot be edited.');
-        }
-
-        $wasPosted = $invoice->journal_entry_id !== null;
-
-        $invoice = $this->posting(function () use ($request, $invoice, $wasPosted): Invoice {
-            $invoice = app(SaveInvoice::class)->handle($request->validated(), $invoice);
-
-            if ($wasPosted) {
-                $this->poster->repost($invoice);
-            }
-
-            return $invoice->fresh(['lines']);
-        });
+        $invoice = $this->posting(fn () => app(SaveInvoice::class)
+            ->handle($request->validated(), $invoice)->fresh(['lines']));
 
         return new InvoiceResource($invoice);
     }
 
-    /**
-     * Post a draft, or repost edits to an already-posted invoice.
-     */
     public function post(Invoice $invoice): InvoiceResource
     {
-        if ($invoice->status === InvoiceStatus::Void) {
-            $this->conflict('A voided invoice cannot be posted.');
-        }
-
         $invoice = $this->posting(function () use ($invoice): Invoice {
-            $invoice->journal_entry_id !== null
-                ? $this->poster->repost($invoice)
-                : $this->poster->post($invoice);
+            $this->poster->post($invoice);
 
             return $invoice->fresh(['lines']);
         });
@@ -103,25 +82,14 @@ class InvoiceController extends ApiController
         return new InvoiceResource($invoice);
     }
 
-    /**
-     * Void a posted invoice (reversing JE) or hard-delete a draft.
-     */
     public function destroy(Invoice $invoice): JsonResponse
     {
-        if ($invoice->status === InvoiceStatus::Void) {
-            $this->conflict('Invoice is already voided.');
-        }
-
-        if ($invoice->journal_entry_id !== null) {
-            $this->posting(fn () => $this->poster->void($invoice));
-
-            return (new InvoiceResource($invoice->fresh(['lines'])))->response()->setStatusCode(200);
-        }
-
-        app(ReleaseEstimateFromInvoice::class)->handle($invoice);
-
-        $invoice->lines()->delete();
-        $invoice->delete();
+        $this->posting(function () use ($invoice): void {
+            PostingGuard::lockDraft($invoice);
+            app(ReleaseEstimateFromInvoice::class)->handle($invoice);
+            $invoice->lines()->delete();
+            $invoice->delete();
+        });
 
         return response()->json(null, 204);
     }

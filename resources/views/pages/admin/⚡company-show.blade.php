@@ -82,11 +82,9 @@ new #[Title('Site Admin — Company')] class extends Component {
             return;
         }
 
-        // Recorded before the delete: afterwards this metadata is the only
-        // surviving trace of the company.
-        $recorder->record(SecurityEvent::CompanyPurged, auth()->user(), metadata: $this->companyMetadata());
-
+        $metadata = $this->companyMetadata();
         app(PurgeCompany::class)->handle($this->company);
+        $recorder->record(SecurityEvent::CompanyPurged, auth()->user(), metadata: $metadata);
 
         Flux::toast(variant: 'success', text: __(':name permanently deleted.', ['name' => $this->company->name]));
 

@@ -88,6 +88,10 @@ class CreateCompany
                 'role' => CompanyRole::Owner,
             ]);
 
+            // Finishing through the standard wizard also retires a paused assistant draft.
+            if ($user->getRawOriginal('assistant_setup') !== null) {
+                $user->assistant_setup = null;
+            }
             $user->switchCompany($company);
 
             // Non-profits don't typically sell to "customers", so a new one starts

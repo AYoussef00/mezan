@@ -19,6 +19,7 @@ use App\Services\Posting\ReceiptPoster;
 use Illuminate\Testing\TestResponse;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
+use Tests\Feature\Accounting\PostedLedger;
 
 /**
  * A receipt applies only to posted invoices of its own organization and
@@ -327,23 +328,27 @@ describe('SaveReceipt', function () {
         ])))->toThrow(PostingValidationException::class, 'Apply a positive amount to each invoice.');
     });
 
-    it('lets an edit re-apply what the receipt itself already paid, and no more', function () {
-        $receipt = receiptGuardPay($this->ownInvoice, 10000);
-        expect($this->ownInvoice->fresh()->status)->toBe(InvoiceStatus::Paid);
+    it('limits draft applications to the open balance and locks the final distribution', function () {
+        $receipt = app(SaveReceipt::class)->handle(receiptGuardData(10000, [
+            ['invoice_id' => $this->ownInvoice->id, 'amount_cents' => 10000],
+        ]));
+        expect(fn () => app(SaveReceipt::class)->handle(receiptGuardData(12000, [
+            ['invoice_id' => $this->ownInvoice->id, 'amount_cents' => 10001],
+        ]), $receipt->fresh()))->toThrow(PostingValidationException::class, 'open balance of 100.00');
 
-        // The paid invoice is still this receipt's to re-apply.
         $edited = app(SaveReceipt::class)->handle([
             ...receiptGuardData(12000, [['invoice_id' => $this->ownInvoice->id, 'amount_cents' => 10000]]),
             'memo' => 'Corrected memo',
         ], $receipt);
-        app(ReceiptPoster::class)->repost($edited);
+        app(ReceiptPoster::class)->post($edited);
 
         expect($this->ownInvoice->fresh()->amount_paid_cents)->toBe(10000)
+            ->and($this->ownInvoice->fresh()->status)->toBe(InvoiceStatus::Paid)
             ->and($edited->fresh()->unappliedCents())->toBe(2000);
 
-        expect(fn () => app(SaveReceipt::class)->handle(receiptGuardData(12000, [
+        PostedLedger::assertLocked(fn () => app(SaveReceipt::class)->handle(receiptGuardData(12000, [
             ['invoice_id' => $this->ownInvoice->id, 'amount_cents' => 10001],
-        ]), $edited->fresh()))->toThrow(PostingValidationException::class, 'open balance of 100.00');
+        ]), $edited->fresh()));
     });
 
     it('caps a foreign-currency application in the invoice\'s own currency', function () {

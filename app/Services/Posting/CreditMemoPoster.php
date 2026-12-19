@@ -9,10 +9,9 @@ use App\Enums\CreditMemoStatus;
 use App\Enums\JurisdictionCapability;
 use App\Enums\ReceiptStatus;
 use App\Enums\ZatcaSubmissionStatus;
-use App\Exceptions\Posting\AlreadyPostedException;
 use App\Exceptions\Posting\PeriodLockedException;
+use App\Exceptions\Posting\PostedRecordLockedException;
 use App\Exceptions\Posting\PostingValidationException;
-use App\Exceptions\Posting\UnbalancedJournalException;
 use App\Jobs\Zatca\SubmitZatcaCreditMemoJob;
 use App\Models\Account;
 use App\Models\CreditMemo;
@@ -23,7 +22,6 @@ use App\Services\Audit\AuditMute;
 use App\Services\Currency\ExchangeRateService;
 use App\Services\Inventory\InventoryCostingFactory;
 use App\Services\Inventory\MovementContext;
-use App\Services\Reconciliation\BankReconciliationLockGuard;
 use App\Services\Tax\TaxPeriodLockGuard;
 use App\Support\Currency;
 use App\Support\Money;
@@ -55,18 +53,14 @@ class CreditMemoPoster
         protected ControlAccountResolver $controlAccounts,
         protected ExchangeRateService $exchangeRates,
         protected InvoiceReconciler $invoiceReconciler,
-        protected BankReconciliationLockGuard $reconciliationLockGuard,
         protected InventoryCostingFactory $costingFactory,
     ) {}
 
     public function post(CreditMemo $memo): JournalEntry
     {
         return DB::transaction(fn () => AuditMute::silence(function () use ($memo) {
-            $memo->loadMissing('lines.taxCode.agency', 'lines.secondaryTaxCode.agency', 'lines.item', 'company');
-
-            if ($memo->journal_entry_id) {
-                throw AlreadyPostedException::for((int) $memo->journal_entry_id);
-            }
+            PostingGuard::lockDraft($memo);
+            $memo->load('lines.taxCode.agency', 'lines.secondaryTaxCode.agency', 'lines.item', 'company', 'contact');
 
             if ($memo->company->isLockedFor(CarbonImmutable::parse($memo->credit_memo_date))) {
                 throw PeriodLockedException::for(
@@ -135,113 +129,15 @@ class CreditMemoPoster
         }));
     }
 
-    /**
-     * Re-post a posted credit memo in place after the user edits it.
-     */
     public function repost(CreditMemo $memo): JournalEntry
     {
-        return DB::transaction(fn () => AuditMute::silence(function () use ($memo) {
-            $memo->loadMissing('lines.taxCode.agency', 'lines.secondaryTaxCode.agency', 'lines.item', 'company', 'journalEntry.lines', 'contact');
-
-            if (! $memo->journal_entry_id) {
-                throw new RuntimeException('Credit memo has not been posted yet — call post() instead.');
-            }
-
-            if ($memo->status === CreditMemoStatus::Void) {
-                throw new RuntimeException('Cannot repost a voided credit memo.');
-            }
-
-            $entry = $memo->journalEntry;
-            $journalBefore = AccountingAuditRecorder::snapshotJournalEntry($entry);
-            $lockDate = $memo->company->lock_date;
-
-            $originalEntryDate = CarbonImmutable::parse($entry->entry_date);
-            $newEntryDate = CarbonImmutable::parse($memo->credit_memo_date);
-
-            if ($memo->company->isLockedFor($originalEntryDate)) {
-                throw PeriodLockedException::for($originalEntryDate, CarbonImmutable::parse($lockDate));
-            }
-
-            if ($memo->company->isLockedFor($newEntryDate)) {
-                throw PeriodLockedException::for($newEntryDate, CarbonImmutable::parse($lockDate));
-            }
-
-            $taxCodeIds = $memo->lines->pluck('tax_code_id')->merge(
-                $entry->lines->pluck('tax_code_id')
-            )->all();
-
-            $this->taxLockGuard->ensureNotFiled((int) $memo->company_id, $taxCodeIds, $originalEntryDate);
-            $this->taxLockGuard->ensureNotFiled((int) $memo->company_id, $taxCodeIds, $newEntryDate);
-
-            $memo->recalculateTotals();
-
-            if ($memo->lines->isEmpty() || $memo->total_cents <= 0) {
-                throw new RuntimeException('Credit memo has no lines or zero total; cannot repost.');
-            }
-
-            $this->ensureTotalCoversRefunds($memo);
-
-            // The rebuild deletes and rewrites every line, so refuse it if a
-            // completed reconciliation has claimed one of them.
-            $this->reconciliationLockGuard->ensureLinesNotReconciled((int) $memo->company_id, $entry->lines);
-
-            $oldAccountIds = $entry->lines->pluck('account_id')->all();
-
-            $this->reverseStockMovementsForCreditMemo($memo, $entry);
-
-            $entry->forceFill([
-                'entry_date' => $memo->credit_memo_date,
-                'memo' => 'Credit memo '.$memo->credit_memo_no.' — '.$memo->contact->display_name,
-            ])->save();
-
-            $entry->lines()->delete();
-
-            $order = $this->writeRevenueAndArLines($memo, $entry, 0);
-            $this->writeInventoryReturns($memo, $entry, $order);
-
-            $entry->refresh();
-
-            if (! $entry->isBalanced()) {
-                throw UnbalancedJournalException::from(
-                    $entry->totalDebitsCents(),
-                    $entry->totalCreditsCents(),
-                );
-            }
-
-            $this->journalPoster->ensureLineAccountsInCompany($entry);
-
-            $newAccountIds = $entry->lines->pluck('account_id')->all();
-            foreach (array_unique(array_merge($oldAccountIds, $newAccountIds)) as $id) {
-                Account::withoutGlobalScopes()->find($id)?->recomputeBalance();
-            }
-
-            $memo->contact->recomputeArBalance();
-
-            $entry = $entry->fresh();
-
-            $this->auditRecorder->record(
-                (int) $memo->company_id,
-                AuditAction::CreditMemoReposted,
-                $memo,
-                [
-                    'credit_memo_no' => $memo->credit_memo_no,
-                    'total_cents' => (int) $memo->total_cents,
-                    'journal_before' => $journalBefore,
-                    'journal_after' => AccountingAuditRecorder::snapshotJournalEntry($entry),
-                ],
-                $entry,
-            );
-
-            return $entry;
-        }));
+        throw new PostedRecordLockedException;
     }
 
     /**
      * Refuse a credit memo total below what has already been refunded from it.
      * The refund would pay out more credit than the memo grants, leaving the
-     * customer's AR in debit with nothing on the documents to explain it. Used
-     * by SaveCreditMemo before anything is written, and by repost() for callers
-     * that skip the Action.
+     * customer's AR in debit with nothing on the documents to explain it.
      */
     public function ensureTotalCoversRefunds(CreditMemo $memo): void
     {
@@ -390,7 +286,7 @@ class CreditMemoPoster
     }
 
     /**
-     * Lock the credit memo's exchange rate (reused on repost), persisting it.
+     * Lock the credit memo's exchange rate, persisting it.
      */
     protected function lockRate(CreditMemo $memo): string
     {

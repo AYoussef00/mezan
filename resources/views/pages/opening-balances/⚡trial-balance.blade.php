@@ -5,6 +5,7 @@ use App\Livewire\Concerns\InteractsWithOpeningBalances;
 use App\Models\Account;
 use App\Models\Company;
 use App\Models\OpeningBalanceRow;
+use App\Models\OpeningBalanceState;
 use App\Services\Migration\Importers\CompanyCsvImporter;
 use App\Services\OpeningBalances\Importers\OpeningTrialBalanceCsvImporter;
 use App\Support\Money;
@@ -17,7 +18,7 @@ use Livewire\WithFileUploads;
 
 new #[Title('Opening trial balance')] class extends Component {
     use ImportsCsvList {
-        runImport as baseRunImport;
+        runImport as protected baseRunImport;
     }
     use InteractsWithOpeningBalances;
     use WithFileUploads;
@@ -128,20 +129,13 @@ new #[Title('Opening trial balance')] class extends Component {
             return;
         }
 
-        $row = $this->obState->rows()->where('account_id', $accountId)->first();
-
-        if (! $row) {
-            return;
-        }
-
-        // A trial balance row carries one side only — filling one clears the other.
-        $row->update([
-            'debit_cents' => $side === 'debit' ? $money->cents : 0,
-            'credit_cents' => $side === 'credit' ? $money->cents : 0,
-            'updated_by_user_id' => auth()->id(),
-        ]);
-
-        $this->applyToBooks();
+        $this->editDraft(function (OpeningBalanceState $draft) use ($accountId, $side, $money) {
+            $draft->rows()->where('account_id', $accountId)->update([
+                'debit_cents' => $side === 'debit' ? $money->cents : 0,
+                'credit_cents' => $side === 'credit' ? $money->cents : 0,
+                'updated_by_user_id' => auth()->id(),
+            ]);
+        });
         $this->seedInputs();
         unset($this->rows, $this->totals);
     }
@@ -158,7 +152,7 @@ new #[Title('Opening trial balance')] class extends Component {
             'newCredit' => ['nullable', new \App\Rules\MoneyString],
         ]);
 
-        $account = Account::query()->findOrFail($this->newAccountId);
+        $account = Account::query()->where('company_id', $this->company->id)->where('is_active', true)->findOrFail($this->newAccountId);
         $debit = $this->newDebit !== '' ? Money::fromString($this->newDebit)->cents : 0;
         $credit = $this->newCredit !== '' ? Money::fromString($this->newCredit)->cents : 0;
 
@@ -168,17 +162,17 @@ new #[Title('Opening trial balance')] class extends Component {
             return;
         }
 
-        OpeningBalanceRow::withoutGlobalScopes()->updateOrCreate(
-            ['opening_balance_state_id' => $this->obState->id, 'account_id' => $account->id],
-            [
-                'company_id' => $this->company->id,
-                'debit_cents' => $debit,
-                'credit_cents' => $credit,
-                'updated_by_user_id' => auth()->id(),
-            ],
-        );
-
-        $this->applyToBooks();
+        $this->editDraft(function (OpeningBalanceState $draft) use ($account, $debit, $credit) {
+            $draft->rows()->updateOrCreate(
+                ['account_id' => $account->id],
+                [
+                    'company_id' => $draft->company_id,
+                    'debit_cents' => $debit,
+                    'credit_cents' => $credit,
+                    'updated_by_user_id' => auth()->id(),
+                ],
+            );
+        });
         $this->reset(['newAccountId', 'newDebit', 'newCredit']);
         $this->seedInputs();
         unset($this->rows, $this->totals, $this->availableAccounts);
@@ -190,9 +184,7 @@ new #[Title('Opening trial balance')] class extends Component {
             return;
         }
 
-        $this->obState->rows()->where('account_id', $accountId)->delete();
-
-        $this->applyToBooks();
+        $this->editDraft(fn (OpeningBalanceState $draft) => $draft->rows()->where('account_id', $accountId)->delete());
         $this->seedInputs();
         unset($this->rows, $this->totals, $this->availableAccounts);
     }
@@ -239,9 +231,9 @@ new #[Title('Opening trial balance')] class extends Component {
 
     <div class="mb-4 flex items-center justify-between gap-3">
         <flux:text>
-            {{ __('Your draft trial balance as of :date. Every save updates the books; AR, AP and Inventory rows are targets for their own tabs and are never posted from here.', ['date' => $obState->asOf()->format('F j, Y')]) }}
+            {{ __('Your draft trial balance as of :date. Only finalization posts to the books; AR, AP and Inventory rows are targets for their own tabs and are never posted from here.', ['date' => $obState->asOf()->format('F j, Y')]) }}
         </flux:text>
-        <flux:button icon="arrow-up-tray" wire:click="openImport" :disabled="$obState->isFinalized()" data-test="ob-tb-import-button">{{ __('Import') }}</flux:button>
+        <flux:button icon="arrow-up-tray" wire:click="openImport" :disabled="$this->obReadOnly" data-test="ob-tb-import-button">{{ __('Import') }}</flux:button>
     </div>
 
     <flux:card>
@@ -268,13 +260,13 @@ new #[Title('Opening trial balance')] class extends Component {
                                 @endif
                             </td>
                             <td class="py-1.5 pr-3">
-                                <x-amount-input model="d.{{ $row->account_id }}" modifiers=".live.blur" placeholder="0.00" class="text-right" :disabled="$obState->isFinalized()" data-test="ob-tb-debit-{{ $row->account?->code }}" />
+                                <x-amount-input model="d.{{ $row->account_id }}" modifiers=".live.blur" placeholder="0.00" class="text-right" :disabled="$this->obReadOnly" data-test="ob-tb-debit-{{ $row->account?->code }}" />
                             </td>
                             <td class="py-1.5 pr-3">
-                                <x-amount-input model="c.{{ $row->account_id }}" modifiers=".live.blur" placeholder="0.00" class="text-right" :disabled="$obState->isFinalized()" data-test="ob-tb-credit-{{ $row->account?->code }}" />
+                                <x-amount-input model="c.{{ $row->account_id }}" modifiers=".live.blur" placeholder="0.00" class="text-right" :disabled="$this->obReadOnly" data-test="ob-tb-credit-{{ $row->account?->code }}" />
                             </td>
                             <td class="py-1.5 text-right">
-                                <flux:button size="xs" variant="ghost" icon="trash" wire:click="removeRow({{ $row->account_id }})" wire:confirm="{{ __('Remove this target? The books will be re-netted without it.') }}" :disabled="$obState->isFinalized()" data-test="ob-tb-remove-{{ $row->account?->code }}" />
+                                <flux:button size="xs" variant="ghost" icon="trash" wire:click="removeRow({{ $row->account_id }})" wire:confirm="{{ __('Remove this draft target?') }}" :disabled="$this->obReadOnly" data-test="ob-tb-remove-{{ $row->account?->code }}" />
                             </td>
                         </tr>
                     @endforeach
@@ -296,7 +288,7 @@ new #[Title('Opening trial balance')] class extends Component {
                     </tr>
                     @if ($this->totals['imbalance'] !== 0)
                         <tr class="text-amber-600">
-                            <td class="py-1 pr-3">{{ __('Out of balance (goes to Opening Balance Equity)') }}</td>
+                            <td class="py-1 pr-3">{{ __('Out of balance — correct before finalizing') }}</td>
                             <td colspan="2" class="py-1 pr-3 text-right tabular-nums">{{ $this->money($this->totals['imbalance']) }}</td>
                             <td></td>
                         </tr>
@@ -307,11 +299,11 @@ new #[Title('Opening trial balance')] class extends Component {
 
         @if ($this->foreignTargetCount > 0)
             <flux:text class="mt-3 text-sm" data-test="ob-tb-foreign-hint">
-                {{ __('A foreign-currency account’s target is not posted from here: the trial balance holds its home-currency value but not its balance in its own currency. Record that balance with a journal entry dated on or before :date — the amount in the account’s currency at the exchange rate, against Opening Balance Equity. Until it is posted, the target shows in the Unexplained balance on the Overview.', ['date' => $obState->asOf()->format('F j, Y')]) }}
+                {{ __('A foreign-currency account’s target is not posted from here: the trial balance holds its home-currency value but not its balance in its own currency. Record that balance with a journal entry dated on or before :date — the amount in the account’s currency at the exchange rate, against Opening Balance Equity. Review the projected balance on the Overview before finalizing.', ['date' => $obState->asOf()->format('F j, Y')]) }}
             </flux:text>
         @endif
 
-        {{-- Add a target --}}
+        @unless ($this->obReadOnly)
         <div class="mt-4 flex flex-wrap items-end gap-2 border-t border-zinc-100 pt-4 dark:border-zinc-800">
             <flux:select wire:model="newAccountId" :label="__('Add account')" class="min-w-64" data-test="ob-tb-new-account">
                 <flux:select.option value="">{{ __('Choose an account…') }}</flux:select.option>
@@ -321,8 +313,9 @@ new #[Title('Opening trial balance')] class extends Component {
             </flux:select>
             <x-amount-input model="newDebit" modifiers="" :label="__('Debit')" class="w-36 text-right" data-test="ob-tb-new-debit" />
             <x-amount-input model="newCredit" modifiers="" :label="__('Credit')" class="w-36 text-right" data-test="ob-tb-new-credit" />
-            <flux:button wire:click="addRow" :disabled="$obState->isFinalized()" data-test="ob-tb-add">{{ __('Add') }}</flux:button>
+            <flux:button wire:click="addRow" :disabled="$this->obReadOnly" data-test="ob-tb-add">{{ __('Add') }}</flux:button>
         </div>
+        @endunless
     </flux:card>
 
     <x-csv-import-modal

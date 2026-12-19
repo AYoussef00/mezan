@@ -3,7 +3,6 @@
 use App\Enums\CompanyRole;
 use App\Enums\InvoiceStatus;
 use App\Models\Account;
-use App\Models\Bill;
 use App\Models\Company;
 use App\Models\Contact;
 use App\Models\CreditMemo;
@@ -11,6 +10,8 @@ use App\Models\Invoice;
 use App\Models\JournalEntry;
 use App\Models\OpeningBalanceState;
 use App\Models\User;
+use App\Services\OpeningBalances\CustomerOpeningBalanceSync;
+use App\Services\OpeningBalances\VendorOpeningBalanceSync;
 use App\Support\Navigation\SidebarNavCatalog;
 use Illuminate\Http\UploadedFile;
 use Livewire\Livewire;
@@ -84,7 +85,7 @@ it('creates the workspace state with a default as-of date on first visit', funct
         ->toBe(OpeningBalanceState::defaultAsOfDate($company)->toDateString());
 });
 
-it('saves a trial balance cell and applies it to the books immediately', function () {
+it('saves and edits multiple rows without posting until explicit finalization', function () {
     $company = ($this->companyAs)(CompanyRole::Owner);
 
     OpeningBalanceState::create(['company_id' => $company->id, 'as_of_date' => '2026-06-30']);
@@ -98,15 +99,21 @@ it('saves a trial balance cell and applies it to the books immediately', functio
 
     $state = OpeningBalanceState::for($company)->refresh();
     expect($state->rows()->count())->toBe(1);
-    expect($state->journal_entry_id)->not->toBeNull();
-
-    $entry = JournalEntry::withoutGlobalScopes()->find($state->journal_entry_id);
-    expect($entry->lines->firstWhere('account_id', $bank->id)->debit_cents)->toBe(100000);
-
-    // Edit the cell — the same entry reposts to the new figure.
-    $page->set('d.'.$bank->id, '750.00');
-
-    expect($entry->refresh()->lines()->where('account_id', $bank->id)->first()->debit_cents)->toBe(75000);
+    expect($state->journal_entry_id)->toBeNull();
+    $stale = Livewire::test('pages::opening-balances.index', ['company' => $company]);
+    $page->set('d.'.$bank->id, '750.00')
+        ->set('newAccountId', Account::query()->where('code', '2700')->value('id'))
+        ->set('newCredit', '750.00')->call('addRow');
+    $stale->call('finalize')->assertHasErrors('finalize')->assertSee('Review the updated preview');
+    expect(JournalEntry::query()->count())->toBe(0)->and($state->rows()->count())->toBe(2);
+    Livewire::test('pages::opening-balances.index', ['company' => $company])
+        ->assertSeeHtml('data-test="ob-projection"')
+        ->call('finalize')->assertHasNoErrors()->assertDontSee('Un-finalize');
+    $entry = JournalEntry::query()->sole();
+    expect($entry->lines()->where('account_id', $bank->id)->first()->debit_cents)->toBe(75000);
+    $page->set('d.'.$bank->id, '100.00')->call('removeRow', $bank->id);
+    expect($state->rows()->where('account_id', $bank->id)->value('debit_cents'))->toBe(75000)
+        ->and($entry->fresh()->totalDebitsCents())->toBe(75000);
 });
 
 it('saves a customer balance typed on the receivables grid', function () {
@@ -117,21 +124,13 @@ it('saves a customer balance typed on the receivables grid', function () {
     $page = Livewire::test('pages::opening-balances.receivables', ['company' => $company])
         ->set('bal.'.$customer->id, '1,000.00');
 
-    $invoice = Invoice::query()
-        ->where('contact_id', $customer->id)
-        ->where('is_opening_balance', true)
-        ->first();
-
-    expect($invoice)->not->toBeNull();
-    expect((int) $invoice->total_cents)->toBe(100000);
-
-    // Plain integers and negatives (credits) work too.
+    $sync = app(CustomerOpeningBalanceSync::class);
+    expect($sync->currentFor($customer)['net'])->toBe(100000);
     $page->set('bal.'.$customer->id, '750');
-    expect((int) $invoice->fresh()->total_cents)->toBe(75000);
-
+    expect($sync->currentFor($customer)['net'])->toBe(75000);
     $page->set('bal.'.$customer->id, '-25.50');
-    expect($invoice->fresh()->voided_at)->not->toBeNull();
-    expect((int) CreditMemo::query()->where('contact_id', $customer->id)->whereNull('voided_at')->value('total_cents'))->toBe(2550);
+    expect($sync->currentFor($customer)['net'])->toBe(-2550)
+        ->and(Invoice::query()->count())->toBe(0)->and(CreditMemo::query()->count())->toBe(0);
 });
 
 it('names the opening document before the balance is typed', function () {
@@ -146,10 +145,9 @@ it('names the opening document before the balance is typed', function () {
         // …then the balance, which creates the document under that number.
         ->set('bal.'.$customer->id, '1,000.00');
 
-    $invoice = Invoice::query()->where('contact_id', $customer->id)->where('is_opening_balance', true)->firstOrFail();
-
-    expect($invoice->invoice_no)->toBe('INV 27/10020');
-    expect((int) $invoice->total_cents)->toBe(100000);
+    expect(app(CustomerOpeningBalanceSync::class)->documentNumberFor($customer))->toBe('INV 27/10020')
+        ->and(app(CustomerOpeningBalanceSync::class)->currentFor($customer)['net'])->toBe(100000)
+        ->and(Invoice::query()->count())->toBe(0);
 });
 
 it('renumbers an opening document already on the receivables grid', function () {
@@ -160,13 +158,9 @@ it('renumbers an opening document already on the receivables grid', function () 
     $page = Livewire::test('pages::opening-balances.receivables', ['company' => $company])
         ->set('bal.'.$customer->id, '500.00');
 
-    $invoice = Invoice::query()->where('contact_id', $customer->id)->firstOrFail();
-    $entryId = $invoice->journal_entry_id;
-
     $page->set('doc.'.$customer->id, 'INV 27/10020');
-
-    expect($invoice->fresh()->invoice_no)->toBe('INV 27/10020');
-    expect($invoice->fresh()->journal_entry_id)->toBe($entryId);
+    expect(app(CustomerOpeningBalanceSync::class)->documentNumberFor($customer))->toBe('INV 27/10020')
+        ->and(JournalEntry::query()->count())->toBe(0);
 });
 
 it('does not auto-generate a colliding number for a company with imported invoices', function () {
@@ -189,6 +183,13 @@ it('does not auto-generate a colliding number for a company with imported invoic
     Livewire::test('pages::opening-balances.receivables', ['company' => $company])
         ->set('bal.'.$customer->id, '100.00');
 
+    foreach (['1100' => 10000, '3000' => -10000] as $code => $amount) {
+        OpeningBalanceState::for($company)->rows()->create([
+            'company_id' => $company->id, 'account_id' => Account::query()->where('code', $code)->value('id'),
+            'debit_cents' => max(0, $amount), 'credit_cents' => max(0, -$amount),
+        ]);
+    }
+    Livewire::test('pages::opening-balances.index', ['company' => $company])->call('finalize')->assertHasNoErrors();
     $invoice = Invoice::query()
         ->where('contact_id', $customer->id)
         ->where('is_opening_balance', true)
@@ -208,12 +209,9 @@ it('refuses a document number another document already owns', function () {
         ->set('bal.'.$first->id, '100.00')
         ->set('bal.'.$second->id, '200.00');
 
-    $secondInvoice = Invoice::query()->where('contact_id', $second->id)->firstOrFail();
-    $before = $secondInvoice->invoice_no;
-
     $page->set('doc.'.$second->id, 'INV 27/10020');
-
-    expect($secondInvoice->fresh()->invoice_no)->toBe($before);
+    expect(app(CustomerOpeningBalanceSync::class)->documentNumberFor($second))->toBeNull()
+        ->and(app(CustomerOpeningBalanceSync::class)->documentNumberFor($first))->toBe('INV 27/10020');
 });
 
 it('names the opening bill before the balance is typed', function () {
@@ -225,7 +223,7 @@ it('names the opening bill before the balance is typed', function () {
         ->set('doc.'.$vendor->id, 'BILL-88213')
         ->set('bal.'.$vendor->id, '425.00');
 
-    expect(Bill::query()->where('contact_id', $vendor->id)->value('bill_no'))->toBe('BILL-88213');
+    expect(app(VendorOpeningBalanceSync::class)->documentNumberFor($vendor))->toBe('BILL-88213');
 });
 
 it('imports opening customer balances with their document numbers', function () {
@@ -241,7 +239,7 @@ it('imports opening customer balances with their document numbers', function () 
         ->assertHasNoErrors()
         ->call('runImport');
 
-    expect(Invoice::query()->where('is_opening_balance', true)->value('invoice_no'))->toBe('INV 27/10020');
+    expect(OpeningBalanceState::for($company)->details()->sole()->document_no)->toBe('INV 27/10020');
 });
 
 it('still imports opening customer balances without the optional column', function () {
@@ -257,7 +255,7 @@ it('still imports opening customer balances without the optional column', functi
         ->assertHasNoErrors()
         ->call('runImport');
 
-    expect((int) Invoice::query()->where('is_opening_balance', true)->value('total_cents'))->toBe(125000);
+    expect(OpeningBalanceState::for($company)->details()->sole()->amount_cents)->toBe(125000);
 });
 
 it('saves a vendor balance typed on the payables grid', function () {
@@ -268,7 +266,7 @@ it('saves a vendor balance typed on the payables grid', function () {
     Livewire::test('pages::opening-balances.payables', ['company' => $company])
         ->set('bal.'.$vendor->id, '425.00');
 
-    expect((int) Bill::query()->where('contact_id', $vendor->id)->where('is_opening_balance', true)->value('total_cents'))->toBe(42500);
+    expect(app(VendorOpeningBalanceSync::class)->currentFor($vendor)['net'])->toBe(42500);
 });
 
 it('imports a trial balance CSV through the page and applies it', function () {
@@ -285,6 +283,9 @@ it('imports a trial balance CSV through the page and applies it', function () {
 
     $state = OpeningBalanceState::for($company)->refresh();
     expect($state->rows()->count())->toBe(3);
+    expect($state->journal_entry_id)->toBeNull()->and(JournalEntry::query()->count())->toBe(0);
+    Livewire::test('pages::opening-balances.index', ['company' => $company])->call('finalize')->assertHasNoErrors();
+    $state->refresh();
     expect($state->journal_entry_id)->not->toBeNull();
 
     $entry = JournalEntry::withoutGlobalScopes()->find($state->journal_entry_id);
@@ -314,29 +315,25 @@ it('shows the sidebar item to owners only', function () {
     expect($keys)->not->toContain('accounting.opening_balances');
 });
 
-it('blocks edits once finalized and reopens after un-finalize', function () {
+it('rejects an empty draft without setting the lock', function () {
     $company = ($this->companyAs)(CompanyRole::Owner);
-    OpeningBalanceState::create(['company_id' => $company->id, 'as_of_date' => '2026-06-30']);
-    $bank = Account::query()->where('code', '1000')->firstOrFail();
-
     Livewire::test('pages::opening-balances.index', ['company' => $company])
-        ->call('finalize');
+        ->call('finalize')->assertHasErrors('finalize');
+    expect(OpeningBalanceState::for($company)->isFinalized())->toBeFalse()
+        ->and($company->fresh()->lock_date)->toBeNull();
+});
 
-    $state = OpeningBalanceState::for($company)->refresh();
-    expect($state->isFinalized())->toBeTrue();
-    expect($company->refresh()->lock_date->toDateString())->toBe('2026-06-30');
-
-    // A grid save is refused while finalized (no row lands).
-    Livewire::test('pages::opening-balances.trial-balance', ['company' => $company])
-        ->set('newAccountId', $bank->id)
-        ->set('newDebit', '10.00')
-        ->call('addRow');
-
-    expect($state->rows()->count())->toBe(0);
-
+it('rejects stale imports and date changes in legacy workspaces', function () {
+    $company = ($this->companyAs)(CompanyRole::Owner);
+    $state = OpeningBalanceState::create(['company_id' => $company->id, 'as_of_date' => '2026-06-30']);
+    $file = UploadedFile::fake()->createWithContent('tb.csv', "account_code,debit,credit\n1000,100,\n2700,,100\n");
+    $page = Livewire::test('pages::opening-balances.trial-balance', ['company' => $company])
+        ->set('importFile', $file)->call('previewImport');
+    $state->update(['applied_at' => now()]);
+    $page->call('runImport')->assertSeeHtml('data-test="ob-legacy-banner"');
     Livewire::test('pages::opening-balances.index', ['company' => $company])
-        ->call('unfinalize');
-
-    expect($state->refresh()->isFinalized())->toBeFalse();
-    expect($company->refresh()->lock_date)->toBeNull();
+        ->set('asOfDate', '2026-07-31')->call('saveAsOf')->assertDontSeeHtml('data-test="ob-finalize"');
+    expect($state->rows()->count())->toBe(0)
+        ->and($state->fresh()->asOf()->toDateString())->toBe('2026-06-30')
+        ->and(JournalEntry::query()->count())->toBe(0);
 });

@@ -7,10 +7,9 @@ use App\Enums\AuditAction;
 use App\Enums\ChequeStatus;
 use App\Enums\InvoiceStatus;
 use App\Enums\ReceiptStatus;
-use App\Exceptions\Posting\AlreadyPostedException;
 use App\Exceptions\Posting\PeriodLockedException;
+use App\Exceptions\Posting\PostedRecordLockedException;
 use App\Exceptions\Posting\PostingValidationException;
-use App\Exceptions\Posting\UnbalancedJournalException;
 use App\Models\Account;
 use App\Models\Contact;
 use App\Models\CustomerReceipt;
@@ -21,7 +20,6 @@ use App\Scopes\CompanyScope;
 use App\Services\Audit\AccountingAuditRecorder;
 use App\Services\Audit\AuditMute;
 use App\Services\Currency\ExchangeRateService;
-use App\Services\Reconciliation\BankReconciliationLockGuard;
 use App\Support\Banking\BankLineMemo;
 use App\Support\Currency;
 use App\Support\Money;
@@ -48,17 +46,13 @@ class ReceiptPoster
         protected ExchangeRateService $exchangeRates,
         protected CustomerRefundGuard $refundGuard,
         protected InvoiceReconciler $invoiceReconciler,
-        protected BankReconciliationLockGuard $reconciliationLockGuard,
     ) {}
 
     public function post(CustomerReceipt $receipt): JournalEntry
     {
         return DB::transaction(fn () => AuditMute::silence(function () use ($receipt) {
-            $receipt->loadMissing('applications.invoice', 'company');
-
-            if ($receipt->journal_entry_id) {
-                throw AlreadyPostedException::for((int) $receipt->journal_entry_id);
-            }
+            PostingGuard::lockDraft($receipt);
+            $receipt->load('applications.invoice', 'company', 'contact');
 
             if ($receipt->company->isLockedFor(CarbonImmutable::parse($receipt->receipt_date))) {
                 throw PeriodLockedException::for(
@@ -126,146 +120,9 @@ class ReceiptPoster
         }));
     }
 
-    /**
-     * Re-post a posted receipt in place after the user edits it.
-     *
-     * Steps in a single transaction:
-     *   1. Mutate the existing journal entry — delete its lines, rebuild from the
-     *      edited deposit account/amount.
-     *   2. Recompute every invoice the receipt applies to NOW and every invoice
-     *      it applied to BEFORE the edit (SaveReceipt remembers those on the
-     *      instance it returns) from the canonical ledger of live applications,
-     *      so a receipt moved from one invoice to another leaves the old invoice
-     *      unpaid again instead of stuck at "paid".
-     *   3. Safety net: recompute any other invoice of the contact(s) involved
-     *      whose cached paid amount disagrees with its live applications, so
-     *      historic drift heals the next time the receipt is touched.
-     *   4. Recompute affected account balances and the contact's AR balance.
-     *
-     * Lock-date is enforced on both the original posting date and the (possibly
-     * new) receipt date — neither side can fall in a closed period.
-     */
     public function repost(CustomerReceipt $receipt): JournalEntry
     {
-        return DB::transaction(fn () => AuditMute::silence(function () use ($receipt) {
-            $receipt->loadMissing('applications.invoice', 'company', 'journalEntry.lines', 'contact');
-
-            if (! $receipt->journal_entry_id) {
-                throw new RuntimeException('Receipt has not been posted yet — call post() instead.');
-            }
-
-            if ($receipt->status === ReceiptStatus::Void) {
-                throw new RuntimeException('Cannot repost a voided receipt.');
-            }
-
-            $entry = $receipt->journalEntry;
-            $journalBefore = AccountingAuditRecorder::snapshotJournalEntry($entry);
-            $lockDate = $receipt->company->lock_date;
-
-            $originalEntryDate = CarbonImmutable::parse($entry->entry_date);
-            $newEntryDate = CarbonImmutable::parse($receipt->receipt_date);
-
-            if ($receipt->company->isLockedFor($originalEntryDate)) {
-                throw PeriodLockedException::for($originalEntryDate, CarbonImmutable::parse($lockDate));
-            }
-
-            if ($receipt->company->isLockedFor($newEntryDate)) {
-                throw PeriodLockedException::for($newEntryDate, CarbonImmutable::parse($lockDate));
-            }
-
-            $this->assertAmountValid($receipt);
-
-            if ($receipt->isRefund()) {
-                $this->refundGuard->assertWithinSource($receipt);
-            } else {
-                $this->ensureAmountCoversRefunds($receipt);
-            }
-
-            // Every invoice whose paid amount this edit can change: the ones
-            // the receipt applies to now, plus the ones it applied to before
-            // SaveReceipt rewrote the rows (it remembers them on the instance).
-            // Each is recomputed from scratch below, which unwinds the old
-            // application and applies the new one in one step.
-            $touchedInvoiceIds = array_values(array_unique(array_map('intval', array_merge(
-                $receipt->applications->pluck('invoice_id')->all(),
-                $receipt->previousApplicationInvoiceIds(),
-            ))));
-
-            // The rebuild deletes and rewrites every line, so refuse it if a
-            // completed reconciliation has claimed one of them.
-            $this->reconciliationLockGuard->ensureLinesNotReconciled((int) $receipt->company_id, $entry->lines);
-
-            // Capture old JE account ids for balance recompute
-            $oldAccountIds = $entry->lines->pluck('account_id')->all();
-
-            // 2. Mutate the journal entry
-            $ar = $this->controlAccounts->resolve($receipt->company, AccountSubtype::AccountsReceivable, $receipt->currency_code);
-
-            $entry->forceFill([
-                'entry_date' => $receipt->receipt_date,
-                'memo' => 'Receipt '.$receipt->receipt_no.' — '.$receipt->contact->display_name,
-            ])->save();
-
-            $entry->lines()->delete();
-
-            $this->buildReceiptLines($entry, $receipt, $ar);
-
-            $entry->refresh();
-
-            if (! $entry->isBalanced()) {
-                throw UnbalancedJournalException::from(
-                    $entry->totalDebitsCents(),
-                    $entry->totalCreditsCents(),
-                );
-            }
-
-            $this->journalPoster->ensureLineAccountsInCompany($entry);
-
-            // 3. Recompute each touched invoice's amount_paid from the
-            // CURRENT set of all live applications (across all receipts).
-            // This naturally unwinds whatever the old application was and
-            // applies the new one in one step.
-            $newAccountIds = $entry->lines->pluck('account_id')->all();
-            foreach (array_unique(array_merge($oldAccountIds, $newAccountIds)) as $id) {
-                Account::withoutGlobalScopes()->find($id)?->recomputeBalance();
-            }
-
-            foreach ($touchedInvoiceIds as $invoiceId) {
-                $invoice = Invoice::withoutGlobalScopes()->find($invoiceId);
-                if (! $invoice) {
-                    continue;
-                }
-                $this->recomputeInvoicePaidFromAllReceipts($invoice);
-            }
-
-            // Safety net for anything the explicit list missed (a caller that
-            // rewrote applications without going through SaveReceipt, or drift
-            // left behind before previous applications were tracked).
-            $contactIds = [(int) $receipt->contact_id, $receipt->previousContactId()];
-            $this->recomputeDriftedInvoicesForContacts((int) $receipt->company_id, $contactIds);
-
-            $receipt->contact->recomputeArBalance();
-            if ($receipt->previousContactId() !== null && $receipt->previousContactId() !== (int) $receipt->contact_id) {
-                Contact::withoutGlobalScopes()->find($receipt->previousContactId())?->recomputeArBalance();
-            }
-
-            $entry = $entry->fresh();
-
-            $this->auditRecorder->record(
-                (int) $receipt->company_id,
-                AuditAction::CustomerReceiptReposted,
-                $receipt,
-                [
-                    'receipt_no' => $receipt->receipt_no,
-                    'amount_cents' => (int) $receipt->amount_cents,
-                    'journal_before' => $journalBefore,
-                    'journal_after' => AccountingAuditRecorder::snapshotJournalEntry($entry),
-                ],
-                $entry,
-            );
-
-            return $entry;
-        }));
+        throw new PostedRecordLockedException;
     }
 
     /**
@@ -274,7 +131,7 @@ class ReceiptPoster
      * refunded credit to an invoice. The refund would then pay out credit the
      * payment no longer holds, leaving the customer's AR in debit with nothing
      * on the documents to explain it. Used by SaveReceipt before anything is
-     * posted, and by repost() for callers that skip the Action.
+     * posted.
      */
     public function ensureAmountCoversRefunds(CustomerReceipt $receipt): void
     {
@@ -376,12 +233,12 @@ class ReceiptPoster
      * What each invoice still has open for $receipt to apply, keyed by invoice
      * id: its total, less any balance reconciled away, less what OTHER posted
      * receipts already pay. That last figure is read two ways and the larger
-     * wins: from the ledger of live applications (what repost() and
-     * integrity:check recompute the invoice from), and from the cached paid
+     * wins: from the ledger of live applications (what
+     * integrity:check recomputes the invoice from), and from the cached paid
      * amount, which a receipt posted a moment earlier has already raised once
      * the invoice's row lock is ours. So neither a drifted cache nor a racing
      * receipt opens room that isn't there. The receipt's own live application
-     * counts as open: it is what an edit may re-apply.
+     * counts as open: it is already included in the paid total.
      *
      * @param  iterable<Invoice>  $invoices
      * @return array<int, int>
@@ -482,9 +339,7 @@ class ReceiptPoster
     /**
      * Refuse an invoice total below what its receipts already apply. The excess
      * has nowhere to go: the paid cache caps at the total, and integrity:check
-     * keeps flagging the over-application until someone edits the receipts. So
-     * it's stopped here, by SaveInvoice before anything is written and by
-     * InvoicePoster::repost() for callers that skip the Action.
+     * keeps flagging the over-application.
      */
     public function ensureTotalCoversApplications(Invoice $invoice): void
     {
@@ -543,8 +398,8 @@ class ReceiptPoster
 
     /**
      * Invoices whose live applications exceed their total — more money applied
-     * than was billed. The cache repair caps at the total, so this can only be
-     * resolved by editing the receipts; it is reported, never "fixed".
+     * than was billed. The cache repair caps at the total, so the excess is
+     * reported for review, never automatically corrected.
      *
      * @return Collection<int, \stdClass>
      */
@@ -660,8 +515,8 @@ class ReceiptPoster
             $this->journalPoster->void($receipt->journalEntry, $voidDate, "Void of receipt {$receipt->receipt_no}");
 
             // Void first, then recompute each applied invoice from the ledger of
-            // live applications — the same canonical formula repost() and
-            // integrity:check use — instead of subtracting from a cache that
+            // live applications — the same canonical formula
+            // integrity:check uses — instead of subtracting from a cache that
             // may itself be stale.
             $receipt->forceFill([
                 'status' => ReceiptStatus::Void,
@@ -908,7 +763,7 @@ class ReceiptPoster
     }
 
     /**
-     * Lock the receipt's exchange rate (reused on repost) and cache the home value.
+     * Lock the receipt's exchange rate and cache the home value.
      */
     protected function lockReceiptRate(CustomerReceipt $receipt): string
     {

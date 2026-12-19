@@ -38,12 +38,12 @@ info:
 
     **Document lifecycle** — `POST` creates and **posts** a document by default;
     send `"post": false` to leave it as a draft. `PATCH` (or `PUT`, an alias)
-    edits a draft, or reposts a posted document in place where the document
-    type supports it (invoices, credit memos, receipts, bills, bill payments,
-    journal entries, deposits, cheques). Document types without an in-place
-    repost (stock adjustments, transfers, tax-return payments) return **409** if
-    edited after posting — void and recreate instead. `DELETE` hard-deletes a
-    draft or **voids** a posted document with a reversing journal entry.
+    edits a draft, `POST …/post` posts it, and `DELETE` removes it (**204**).
+    For invoices, credit memos, receipts, bills, bill payments, journal entries,
+    deposits and cheques, all three operations return **409** after posting.
+    `DELETE` never voids these records. For stock adjustments, transfers and
+    tax-return payments, edits after posting also return **409**, but `DELETE`
+    can void a posted record with a reversing journal entry.
     Document numbers (`invoice_no`, `receipt_no`, `credit_memo_no`, `bill_no`,
     `payment_no`, `deposit_no`, `transfer_no`, `entry_no`, …) are optional on
     create — omit one and the next number in the company's sequence is
@@ -160,11 +160,11 @@ paths:
   /invoices/{invoice}:
     parameters: [{ $ref: '#/components/parameters/invoice' }]
     get: { tags: [Sales], summary: Get an invoice, responses: { '200': {$ref: '#/components/responses/Invoice'}, '404': {$ref: '#/components/responses/NotFound'}, '500': {$ref: '#/components/responses/InternalError'} } }
-    patch: { tags: [Sales], summary: Update a draft / repost a posted invoice, requestBody: {$ref: '#/components/requestBodies/Invoice'}, responses: { '200': {$ref: '#/components/responses/Invoice'}, '404': {$ref: '#/components/responses/NotFound'}, '409': {$ref: '#/components/responses/Conflict'}, '422': {$ref: '#/components/responses/ValidationError'}, '423': {$ref: '#/components/responses/Locked'}, '500': {$ref: '#/components/responses/InternalError'} } }
-    delete: { tags: [Sales], summary: Void a posted invoice or delete a draft, responses: { '200': {$ref: '#/components/responses/Invoice'}, '204': {description: Draft deleted.}, '404': {$ref: '#/components/responses/NotFound'}, '409': {$ref: '#/components/responses/Conflict'}, '423': {$ref: '#/components/responses/Locked'}, '500': {$ref: '#/components/responses/InternalError'} } }
+    patch: { tags: [Sales], summary: Update a draft invoice, requestBody: {$ref: '#/components/requestBodies/Invoice'}, responses: { '200': {$ref: '#/components/responses/Invoice'}, '404': {$ref: '#/components/responses/NotFound'}, '409': {$ref: '#/components/responses/Conflict'}, '422': {$ref: '#/components/responses/ValidationError'}, '423': {$ref: '#/components/responses/Locked'}, '500': {$ref: '#/components/responses/InternalError'} } }
+    delete: { $ref: '#/components/x-ops/resourceDelete', tags: [Sales], summary: Delete a draft invoice (409 after posting) }
   /invoices/{invoice}/post:
     parameters: [{ $ref: '#/components/parameters/invoice' }]
-    post: { tags: [Sales], summary: Post a draft / repost an invoice, responses: { '200': {$ref: '#/components/responses/Invoice'}, '404': {$ref: '#/components/responses/NotFound'}, '409': {$ref: '#/components/responses/Conflict'}, '422': {$ref: '#/components/responses/ValidationError'}, '423': {$ref: '#/components/responses/Locked'}, '500': {$ref: '#/components/responses/InternalError'} } }
+    post: { tags: [Sales], summary: Post a draft invoice, responses: { '200': {$ref: '#/components/responses/Invoice'}, '404': {$ref: '#/components/responses/NotFound'}, '409': {$ref: '#/components/responses/Conflict'}, '422': {$ref: '#/components/responses/ValidationError'}, '423': {$ref: '#/components/responses/Locked'}, '500': {$ref: '#/components/responses/InternalError'} } }
   /invoices/{invoice}/refund:
     parameters: [{ $ref: '#/components/parameters/invoice' }]
     post: { tags: [Sales], summary: Refund a customer's overpayment from an invoice, description: 'Records and posts a refund (money out) of a payment''s unapplied credit — e.g. a customer who paid twice — as a negative customer receipt (DR Accounts Receivable, CR the deposit account), with no credit memo. refunded_receipt_id is the payment holding the credit; it must be a posted, home-currency payment by the invoice''s customer, and the amount cannot exceed its unapplied credit. The invoice itself is unchanged; it lists the refund. Only a posted, partly paid or paid invoice can issue a refund. 423 while the invoice or the payment is being edited in the web app. Returns the receipt.', requestBody: {$ref: '#/components/requestBodies/InvoiceRefund'}, responses: { '201': {$ref: '#/components/responses/Receipt'}, '404': {$ref: '#/components/responses/NotFound'}, '409': {$ref: '#/components/responses/Conflict'}, '422': {$ref: '#/components/responses/ValidationError'}, '423': {$ref: '#/components/responses/Locked'}, '500': {$ref: '#/components/responses/InternalError'} } }
@@ -192,8 +192,8 @@ paths:
   /receipts/{receipt}:
     parameters: [{ $ref: '#/components/parameters/receipt' }]
     get: { tags: [Sales], summary: Get a receipt, responses: { '200': {$ref: '#/components/responses/Receipt'}, '404': {$ref: '#/components/responses/NotFound'}, '500': {$ref: '#/components/responses/InternalError'} } }
-    patch: { tags: [Sales], summary: Update / repost a receipt, description: "Send the full header and the complete applications list — the list replaces what is stored, so omitting an application unapplies it.", requestBody: {$ref: '#/components/requestBodies/Receipt'}, responses: { '200': {$ref: '#/components/responses/Receipt'}, '404': {$ref: '#/components/responses/NotFound'}, '409': {$ref: '#/components/responses/Conflict'}, '422': {$ref: '#/components/responses/ValidationError'}, '423': {$ref: '#/components/responses/Locked'}, '500': {$ref: '#/components/responses/InternalError'} } }
-    delete: { tags: [Sales], summary: Void a posted receipt or delete a draft, responses: { '200': {$ref: '#/components/responses/Receipt'}, '204': {description: Draft deleted.}, '404': {$ref: '#/components/responses/NotFound'}, '409': {$ref: '#/components/responses/Conflict'}, '423': {$ref: '#/components/responses/Locked'}, '500': {$ref: '#/components/responses/InternalError'} } }
+    patch: { tags: [Sales], summary: Update a draft receipt, description: "Send the full header and the complete applications list — the list replaces what is stored.", requestBody: {$ref: '#/components/requestBodies/Receipt'}, responses: { '200': {$ref: '#/components/responses/Receipt'}, '404': {$ref: '#/components/responses/NotFound'}, '409': {$ref: '#/components/responses/Conflict'}, '422': {$ref: '#/components/responses/ValidationError'}, '423': {$ref: '#/components/responses/Locked'}, '500': {$ref: '#/components/responses/InternalError'} } }
+    delete: { $ref: '#/components/x-ops/resourceDelete', tags: [Sales], summary: Delete a draft receipt (409 after posting) }
   /receipts/{receipt}/post:
     parameters: [{ $ref: '#/components/parameters/receipt' }]
     post: { tags: [Sales], summary: Post a draft receipt, responses: { '200': {$ref: '#/components/responses/Receipt'}, '404': {$ref: '#/components/responses/NotFound'}, '409': {$ref: '#/components/responses/Conflict'}, '422': {$ref: '#/components/responses/ValidationError'}, '423': {$ref: '#/components/responses/Locked'}, '500': {$ref: '#/components/responses/InternalError'} } }
@@ -221,8 +221,8 @@ paths:
   /credit-memos/{creditMemo}:
     parameters: [{ $ref: '#/components/parameters/creditMemo' }]
     get: { tags: [Sales], summary: Get a credit memo, responses: { '200': {$ref: '#/components/responses/CreditMemo'}, '404': {$ref: '#/components/responses/NotFound'}, '500': {$ref: '#/components/responses/InternalError'} } }
-    patch: { tags: [Sales], summary: Update / repost a credit memo, requestBody: {$ref: '#/components/requestBodies/CreditMemo'}, responses: { '200': {$ref: '#/components/responses/CreditMemo'}, '404': {$ref: '#/components/responses/NotFound'}, '409': {$ref: '#/components/responses/Conflict'}, '422': {$ref: '#/components/responses/ValidationError'}, '423': {$ref: '#/components/responses/Locked'}, '500': {$ref: '#/components/responses/InternalError'} } }
-    delete: { tags: [Sales], summary: Void a posted credit memo or delete a draft, responses: { '200': {$ref: '#/components/responses/CreditMemo'}, '204': {description: Draft deleted.}, '404': {$ref: '#/components/responses/NotFound'}, '409': {$ref: '#/components/responses/Conflict'}, '423': {$ref: '#/components/responses/Locked'}, '500': {$ref: '#/components/responses/InternalError'} } }
+    patch: { tags: [Sales], summary: Update a draft credit memo, requestBody: {$ref: '#/components/requestBodies/CreditMemo'}, responses: { '200': {$ref: '#/components/responses/CreditMemo'}, '404': {$ref: '#/components/responses/NotFound'}, '409': {$ref: '#/components/responses/Conflict'}, '422': {$ref: '#/components/responses/ValidationError'}, '423': {$ref: '#/components/responses/Locked'}, '500': {$ref: '#/components/responses/InternalError'} } }
+    delete: { $ref: '#/components/x-ops/resourceDelete', tags: [Sales], summary: Delete a draft credit memo (409 after posting) }
   /credit-memos/{creditMemo}/post:
     parameters: [{ $ref: '#/components/parameters/creditMemo' }]
     post: { tags: [Sales], summary: Post a draft credit memo, responses: { '200': {$ref: '#/components/responses/CreditMemo'}, '404': {$ref: '#/components/responses/NotFound'}, '409': {$ref: '#/components/responses/Conflict'}, '422': {$ref: '#/components/responses/ValidationError'}, '423': {$ref: '#/components/responses/Locked'}, '500': {$ref: '#/components/responses/InternalError'} } }
@@ -273,8 +273,8 @@ paths:
   /bills/{bill}:
     parameters: [{ $ref: '#/components/parameters/bill' }]
     get: { tags: [Purchasing], summary: Get a bill, responses: { '200': {$ref: '#/components/responses/Bill'}, '404': {$ref: '#/components/responses/NotFound'}, '500': {$ref: '#/components/responses/InternalError'} } }
-    patch: { tags: [Purchasing], summary: Update / repost a bill, requestBody: {$ref: '#/components/requestBodies/Bill'}, responses: { '200': {$ref: '#/components/responses/Bill'}, '404': {$ref: '#/components/responses/NotFound'}, '409': {$ref: '#/components/responses/Conflict'}, '422': {$ref: '#/components/responses/ValidationError'}, '423': {$ref: '#/components/responses/Locked'}, '500': {$ref: '#/components/responses/InternalError'} } }
-    delete: { tags: [Purchasing], summary: Void a posted bill or delete a draft, responses: { '200': {$ref: '#/components/responses/Bill'}, '204': {description: Draft deleted.}, '404': {$ref: '#/components/responses/NotFound'}, '409': {$ref: '#/components/responses/Conflict'}, '423': {$ref: '#/components/responses/Locked'}, '500': {$ref: '#/components/responses/InternalError'} } }
+    patch: { tags: [Purchasing], summary: Update a draft bill, requestBody: {$ref: '#/components/requestBodies/Bill'}, responses: { '200': {$ref: '#/components/responses/Bill'}, '404': {$ref: '#/components/responses/NotFound'}, '409': {$ref: '#/components/responses/Conflict'}, '422': {$ref: '#/components/responses/ValidationError'}, '423': {$ref: '#/components/responses/Locked'}, '500': {$ref: '#/components/responses/InternalError'} } }
+    delete: { $ref: '#/components/x-ops/resourceDelete', tags: [Purchasing], summary: Delete a draft bill (409 after posting) }
   /bills/{bill}/post:
     parameters: [{ $ref: '#/components/parameters/bill' }]
     post: { tags: [Purchasing], summary: Post a draft bill, responses: { '200': {$ref: '#/components/responses/Bill'}, '404': {$ref: '#/components/responses/NotFound'}, '409': {$ref: '#/components/responses/Conflict'}, '422': {$ref: '#/components/responses/ValidationError'}, '423': {$ref: '#/components/responses/Locked'}, '500': {$ref: '#/components/responses/InternalError'} } }
@@ -302,8 +302,8 @@ paths:
   /bill-payments/{billPayment}:
     parameters: [{ $ref: '#/components/parameters/billPayment' }]
     get: { tags: [Purchasing], summary: Get a bill payment, responses: { '200': {$ref: '#/components/responses/BillPayment'}, '404': {$ref: '#/components/responses/NotFound'}, '500': {$ref: '#/components/responses/InternalError'} } }
-    patch: { tags: [Purchasing], summary: Update / repost a bill payment, description: "Send the full header and the complete applications list — the list replaces what is stored.", requestBody: {$ref: '#/components/requestBodies/BillPayment'}, responses: { '200': {$ref: '#/components/responses/BillPayment'}, '404': {$ref: '#/components/responses/NotFound'}, '409': {$ref: '#/components/responses/Conflict'}, '422': {$ref: '#/components/responses/ValidationError'}, '423': {$ref: '#/components/responses/Locked'}, '500': {$ref: '#/components/responses/InternalError'} } }
-    delete: { tags: [Purchasing], summary: Void a posted bill payment or delete a draft, responses: { '200': {$ref: '#/components/responses/BillPayment'}, '204': {description: Draft deleted.}, '404': {$ref: '#/components/responses/NotFound'}, '409': {$ref: '#/components/responses/Conflict'}, '423': {$ref: '#/components/responses/Locked'}, '500': {$ref: '#/components/responses/InternalError'} } }
+    patch: { tags: [Purchasing], summary: Update a draft bill payment, description: "Send the full header and the complete applications list — the list replaces what is stored.", requestBody: {$ref: '#/components/requestBodies/BillPayment'}, responses: { '200': {$ref: '#/components/responses/BillPayment'}, '404': {$ref: '#/components/responses/NotFound'}, '409': {$ref: '#/components/responses/Conflict'}, '422': {$ref: '#/components/responses/ValidationError'}, '423': {$ref: '#/components/responses/Locked'}, '500': {$ref: '#/components/responses/InternalError'} } }
+    delete: { $ref: '#/components/x-ops/resourceDelete', tags: [Purchasing], summary: Delete a draft bill payment (409 after posting) }
   /bill-payments/{billPayment}/post:
     parameters: [{ $ref: '#/components/parameters/billPayment' }]
     post: { tags: [Purchasing], summary: Post a draft bill payment, responses: { '200': {$ref: '#/components/responses/BillPayment'}, '404': {$ref: '#/components/responses/NotFound'}, '409': {$ref: '#/components/responses/Conflict'}, '422': {$ref: '#/components/responses/ValidationError'}, '423': {$ref: '#/components/responses/Locked'}, '500': {$ref: '#/components/responses/InternalError'} } }
@@ -334,12 +334,8 @@ paths:
     get: { tags: [Banking], summary: Get a cheque, responses: { '200': {$ref: '#/components/responses/Cheque'}, '404': {$ref: '#/components/responses/NotFound'}, '500': {$ref: '#/components/responses/InternalError'} } }
     patch:
       tags: [Banking]
-      summary: Update a cheque (a posted one is reposted in place)
-      description: >
-        A draft is rebuilt and stays a draft. A posted cheque is rebuilt and its
-        journal entry reposted in place, keeping the same journal_entry_id; the
-        Accounts Receivable / Payable contact rule on lines is enforced on that
-        repost. A voided cheque cannot be edited (409).
+      summary: Update a draft cheque
+      description: A draft stays a draft. Posted or voided cheques cannot be edited (409).
       requestBody: { $ref: '#/components/requestBodies/Cheque' }
       responses:
         '200': { $ref: '#/components/responses/Cheque' }
@@ -348,10 +344,10 @@ paths:
         '422': { $ref: '#/components/responses/ValidationError' }
         '423': { $ref: '#/components/responses/Locked' }
         '500': { $ref: '#/components/responses/InternalError' }
-    delete: { tags: [Banking], summary: Void a posted cheque or delete a draft, responses: { '200': {$ref: '#/components/responses/Cheque'}, '204': {description: Draft deleted.}, '404': {$ref: '#/components/responses/NotFound'}, '409': {$ref: '#/components/responses/Conflict'}, '423': {$ref: '#/components/responses/Locked'}, '500': {$ref: '#/components/responses/InternalError'} } }
+    delete: { $ref: '#/components/x-ops/resourceDelete', tags: [Banking], summary: Delete a draft cheque (409 after posting) }
   /cheques/{cheque}/post:
     parameters: [{ $ref: '#/components/parameters/cheque' }]
-    post: { tags: [Banking], summary: Post a draft cheque (409 if already posted — edit it with PATCH instead), responses: { '200': {$ref: '#/components/responses/Cheque'}, '404': {$ref: '#/components/responses/NotFound'}, '409': {$ref: '#/components/responses/Conflict'}, '422': {$ref: '#/components/responses/ValidationError'}, '423': {$ref: '#/components/responses/Locked'}, '500': {$ref: '#/components/responses/InternalError'} } }
+    post: { tags: [Banking], summary: Post a draft cheque, responses: { '200': {$ref: '#/components/responses/Cheque'}, '404': {$ref: '#/components/responses/NotFound'}, '409': {$ref: '#/components/responses/Conflict'}, '422': {$ref: '#/components/responses/ValidationError'}, '423': {$ref: '#/components/responses/Locked'}, '500': {$ref: '#/components/responses/InternalError'} } }
 
   /deposits:
     get:
@@ -376,8 +372,8 @@ paths:
   /deposits/{deposit}:
     parameters: [{ $ref: '#/components/parameters/deposit' }]
     get: { tags: [Banking], summary: Get a deposit, responses: { '200': {$ref: '#/components/responses/Deposit'}, '404': {$ref: '#/components/responses/NotFound'}, '500': {$ref: '#/components/responses/InternalError'} } }
-    patch: { tags: [Banking], summary: Update a deposit (a posted one is reposted in place), requestBody: {$ref: '#/components/requestBodies/Deposit'}, responses: { '200': {$ref: '#/components/responses/Deposit'}, '404': {$ref: '#/components/responses/NotFound'}, '409': {$ref: '#/components/responses/Conflict'}, '422': {$ref: '#/components/responses/ValidationError'}, '423': {$ref: '#/components/responses/Locked'}, '500': {$ref: '#/components/responses/InternalError'} } }
-    delete: { tags: [Banking], summary: Void a posted deposit or delete a draft, responses: { '200': {$ref: '#/components/responses/Deposit'}, '204': {description: Draft deleted.}, '404': {$ref: '#/components/responses/NotFound'}, '409': {$ref: '#/components/responses/Conflict'}, '423': {$ref: '#/components/responses/Locked'}, '500': {$ref: '#/components/responses/InternalError'} } }
+    patch: { tags: [Banking], summary: Update a draft deposit, requestBody: {$ref: '#/components/requestBodies/Deposit'}, responses: { '200': {$ref: '#/components/responses/Deposit'}, '404': {$ref: '#/components/responses/NotFound'}, '409': {$ref: '#/components/responses/Conflict'}, '422': {$ref: '#/components/responses/ValidationError'}, '423': {$ref: '#/components/responses/Locked'}, '500': {$ref: '#/components/responses/InternalError'} } }
+    delete: { $ref: '#/components/x-ops/resourceDelete', tags: [Banking], summary: Delete a draft deposit (409 after posting) }
   /deposits/{deposit}/post:
     parameters: [{ $ref: '#/components/parameters/deposit' }]
     post: { tags: [Banking], summary: Post a draft deposit, responses: { '200': {$ref: '#/components/responses/Deposit'}, '404': {$ref: '#/components/responses/NotFound'}, '409': {$ref: '#/components/responses/Conflict'}, '422': {$ref: '#/components/responses/ValidationError'}, '423': {$ref: '#/components/responses/Locked'}, '500': {$ref: '#/components/responses/InternalError'} } }
@@ -503,8 +499,8 @@ paths:
   /journal-entries/{journalEntry}:
     parameters: [{ $ref: '#/components/parameters/journalEntry' }]
     get: { tags: [Accounting], summary: Get a journal entry, responses: { '200': {$ref: '#/components/responses/JournalEntry'}, '404': {$ref: '#/components/responses/NotFound'}, '500': {$ref: '#/components/responses/InternalError'} } }
-    patch: { tags: [Accounting], summary: Update a draft / amend a posted entry, requestBody: {$ref: '#/components/requestBodies/JournalEntry'}, responses: { '200': {$ref: '#/components/responses/JournalEntry'}, '404': {$ref: '#/components/responses/NotFound'}, '409': {$ref: '#/components/responses/Conflict'}, '422': {$ref: '#/components/responses/ValidationError'}, '423': {$ref: '#/components/responses/Locked'}, '500': {$ref: '#/components/responses/InternalError'} } }
-    delete: { tags: [Accounting], summary: Void a posted entry or delete a draft, responses: { '200': {$ref: '#/components/responses/JournalEntry'}, '204': {description: Draft deleted.}, '404': {$ref: '#/components/responses/NotFound'}, '409': {$ref: '#/components/responses/Conflict'}, '423': {$ref: '#/components/responses/Locked'}, '500': {$ref: '#/components/responses/InternalError'} } }
+    patch: { tags: [Accounting], summary: Update a draft journal entry, requestBody: {$ref: '#/components/requestBodies/JournalEntry'}, responses: { '200': {$ref: '#/components/responses/JournalEntry'}, '404': {$ref: '#/components/responses/NotFound'}, '409': {$ref: '#/components/responses/Conflict'}, '422': {$ref: '#/components/responses/ValidationError'}, '423': {$ref: '#/components/responses/Locked'}, '500': {$ref: '#/components/responses/InternalError'} } }
+    delete: { $ref: '#/components/x-ops/resourceDelete', tags: [Accounting], summary: Delete a draft journal entry (409 after posting) }
   /journal-entries/{journalEntry}/post:
     parameters: [{ $ref: '#/components/parameters/journalEntry' }]
     post: { tags: [Accounting], summary: Post a draft journal entry, responses: { '200': {$ref: '#/components/responses/JournalEntry'}, '404': {$ref: '#/components/responses/NotFound'}, '409': {$ref: '#/components/responses/Conflict'}, '422': {$ref: '#/components/responses/ValidationError'}, '423': {$ref: '#/components/responses/Locked'}, '500': {$ref: '#/components/responses/InternalError'} } }
@@ -1111,7 +1107,7 @@ components:
         applications:
           type: array
           maxItems: 1000
-          description: "Invoices this receipt pays. The sum may not exceed amount_cents and every invoice must belong to contact_id. On create the invoice must be posted or partial; on update paid is also accepted (the receipt being edited may already have driven it to paid)."
+          description: "Invoices this receipt pays. The sum may not exceed amount_cents and every invoice must belong to contact_id. On create the invoice must be posted or partial; applications cannot exceed the outstanding balance."
           items:
             type: object
             required: [invoice_id, amount_cents]
@@ -1249,7 +1245,7 @@ components:
         applications:
           type: array
           maxItems: 1000
-          description: "Bills this payment settles. The sum may not exceed amount_cents; each bill must belong to contact_id, be of payment_type and be open (posted or partial; paid is also accepted on update)."
+          description: "Bills this payment settles. The sum may not exceed amount_cents; each bill must belong to contact_id, be of payment_type and be open (posted or partial). Applications cannot exceed the outstanding balance."
           items:
             type: object
             required: [bill_id, amount_cents]

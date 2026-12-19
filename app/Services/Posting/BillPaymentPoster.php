@@ -7,21 +7,18 @@ use App\Enums\AuditAction;
 use App\Enums\BillPaymentStatus;
 use App\Enums\BillStatus;
 use App\Enums\BillType;
-use App\Exceptions\Posting\AlreadyPostedException;
 use App\Exceptions\Posting\PeriodLockedException;
+use App\Exceptions\Posting\PostedRecordLockedException;
 use App\Exceptions\Posting\PostingValidationException;
-use App\Exceptions\Posting\UnbalancedJournalException;
 use App\Models\Account;
 use App\Models\Bill;
 use App\Models\BillPayment;
 use App\Models\BillPaymentApplication;
-use App\Models\Contact;
 use App\Models\JournalEntry;
 use App\Scopes\CompanyScope;
 use App\Services\Audit\AccountingAuditRecorder;
 use App\Services\Audit\AuditMute;
 use App\Services\Currency\ExchangeRateService;
-use App\Services\Reconciliation\BankReconciliationLockGuard;
 use App\Support\Banking\BankLineMemo;
 use App\Support\Currency;
 use App\Support\Money;
@@ -46,17 +43,13 @@ class BillPaymentPoster
         protected AccountingAuditRecorder $auditRecorder,
         protected ControlAccountResolver $controlAccounts,
         protected ExchangeRateService $exchangeRates,
-        protected BankReconciliationLockGuard $reconciliationLockGuard,
     ) {}
 
     public function post(BillPayment $payment): JournalEntry
     {
         return DB::transaction(fn () => AuditMute::silence(function () use ($payment) {
-            $payment->loadMissing('applications.bill', 'contact', 'company');
-
-            if ($payment->journal_entry_id) {
-                throw AlreadyPostedException::for((int) $payment->journal_entry_id);
-            }
+            PostingGuard::lockDraft($payment);
+            $payment->load('applications.bill', 'contact', 'company');
 
             if ($payment->company->isLockedFor(CarbonImmutable::parse($payment->payment_date))) {
                 throw PeriodLockedException::for(
@@ -125,126 +118,9 @@ class BillPaymentPoster
         }));
     }
 
-    /**
-     * Re-post a posted bill payment in place after the user edits it.
-     * GL is updated atomically; bill amount_paid/status is recomputed from
-     * all live applications across receipts so it stays in sync no matter
-     * what changes in this payment's applications.
-     */
     public function repost(BillPayment $payment): JournalEntry
     {
-        return DB::transaction(fn () => AuditMute::silence(function () use ($payment) {
-            $payment->loadMissing('applications.bill', 'contact', 'company', 'journalEntry.lines');
-
-            if (! $payment->journal_entry_id) {
-                throw new RuntimeException('Payment has not been posted yet — call post() instead.');
-            }
-
-            if ($payment->status === BillPaymentStatus::Void) {
-                throw new RuntimeException('Cannot repost a voided payment.');
-            }
-
-            $entry = $payment->journalEntry;
-            $journalBefore = AccountingAuditRecorder::snapshotJournalEntry($entry);
-            $lockDate = $payment->company->lock_date;
-
-            $originalEntryDate = CarbonImmutable::parse($entry->entry_date);
-            $newEntryDate = CarbonImmutable::parse($payment->payment_date);
-
-            if ($payment->company->isLockedFor($originalEntryDate)) {
-                throw PeriodLockedException::for($originalEntryDate, CarbonImmutable::parse($lockDate));
-            }
-
-            if ($payment->company->isLockedFor($newEntryDate)) {
-                throw PeriodLockedException::for($newEntryDate, CarbonImmutable::parse($lockDate));
-            }
-
-            if ((int) $payment->amount_cents <= 0) {
-                throw new RuntimeException('Payment amount must be positive.');
-            }
-
-            $totalApplied = (int) $payment->applications->sum('amount_cents');
-
-            if ($totalApplied > (int) $payment->amount_cents) {
-                throw new RuntimeException('Applied amount exceeds payment total.');
-            }
-
-            // Every bill whose paid amount this edit can change: the ones the
-            // payment applies to now, plus the ones it applied to before
-            // SaveBillPayment rewrote the rows (remembered on the instance).
-            $touchedBillIds = array_values(array_unique(array_map('intval', array_merge(
-                $payment->applications->pluck('bill_id')->all(),
-                $payment->previousApplicationBillIds(),
-            ))));
-
-            // The rebuild deletes and rewrites every line, so refuse it if a
-            // completed reconciliation has claimed one of them.
-            $this->reconciliationLockGuard->ensureLinesNotReconciled((int) $payment->company_id, $entry->lines);
-
-            $oldAccountIds = $entry->lines->pluck('account_id')->all();
-
-            $control = $this->controlAccount($payment);
-
-            $entry->forceFill([
-                'entry_date' => $payment->payment_date,
-                'memo' => 'Payment '.$payment->payment_no.' — '.$payment->contact->display_name,
-            ])->save();
-
-            $entry->lines()->delete();
-
-            $this->buildPaymentLines($entry, $payment, $control);
-
-            $entry->refresh();
-
-            if (! $entry->isBalanced()) {
-                throw UnbalancedJournalException::from(
-                    $entry->totalDebitsCents(),
-                    $entry->totalCreditsCents(),
-                );
-            }
-
-            $this->journalPoster->ensureLineAccountsInCompany($entry);
-
-            $newAccountIds = $entry->lines->pluck('account_id')->all();
-            foreach (array_unique(array_merge($oldAccountIds, $newAccountIds)) as $id) {
-                Account::withoutGlobalScopes()->find($id)?->recomputeBalance();
-            }
-
-            // Recompute each touched bill's amount_paid from the canonical
-            // ledger of live applications across ALL posted payments.
-            foreach ($touchedBillIds as $billId) {
-                $bill = Bill::withoutGlobalScopes()->find($billId);
-                if (! $bill) {
-                    continue;
-                }
-                $this->recomputeBillPaidFromAllPayments($bill);
-            }
-
-            // Safety net for anything the explicit list missed.
-            $this->recomputeDriftedBillsForContacts((int) $payment->company_id, [(int) $payment->contact_id, $payment->previousContactId()]);
-
-            $payment->contact->recomputeApBalance();
-            if ($payment->previousContactId() !== null && $payment->previousContactId() !== (int) $payment->contact_id) {
-                Contact::withoutGlobalScopes()->find($payment->previousContactId())?->recomputeApBalance();
-            }
-
-            $entry = $entry->fresh();
-
-            $this->auditRecorder->record(
-                (int) $payment->company_id,
-                AuditAction::BillPaymentReposted,
-                $payment,
-                [
-                    'payment_no' => $payment->payment_no,
-                    'amount_cents' => (int) $payment->amount_cents,
-                    'journal_before' => $journalBefore,
-                    'journal_after' => AccountingAuditRecorder::snapshotJournalEntry($entry),
-                ],
-                $entry,
-            );
-
-            return $entry;
-        }));
+        throw new PostedRecordLockedException;
     }
 
     /**
@@ -333,8 +209,7 @@ class BillPaymentPoster
      * its total, less any balance reconciled away, less what OTHER posted
      * payments already pay — the larger of the ledger's figure and the cached
      * paid amount's, as {@see ReceiptPoster::openBalancesFor()} explains. The
-     * payment's own live application counts as open: it is what an edit may
-     * re-apply.
+     * payment's own application is excluded from the paid total.
      *
      * @param  iterable<Bill>  $bills
      * @return array<int, int>
@@ -515,8 +390,8 @@ class BillPaymentPoster
             $this->journalPoster->void($payment->journalEntry, $voidDate, "Void of payment {$payment->payment_no}");
 
             // Void first, then recompute each applied bill from the ledger of
-            // live applications — the same canonical formula repost() and
-            // integrity:check use.
+            // live applications — the same canonical formula
+            // integrity:check uses.
             $payment->forceFill([
                 'status' => BillPaymentStatus::Void,
                 'voided_at' => now(),

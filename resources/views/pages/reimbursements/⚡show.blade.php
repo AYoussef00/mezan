@@ -1,14 +1,17 @@
 <?php
 
 use App\Enums\BillStatus;
+use App\Exceptions\Posting\PostedRecordLockedException;
 use App\Livewire\Attributes\GuardsEditLock;
 use App\Livewire\Concerns\ShowsEditLock;
 use App\Models\Bill;
 use App\Models\Company;
 use App\Services\Posting\BillPoster;
+use App\Services\Posting\PostingGuard;
 use App\Support\Tax\LineTaxBreakdown;
 use Flux\Flux;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
@@ -48,14 +51,17 @@ new #[Title('Reimbursement')] class extends Component {
     #[GuardsEditLock]
     public function deleteDraft(): void
     {
-        if ($this->bill->journal_entry_id) {
-            Flux::toast(variant: 'danger', text: __('A posted reimbursement cannot be deleted. Void it instead.'));
+        try {
+            DB::transaction(function (): void {
+                PostingGuard::lockDraft($this->bill);
+                $this->bill->lines()->delete();
+                $this->bill->delete();
+            });
+        } catch (PostedRecordLockedException $e) {
+            Flux::toast(variant: 'danger', text: $e->getMessage());
 
             return;
         }
-
-        $this->bill->lines()->delete();
-        $this->bill->delete();
 
         Flux::toast(variant: 'success', text: __('Draft deleted.'));
         $this->redirectRoute('reimbursements.index', ['company' => $this->company->slug], navigate: true);
@@ -64,6 +70,12 @@ new #[Title('Reimbursement')] class extends Component {
 
 <section class="w-full">
     <x-edit-lock.banner :lock="$this->editLockBanner" />
+    @php
+        $isDraft = $bill->status === BillStatus::Draft && $bill->journal_entry_id === null && $bill->posted_at === null;
+    @endphp
+    @unless ($isDraft)
+        <x-posted-document-lock />
+    @endunless
 
     <div class="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
@@ -109,7 +121,7 @@ new #[Title('Reimbursement')] class extends Component {
                     <flux:menu.item icon="printer" :href="route('reimbursements.print', ['company' => $company->slug, 'bill' => $bill->id])" target="_blank" data-test="print-reimbursement-button">
                         {{ __('Print') }}
                     </flux:menu.item>
-                    @if ($bill->status !== BillStatus::Void)
+                    @if ($isDraft)
                         <flux:menu.item icon="pencil" :href="route('reimbursements.edit', ['company' => $company->slug, 'bill' => $bill->id])" wire:navigate data-test="edit-reimbursement-button">
                             {{ __('Edit') }}
                         </flux:menu.item>
@@ -119,7 +131,7 @@ new #[Title('Reimbursement')] class extends Component {
                         <flux:menu.item icon="x-circle" variant="danger" wire:click="void" wire:confirm="{{ __('Void this reimbursement?') }}" data-test="void-reimbursement-button">
                             {{ __('Void') }}
                         </flux:menu.item>
-                    @elseif ($bill->status === BillStatus::Draft)
+                    @elseif ($isDraft)
                         <flux:menu.separator />
                         <flux:menu.item icon="trash" variant="danger" wire:click="deleteDraft" wire:confirm="{{ __('Delete this draft reimbursement?') }}" data-test="delete-reimbursement-button">
                             {{ __('Delete draft') }}

@@ -22,6 +22,7 @@ use App\Models\User;
 use App\Services\Posting\JournalPoster;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Tests\Feature\Accounting\PostedLedger;
 
 beforeEach(function () {
     $this->user = User::factory()->create();
@@ -56,7 +57,7 @@ function mergeContactsGuardMessage(Contact $loser, Contact $survivor): string
     test()->fail('Expected the merge to be blocked by a guard, but it succeeded.');
 }
 
-it('merges a duplicate vendor: documents, GL lines and attachments repoint, roles union, balances recompute', function () {
+it('moves draft references but rejects the entire contact merge after posting', function (bool $posted) {
     $loser = Contact::factory()->vendor()->create([
         'display_name' => 'Acme Supplies Inc.',
         'tax_number' => '123456789RT0001',
@@ -91,7 +92,6 @@ it('merges a duplicate vendor: documents, GL lines and attachments repoint, role
             ['account_id' => $this->ap->id, 'debit_cents' => 0, 'credit_cents' => 7000, 'contact_id' => $loser->id],
         ],
     ]);
-    app(JournalPoster::class)->post($entry);
 
     $attachment = Attachment::create([
         'attachable_type' => (new Contact)->getMorphClass(),
@@ -103,6 +103,17 @@ it('merges a duplicate vendor: documents, GL lines and attachments repoint, role
         'size_bytes' => 100,
         'uploaded_by_id' => $this->user->id,
     ]);
+
+    if ($posted) {
+        app(JournalPoster::class)->post($entry);
+        $before = PostedLedger::snapshot();
+        expect(mergeContactsGuardMessage($loser, $survivor))->toContain('posted')
+            ->and(PostedLedger::snapshot())->toBe($before)
+            ->and($attachment->fresh()->attachable_id)->toBe($loser->id)
+            ->and($loser->fresh()->trashed())->toBeFalse();
+
+        return;
+    }
 
     $result = app(MergeContacts::class)->handle($loser, $survivor);
 
@@ -119,15 +130,15 @@ it('merges a duplicate vendor: documents, GL lines and attachments repoint, role
         ->and($survivor->is_vendor)->toBeTrue()
         ->and($survivor->tax_number)->toBe('123456789RT0001')
         ->and((bool) $survivor->track_t4a)->toBeTrue()
-        ->and((int) $survivor->ar_balance_cents)->toBe(5000)
-        ->and((int) $survivor->ap_balance_cents)->toBe(7000);
+        ->and((int) $survivor->ar_balance_cents)->toBe(0)
+        ->and((int) $survivor->ap_balance_cents)->toBe(0);
 
     $trashed = Contact::withTrashed()->find($loser->id);
     expect($trashed->trashed())->toBeTrue()
         ->and($trashed->is_active)->toBeFalse()
         ->and((int) $trashed->ar_balance_cents)->toBe(0)
         ->and((int) $trashed->ap_balance_cents)->toBe(0);
-});
+})->with([false, true]);
 
 it('writes two contact.merged audit rows and leaves the loser\'s old audit rows untouched', function () {
     $loser = Contact::factory()->vendor()->create(['display_name' => 'Dup Vendor']);

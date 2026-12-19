@@ -10,8 +10,10 @@ use App\Models\Contact;
 use App\Models\JournalLine;
 use App\Models\TaxCode;
 use App\Models\User;
+use App\Services\Posting\ChequePoster;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
+use Tests\Feature\Accounting\PostedLedger;
 
 /**
  * A cheque line coded to Accounts Receivable / Payable carries no sales tax:
@@ -246,8 +248,7 @@ it('still taxes an ordinary expense cheque line', function () {
 it('reports a cheque already posted with tax on a control-account line', function () {
     $customer = Contact::factory()->customer()->create(['company_id' => $this->company->id]);
 
-    // Post a clean AR refund, then force the bad tax back onto the stored line
-    // the way a pre-rule cheque would carry it.
+    // A clean AR refund cannot be rewritten to add tax.
     chequeTaxForm()
         ->set('payee_contact_id', $customer->id)
         ->set('lines.0.account_id', $this->ar->id)
@@ -261,7 +262,24 @@ it('reports a cheque already posted with tax on a control-account line', functio
     $this->artisan('integrity:check', ['company' => $this->company->id, '--no-alert' => true])
         ->assertExitCode(0);
 
-    $cheque->lines()->firstOrFail()->update(['tax_code_id' => $this->gst->id, 'tax_cents' => 1495]);
+    PostedLedger::assertLocked(fn () => $cheque->lines()->sole()->update(['tax_code_id' => $this->gst->id, 'tax_cents' => 1495]));
+
+    // Build a separate pre-rule cheque with the historical tax already present.
+    $legacy = Cheque::create([
+        'bank_account_id' => $this->bank->id,
+        'cheque_no' => 'LEGACY-TAX',
+        'cheque_date' => now()->toDateString(),
+        'payee_contact_id' => $customer->id,
+    ]);
+    $legacy->lines()->create([
+        'account_id' => $this->ar->id,
+        'contact_id' => $customer->id,
+        'amount_cents' => 29900,
+        'tax_code_id' => $this->gst->id,
+        'tax_cents' => 1495,
+        'line_order' => 0,
+    ]);
+    app(ChequePoster::class)->post($legacy);
 
     $this->artisan('integrity:check', ['company' => $this->company->id, '--no-alert' => true])
         ->expectsOutputToContain('carries sales tax on an Accounts Receivable / Payable line')

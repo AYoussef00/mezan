@@ -9,6 +9,7 @@ use App\Models\JournalEntry;
 use App\Services\Migration\ContactLinkBackfiller;
 use App\Services\Posting\JournalPoster;
 use Carbon\CarbonImmutable;
+use Tests\Feature\Accounting\PostedLedger;
 
 beforeEach(function () {
     $this->company = Company::factory()->create();
@@ -22,7 +23,7 @@ afterEach(function () {
 /**
  * Build a posted invoice whose AR journal line is left untagged — the import drift this fixes.
  */
-function driftedInvoice(Company $company, Contact $customer): array
+function driftedInvoice(Company $company, Contact $customer, ?Contact $tag = null): array
 {
     $ar = Account::query()->where('subtype', AccountSubtype::AccountsReceivable->value)->first();
     $income = Account::query()->where('subtype', AccountSubtype::Income->value)->first();
@@ -41,27 +42,29 @@ function driftedInvoice(Company $company, Contact $customer): array
         'entry_no' => 'JE-DRIFT-'.$customer->id,
         'entry_date' => $invoice->invoice_date,
         'memo' => 'Invoice',
+        'source_type' => Invoice::class, 'source_id' => $invoice->id,
     ]);
-    $entry->lines()->create(['account_id' => $ar->id, 'debit_cents' => 5000, 'credit_cents' => 0, 'line_order' => 0]); // untagged
+    $entry->lines()->create(['account_id' => $ar->id, 'contact_id' => $tag?->id, 'debit_cents' => 5000, 'credit_cents' => 0, 'line_order' => 0]);
     $entry->lines()->create(['account_id' => $income->id, 'debit_cents' => 0, 'credit_cents' => 5000, 'line_order' => 1]);
     app(JournalPoster::class)->post($entry);
-
-    // Reconstruction links the entry to the document but the AR line never got the customer.
-    $entry->forceFill(['source_type' => Invoice::class, 'source_id' => $invoice->id])->save();
 
     return [$invoice, $entry, $ar];
 }
 
-it('tags an untagged AR control line from its source invoice', function () {
+it('reports an untagged AR control line without changing posted attribution', function () {
     $customer = Contact::create(['company_id' => $this->company->id, 'display_name' => 'Drift Co', 'is_customer' => true]);
     [, $entry, $ar] = driftedInvoice($this->company, $customer);
 
+    $before = PostedLedger::snapshot();
     $result = app(ContactLinkBackfiller::class)->backfill($this->company->id);
-
-    expect($result['updated'])->toBe(1);
+    $this->artisan('migration:backfill-contact-links', ['company' => $this->company->slug])
+        ->expectsOutputToContain('left 1 journal line(s) with missing contact links unchanged')
+        ->assertSuccessful();
+    expect($result)->toBe(['updated' => 0, 'skipped' => 1])
+        ->and(PostedLedger::snapshot())->toBe($before);
 
     $arLine = $entry->lines()->where('account_id', $ar->id)->first();
-    expect((int) $arLine->contact_id)->toBe($customer->id);
+    expect($arLine->contact_id)->toBeNull();
 });
 
 it('is idempotent — a second run changes nothing', function () {
@@ -77,13 +80,10 @@ it('is idempotent — a second run changes nothing', function () {
 it('does not touch lines that already carry a contact', function () {
     $customer = Contact::create(['company_id' => $this->company->id, 'display_name' => 'Drift Co', 'is_customer' => true]);
     $other = Contact::create(['company_id' => $this->company->id, 'display_name' => 'Someone Else', 'is_customer' => true]);
-    [, $entry, $ar] = driftedInvoice($this->company, $customer);
-
-    // Pre-tag the AR line to a different contact; the backfill must leave it alone.
-    $entry->lines()->where('account_id', $ar->id)->update(['contact_id' => $other->id]);
+    [, $entry, $ar] = driftedInvoice($this->company, $customer, $other);
 
     $result = app(ContactLinkBackfiller::class)->backfill($this->company->id);
 
-    expect($result['updated'])->toBe(0);
+    expect($result)->toBe(['updated' => 0, 'skipped' => 0]);
     expect((int) $entry->lines()->where('account_id', $ar->id)->first()->contact_id)->toBe($other->id);
 });

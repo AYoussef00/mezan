@@ -24,7 +24,9 @@ use App\Support\Storage\StorageDisks;
 use Carbon\CarbonImmutable;
 use Flux\Flux;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Computed;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithFileUploads;
@@ -35,6 +37,12 @@ new #[Title('Import from QuickBooks')] class extends Component {
     public Company $company;
 
     public DataMigrationRun $run;
+
+    #[Locked]
+    public ?string $generation = null;
+
+    #[Locked]
+    public ?string $reviewed = null;
 
     public ?\Livewire\Features\SupportFileUploads\TemporaryUploadedFile $upload = null;
 
@@ -101,16 +109,23 @@ new #[Title('Import from QuickBooks')] class extends Component {
             default => null,
         };
 
-        $this->run = $service->startOrResume($company, mode: $mode);
+        $this->setRun($service->startOrResume($company, mode: $mode));
 
         // Repair only a genuinely out-of-range step pointer (e.g. a run saved
         // under a longer step map). In-range numbers stay authoritative; the
         // step map only ever grew, so completion (keyed by step KEY) is safe.
-        if ((int) $this->run->current_step > $this->run->lastStep()) {
-            $this->run->forceFill(['current_step' => $this->run->resolveCurrentStepByKey()])->save();
+        if ($this->run->editable() && (int) $this->run->current_step > $this->run->lastStep()) {
+            $this->setRun($service->jumpTo($this->run, $this->run->resolveCurrentStepByKey()));
         }
 
         $this->hydrateFromRun();
+    }
+
+    public function hydrate(): void
+    {
+        abort_unless(Auth::user()?->belongsToCompany($this->company)
+            && (int) $this->run->company_id === (int) $this->company->id, 403);
+        abort_unless($this->run->editable() && $this->generation === $this->run->generation(), 409);
     }
 
     /**
@@ -125,6 +140,8 @@ new #[Title('Import from QuickBooks')] class extends Component {
     protected function setRun(DataMigrationRun $run): void
     {
         $this->run = $run;
+        $this->generation = $run->generation();
+        $this->reviewed = $run->stepKey() === 'review' ? $run->reviewFingerprint() : null;
         unset($this->stepKey, $this->steps, $this->isFullHistory, $this->generalLedgerProgress, $this->templateUrl);
     }
 
@@ -205,6 +222,19 @@ new #[Title('Import from QuickBooks')] class extends Component {
 
     public function saveSetup(): void
     {
+        DB::transaction(fn () => $this->persistSetup());
+    }
+
+    protected function persistSetup(): void
+    {
+        $this->setRun($this->run->lockedForImport());
+        foreach (array_intersect_key($this->run->step_results, QuickBooksMigrationService::FINANCIAL_STEPS) as $step) {
+            if (isset($step['source']) || ($step['status'] ?? null) === 'running') {
+                Flux::toast(variant: 'warning', text: __('Remove staged files with Skip before changing setup.'));
+
+                return;
+            }
+        }
         if ($this->isFullHistory) {
             $this->validate(['historyStartDate' => ['nullable', 'date']]);
 
@@ -271,15 +301,17 @@ new #[Title('Import from QuickBooks')] class extends Component {
         );
 
         try {
-            app(SystemAccountMapper::class)->commit($this->company, $mapping);
+            DB::transaction(function () use ($mapping): void {
+                $this->setRun($this->run->lockedForImport());
+                app(SystemAccountMapper::class)->commit($this->company, $mapping);
+                $this->markStepComplete('confirm_control_accounts');
+                $this->goToStep((int) $this->run->current_step + 1);
+            });
         } catch (\InvalidArgumentException $e) {
             Flux::toast(variant: 'danger', text: $e->getMessage());
 
             return;
         }
-
-        $this->markStepComplete('confirm_control_accounts');
-        $this->goToStep((int) $this->run->current_step + 1);
 
         Flux::toast(variant: 'success', text: __('Control accounts confirmed.'));
     }
@@ -295,7 +327,8 @@ new #[Title('Import from QuickBooks')] class extends Component {
 
     public function skipStep(): void
     {
-        $this->markStepComplete($this->stepKey, skipped: true);
+        app(QuickBooksMigrationService::class)->skip($this->run, $this->stepKey);
+        $this->generalLedgerRunning = false;
         $this->goToStep((int) $this->run->current_step + 1);
         Flux::toast(text: __('Step skipped.'));
     }
@@ -359,12 +392,15 @@ new #[Title('Import from QuickBooks')] class extends Component {
             return;
         }
 
-        $this->markStepComplete($this->stepKey, $result->summary);
+        $staged = isset(QuickBooksMigrationService::FINANCIAL_STEPS[$this->stepKey]);
+        if (! $staged) {
+            $this->markStepComplete($this->stepKey, $result->summary);
+        }
         $this->resetPreview();
         $this->previewSummary = $result->summary;
         $this->goToStep((int) $this->run->current_step + 1);
 
-        Flux::toast(variant: 'success', text: __('Import committed.'));
+        Flux::toast(variant: 'success', text: $staged ? __('Validated and staged. Nothing posted yet.') : __('Import committed.'));
     }
 
     /**
@@ -391,15 +427,12 @@ new #[Title('Import from QuickBooks')] class extends Component {
         // Optional Account Listing — used only on CSV replays to type auto-created accounts.
         $accountTypesPath = null;
         if ($this->sourceFormat !== StreamingGeneralLedgerReader::FORMAT_IIF
-            && $this->autoCreateAccounts
+            && $this->run->auto_create_accounts
             && $this->accountTypesFile !== null) {
             $accountTypesPath = $this->accountTypesFile->store('migrations', $disk);
         }
 
-        // Seed a running marker so the poller shows progress immediately.
-        $results = $this->run->step_results ?? [];
-        $results['general_ledger'] = ['status' => 'running', 'progress' => 0, 'files' => count($storedPaths)];
-        $this->run->forceFill(['step_results' => $results])->save();
+        $jobId = app(QuickBooksMigrationService::class)->reserveLedger($this->run, count($storedPaths));
         $this->setRun($this->run->fresh());
 
         ReplayGeneralLedgerImport::dispatch(
@@ -407,11 +440,12 @@ new #[Title('Import from QuickBooks')] class extends Component {
             runId: (int) $this->run->id,
             storedPaths: $storedPaths,
             sourceFormat: $this->sourceFormat === StreamingGeneralLedgerReader::FORMAT_IIF ? StreamingGeneralLedgerReader::FORMAT_IIF : StreamingGeneralLedgerReader::FORMAT_CSV,
-            autoCreateAccounts: (bool) $this->autoCreateAccounts,
-            linkContactNames: (bool) $this->linkContactNames,
-            reconstructDocuments: (bool) $this->reconstructDocuments,
+            autoCreateAccounts: (bool) $this->run->auto_create_accounts,
+            linkContactNames: (bool) $this->run->link_contact_names,
+            reconstructDocuments: (bool) $this->run->reconstruct_documents,
             accountTypesPath: $accountTypesPath,
             disk: $disk,
+            jobId: $jobId,
         );
 
         $this->generalLedgerRunning = true;
@@ -419,7 +453,7 @@ new #[Title('Import from QuickBooks')] class extends Component {
         $this->accountTypesFile = null;
         $this->resetPreview();
 
-        Flux::toast(text: trans_choice('Replaying transaction history from :count file…|Replaying transaction history from :count files…', count($storedPaths), ['count' => count($storedPaths)]));
+        Flux::toast(text: __('Validating transaction history. Nothing has been posted.'));
     }
 
     protected function hasFilesForStep(): bool
@@ -434,11 +468,12 @@ new #[Title('Import from QuickBooks')] class extends Component {
     {
         $this->setRun($this->run->fresh());
 
-        if ($this->run->isStepComplete('general_ledger')) {
+        if (($this->run->step_results['general_ledger']['status'] ?? null) === 'staged') {
             $this->generalLedgerRunning = false;
-            $this->previewSummary = $this->run->step_results['general_ledger'] ?? [];
-            $this->goToStep((int) $this->run->current_step + 1);
-            Flux::toast(variant: 'success', text: __('Transaction history imported.'));
+            if ($this->stepKey === 'general_ledger') {
+                $this->goToStep((int) $this->run->current_step + 1);
+            }
+            Flux::toast(variant: 'success', text: __('Transaction history staged. Nothing posted yet.'));
 
             return;
         }
@@ -459,7 +494,18 @@ new #[Title('Import from QuickBooks')] class extends Component {
 
     public function finalize(QuickBooksMigrationService $service): void
     {
-        $service->finalize($this->run, lockBooks: $this->isFullHistory && $this->lockBooksOnFinalize);
+        if ($this->stepKey !== 'review' || $this->reviewed !== $this->run->reviewFingerprint()) {
+            Flux::toast(variant: 'warning', text: __('Review the latest import totals before finalizing.'));
+
+            return;
+        }
+        try {
+            $service->finalize($this->run, lockBooks: $this->isFullHistory && $this->lockBooksOnFinalize);
+        } catch (\Throwable $e) {
+            Flux::toast(variant: 'danger', text: __('Import not finalized: ').$e->getMessage());
+
+            return;
+        }
         $this->setRun($this->run->fresh());
         Flux::toast(variant: 'success', text: __('Conversion complete.'));
         $this->redirectRoute('dashboard', ['company' => $this->company->slug], navigate: true);
@@ -467,7 +513,13 @@ new #[Title('Import from QuickBooks')] class extends Component {
 
     public function abandon(QuickBooksMigrationService $service): void
     {
-        $service->abandon($this->run);
+        try {
+            $service->abandon($this->run);
+        } catch (\RuntimeException $e) {
+            Flux::toast(variant: 'danger', text: $e->getMessage());
+
+            return;
+        }
         $this->redirectRoute('dashboard', ['company' => $this->company->slug], navigate: true);
     }
 
@@ -515,23 +567,21 @@ new #[Title('Import from QuickBooks')] class extends Component {
             conversionDate: CarbonImmutable::parse($this->run->conversion_date),
             useOriginalDates: $useOriginal,
             sourceFormat: $this->sourceFormat === StreamingGeneralLedgerReader::FORMAT_IIF ? StreamingGeneralLedgerReader::FORMAT_IIF : StreamingGeneralLedgerReader::FORMAT_CSV,
-            autoCreateAccounts: (bool) $this->autoCreateAccounts,
-            linkContactNames: (bool) $this->linkContactNames,
-            reconstructDocuments: (bool) $this->reconstructDocuments,
+            autoCreateAccounts: (bool) $this->run->auto_create_accounts,
+            linkContactNames: (bool) $this->run->link_contact_names,
+            reconstructDocuments: (bool) $this->run->reconstruct_documents,
         );
     }
 
-    protected function markStepComplete(string $stepKey, array $payload = [], bool $skipped = false): void
+    protected function markStepComplete(string $stepKey, array $payload = []): void
     {
-        $this->run->recordStepResult($stepKey, array_merge($payload, ['skipped' => $skipped]));
+        $this->run->recordStepResult($stepKey, array_merge($payload, ['skipped' => false]));
         $this->setRun($this->run->fresh());
     }
 
     protected function goToStep(int $step): void
     {
-        $clamped = max(1, min($step, $this->run->lastStep()));
-        $this->run->forceFill(['current_step' => $clamped])->save();
-        $this->setRun($this->run->fresh());
+        $this->setRun(app(QuickBooksMigrationService::class)->jumpTo($this->run, $step));
         $this->resetPreview();
     }
 
@@ -552,6 +602,22 @@ new #[Title('Import from QuickBooks')] class extends Component {
 }; ?>
 
 <section class="{{ $this->embedded ? 'w-full' : 'w-full p-6' }}">
+    @if (! $this->run->editable())
+        <flux:callout icon="lock-closed">
+            <flux:callout.heading>{{ __('This import is read-only') }}</flux:callout.heading>
+            <flux:callout.text>
+                {{ $this->run->status === \App\Enums\DataMigrationStatus::Completed
+                    ? __('Import completed. Posted transactions cannot be replaced or removed.')
+                    : __('This older import may already contain postings. Retain the ledger and review it with your accountant before proceeding.') }}
+                @foreach ($this->steps as $step)
+                    @php $result = $this->run->step_results[$step['key']] ?? []; @endphp
+                    @if (isset($result['committed']) || isset($result['created']))
+                        <p>{{ $step['label'] }} — {{ __('Recorded committed count: :n', ['n' => $result['committed'] ?? $result['created']]) }}</p>
+                    @endif
+                @endforeach
+            </flux:callout.text>
+        </flux:callout>
+    @else
     @unless ($this->embedded)
         <flux:heading size="xl" level="1">{{ __('Import from QuickBooks') }}</flux:heading>
         <flux:text class="mb-4">
@@ -607,7 +673,7 @@ new #[Title('Import from QuickBooks')] class extends Component {
                         {{ __('Finish later') }}
                     </flux:button>
                 @else
-                    <flux:button variant="ghost" size="sm" wire:click="abandon" wire:confirm="{{ $this->isFullHistory ? __('Abandon this migration? Replayed transaction history will be removed.') : __('Abandon this migration? Already-imported data stays in the company.') }}">
+                    <flux:button variant="ghost" size="sm" wire:click="abandon" wire:confirm="{{ __('Discard this import’s staged financial files? Imported lists and all posted history will be retained.') }}">
                         {{ __('Abandon migration') }}
                     </flux:button>
                 @endif
@@ -696,9 +762,20 @@ new #[Title('Import from QuickBooks')] class extends Component {
                 @elseif ($this->stepKey === 'review')
                     <div class="space-y-4 max-w-2xl">
                         <flux:callout variant="success" icon="check-circle">
-                            <flux:callout.heading>{{ __('All import steps complete') }}</flux:callout.heading>
+                            <flux:callout.heading>{{ __('Review pending financial imports') }}</flux:callout.heading>
                             <flux:callout.text>
-                                {{ __('Open the Trial Balance and aging reports and confirm the totals match your QuickBooks reports. If anything is off, jump back to the relevant step.') }}
+                                {{ __('Reports below show existing books only. Finalizing posts all staged files together. Posted entries cannot be removed or replaced.') }}
+                                @foreach ($this->steps as $step)
+                                    @php $result = $this->run->step_results[$step['key']] ?? []; @endphp
+                                    @if (isset($result['status']))
+                                        <p>{{ $step['label'] }} — {{ $result['status'] }} · {{ __('Pending: :n · Committed: :posted', ['n' => $result['pending'] ?? 0, 'posted' => $result['committed'] ?? 0]) }}</p>
+                                        @foreach ($result as $field => $value)
+                                            @if (str_ends_with($field, '_cents'))
+                                                <p>{{ str_replace('_', ' ', substr($field, 0, -6)) }}: {{ \App\Services\Migration\Csv\CsvParser::centsLabel($value) }}</p>
+                                            @endif
+                                        @endforeach
+                                    @endif
+                                @endforeach
                             </flux:callout.text>
                         </flux:callout>
 
@@ -738,7 +815,7 @@ new #[Title('Import from QuickBooks')] class extends Component {
                             <flux:text class="text-xs text-muted-foreground -mt-2">
                                 {{ __('Optional. Leave unticked to keep the books fully open after import.') }}
                             </flux:text>
-                            <flux:button variant="primary" wire:click="finalize" wire:confirm="{{ __('Finish the import?') }}">
+                            <flux:button variant="primary" wire:click="finalize" wire:confirm="{{ __('Permanently post all staged transactions and finish the import?') }}">
                                 {{ __('Finish import') }}
                             </flux:button>
                         @else
@@ -748,7 +825,7 @@ new #[Title('Import from QuickBooks')] class extends Component {
                                     {{ __('Clicking finalize sets the lock date to') }} <strong>{{ $asOf }}</strong>. {{ __('No new postings dated on or before that date will be accepted.') }}
                                 </flux:callout.text>
                             </flux:callout>
-                            <flux:button variant="primary" wire:click="finalize" wire:confirm="{{ __('Finalize migration and lock the books at the conversion date?') }}">
+                            <flux:button variant="primary" wire:click="finalize" wire:confirm="{{ __('Permanently post all staged transactions and lock the books at the conversion date?') }}">
                                 {{ __('Finalize & lock') }}
                             </flux:button>
                         @endif
@@ -756,12 +833,13 @@ new #[Title('Import from QuickBooks')] class extends Component {
                 @elseif ($this->stepKey === 'general_ledger' && ($this->generalLedgerRunning || (($this->generalLedgerProgress['status'] ?? null) === 'running')))
                     <div class="space-y-4" wire:poll.2s="tickGeneralLedger">
                         <flux:callout icon="arrow-path">
-                            <flux:callout.heading>{{ __('Replaying transaction history…') }}</flux:callout.heading>
+                            <flux:callout.heading>{{ __('Validating transaction history…') }}</flux:callout.heading>
                             <flux:callout.text>
-                                {{ __(':n transactions posted so far. This page updates automatically.', ['n' => $this->generalLedgerProgress['progress'] ?? 0]) }}
+                                {{ __(':n transactions validated. Nothing posted yet.', ['n' => $this->generalLedgerProgress['progress'] ?? 0]) }}
                             </flux:callout.text>
                         </flux:callout>
                         <flux:text class="text-xs text-muted-foreground">{{ __('Large files keep running even if you navigate away — a queue worker must be running.') }}</flux:text>
+                        <flux:button variant="ghost" wire:click="skipStep" wire:confirm="{{ __('Cancel this validation? You can upload the files again.') }}">{{ __('Cancel validation') }}</flux:button>
                     </div>
                 @else
                     <div class="space-y-4">
@@ -865,9 +943,9 @@ new #[Title('Import from QuickBooks')] class extends Component {
                                     {{ __('Preview') }}
                                 </flux:button>
                                 <flux:button variant="primary" wire:click="commitUpload" :disabled="! $hasFiles">
-                                    {{ $this->stepKey === 'general_ledger' ? __('Import history') : __('Commit') }}
+                                    {{ $this->stepKey === 'general_ledger' ? __('Import history for review') : (isset(\App\Services\Migration\QuickBooksMigrationService::FINANCIAL_STEPS[$this->stepKey]) ? __('Stage for review') : __('Commit')) }}
                                 </flux:button>
-                                <flux:button variant="ghost" wire:click="skipStep" wire:confirm="{{ __('Skip this step?') }}">
+                                <flux:button variant="ghost" wire:click="skipStep" wire:confirm="{{ __('Skip this step and discard its staged file, if any?') }}">
                                     {{ __('Skip this step') }}
                                 </flux:button>
                             </div>
@@ -926,4 +1004,5 @@ new #[Title('Import from QuickBooks')] class extends Component {
             </div>
         </main>
     </div>
+    @endif
 </section>

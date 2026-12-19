@@ -5,23 +5,41 @@ namespace App\Http\Controllers\Api\V1;
 use App\Actions\Accounting\DeleteDraftJournalEntry;
 use App\Actions\Accounting\SaveJournalEntry;
 use App\Exceptions\Posting\LinkedJournalEntryException;
-use App\Exceptions\Posting\UnbalancedJournalException;
+use App\Exceptions\Posting\PostedRecordLockedException;
 use App\Http\Concerns\AppliesApiListFilters;
 use App\Http\Requests\Api\V1\StoreJournalEntryRequest;
 use App\Http\Requests\Api\V1\UpdateJournalEntryRequest;
 use App\Http\Resources\Api\V1\JournalEntryResource;
 use App\Models\JournalEntry;
 use App\Services\Posting\JournalPoster;
-use Carbon\CarbonImmutable;
+use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
 
-class JournalEntryController extends ApiController
+class JournalEntryController extends ApiController implements HasMiddleware
 {
     use AppliesApiListFilters;
 
     public function __construct(protected JournalPoster $poster) {}
+
+    public static function middleware(): array
+    {
+        // A partial PATCH must conflict before draft validation requires lines.
+        // SaveJournalEntry rechecks the persisted entry under lock.
+        return [
+            new Middleware(static function (Request $request, Closure $next) {
+                $entry = $request->route('journalEntry');
+                if ($entry->isPosted() || $entry->isVoided() || $entry->posted_at !== null || $entry->posted_by_user_id !== null) {
+                    throw new PostedRecordLockedException;
+                }
+
+                return $next($request);
+            }, only: ['update']),
+        ];
+    }
 
     public function index(Request $request): AnonymousResourceCollection
     {
@@ -62,24 +80,12 @@ class JournalEntryController extends ApiController
 
     public function update(UpdateJournalEntryRequest $request, JournalEntry $journalEntry): JournalEntryResource
     {
-        if ($journalEntry->isVoided()) {
-            $this->conflict('A voided journal entry cannot be edited.');
+        try {
+            $entry = $this->posting(fn () => app(SaveJournalEntry::class)
+                ->handle($request->validated(), $journalEntry)->load('lines'));
+        } catch (LinkedJournalEntryException $e) {
+            $this->conflict($e->getMessage());
         }
-
-        if ($journalEntry->source_type !== null) {
-            $this->conflict(LinkedJournalEntryException::for($journalEntry)->getMessage());
-        }
-
-        $data = $request->validated();
-        $wasPosted = $journalEntry->isPosted();
-
-        $entry = $this->posting(function () use ($data, $journalEntry, $wasPosted): JournalEntry {
-            if ($wasPosted) {
-                return $this->updatePosted($data, $journalEntry);
-            }
-
-            return app(SaveJournalEntry::class)->handle($data, $journalEntry)->fresh(['lines']);
-        });
 
         return new JournalEntryResource($entry);
     }
@@ -107,54 +113,12 @@ class JournalEntryController extends ApiController
     }
 
     /**
-     * Void a posted entry (reversing JE) or hard-delete a draft.
+     * Only drafts can be deleted. A reversal requires an explicit action.
      */
     public function destroy(JournalEntry $journalEntry): JsonResponse
     {
-        if ($journalEntry->isVoided()) {
-            $this->conflict('Journal entry is already voided.');
-        }
-
-        if ($journalEntry->isPosted()) {
-            $this->posting(fn () => $this->poster->void($journalEntry));
-
-            return (new JournalEntryResource($journalEntry->fresh(['lines'])))->response()->setStatusCode(200);
-        }
-
         app(DeleteDraftJournalEntry::class)->handle($journalEntry);
 
         return response()->json(null, 204);
-    }
-
-    /**
-     * Overwrite a posted entry in place (mirrors the Livewire saveChanges path).
-     * The entry stays posted, so it must remain balanced, out of any locked
-     * period (old and new date) and free of reconciled lines; affected account
-     * balances are recomputed across old and new lines.
-     *
-     * @param  array<string, mixed>  $data
-     */
-    protected function updatePosted(array $data, JournalEntry $journalEntry): JournalEntry
-    {
-        // Balance on the home amounts the lines will actually carry: a line on
-        // a foreign-currency account may send only its foreign amount.
-        $lines = app(SaveJournalEntry::class)->resolveLines($data['lines'], $data['entry_date']);
-        $debits = array_sum(array_column($lines, 'debit_cents'));
-        $credits = array_sum(array_column($lines, 'credit_cents'));
-
-        if ($debits !== $credits || $debits === 0) {
-            throw UnbalancedJournalException::from($debits, $credits);
-        }
-
-        $this->poster->ensurePostedEntryEditable($journalEntry, CarbonImmutable::parse($data['entry_date']));
-
-        $affectedAccountIds = $journalEntry->lines->pluck('account_id')->all();
-
-        $journalEntry = app(SaveJournalEntry::class)->handle($data, $journalEntry);
-
-        $affectedAccountIds = array_merge($affectedAccountIds, $journalEntry->lines->pluck('account_id')->all());
-        $this->poster->recomputeAccounts($affectedAccountIds);
-
-        return $journalEntry->fresh(['lines']);
     }
 }

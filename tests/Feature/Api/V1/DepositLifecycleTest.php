@@ -6,6 +6,7 @@ use App\Models\Account;
 use App\Models\Company;
 use App\Models\CompanyApiKey;
 use App\Models\Deposit;
+use Tests\Feature\Accounting\PostedLedger;
 
 beforeEach(function () {
     $this->company = Company::factory()->create();
@@ -92,31 +93,23 @@ it('edits a draft via update', function () {
         ->assertJsonPath('data.status', 'draft');
 });
 
-it('reposts a posted deposit via update, reusing its journal entry', function () {
+it('rejects updating or posting a posted deposit again', function () {
     $created = $this->postJson('/api/v1/deposits', depositPayload(), depositAuthHeader())->json('data');
     $id = $created['id'];
 
-    $this->patchJson("/api/v1/deposits/{$id}", depositPayload([
+    PostedLedger::assertConflict(fn () => $this->patchJson("/api/v1/deposits/{$id}", depositPayload([
         'memo' => 'Reposted',
         'lines' => [['account_id' => $this->income->id, 'amount_cents' => 30000]],
-    ]), depositAuthHeader())
-        ->assertStatus(200)
-        ->assertJsonPath('data.memo', 'Reposted')
-        ->assertJsonPath('data.amount_cents', 30000)
-        ->assertJsonPath('data.status', 'posted')
-        ->assertJsonPath('data.journal_entry_id', $created['journal_entry_id']);
-
-    expect(Deposit::withoutGlobalScopes()->find($id)->amount_cents)->toBe(30000);
+    ]), depositAuthHeader()));
+    PostedLedger::assertConflict(fn () => $this->postJson("/api/v1/deposits/{$id}/post", [], depositAuthHeader()));
+    expect(Deposit::withoutGlobalScopes()->findOrFail($id)->amount_cents)->toBe($created['amount_cents']);
 });
 
-it('voids a posted deposit and writes a reversing entry', function () {
+it('does not void a posted deposit on delete', function () {
     $id = $this->postJson('/api/v1/deposits', depositPayload(), depositAuthHeader())->json('data.id');
 
-    $this->deleteJson("/api/v1/deposits/{$id}", [], depositAuthHeader())
-        ->assertStatus(200)
-        ->assertJsonPath('data.status', 'void');
-
-    expect(Deposit::withoutGlobalScopes()->find($id)->status)->toBe(DepositStatus::Void);
+    PostedLedger::assertConflict(fn () => $this->deleteJson("/api/v1/deposits/{$id}", [], depositAuthHeader()));
+    expect(Deposit::withoutGlobalScopes()->findOrFail($id)->status)->toBe(DepositStatus::Posted);
 });
 
 it('deletes a draft deposit', function () {

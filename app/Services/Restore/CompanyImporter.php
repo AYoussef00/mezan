@@ -43,10 +43,9 @@ use ZipArchive;
  *  5. Walks {@see BackupTableRegistry::tables()} in order inside that
  *     transaction, wrapped by `AuditMute::silence`. Rows go through
  *     `RowTransformer` (id strip, company_id swap, user remap, FK remap,
- *     polymorphic remap, per-table quirks). Every insert is via
- *     `DB::table()->insertGetId()` to skip `JournalLine::creating`'s clobber
- *     and `AccountingAuditLog`'s update/delete immutability guard uniformly.
- *     That also skips the model casts, so columns with an `encrypted` cast,
+ *     polymorphic remap, per-table quirks). Financial rows are staged as
+ *     drafts and sealed after all references resolve. Raw inserts do not
+ *     apply model casts, so columns with an `encrypted` cast,
  *     which the bundle carries as plaintext, are encrypted first with this
  *     instance's key ({@see self::encryptColumns()}).
  *  6. Re-updates the Company row with account FKs that didn't exist when
@@ -269,6 +268,7 @@ final class CompanyImporter
                     &$stepResults,
                     &$deferredFkUpdates,
                 ): void {
+                    $financial = new FinancialRestore((int) $newCompany->id, $idMapper);
                     foreach (BackupTableRegistry::tables() as $entry) {
                         $tableName = $entry['table'];
                         $modelClass = $entry['model'];
@@ -285,6 +285,9 @@ final class CompanyImporter
                         $jsonlPath = $extractedDir.'/data/'.$tableName.'.jsonl';
 
                         if (! is_file($jsonlPath)) {
+                            if (($manifestTables[$tableName]['rows'] ?? 0) > 0) {
+                                throw new BundleValidationException("Missing data file for {$tableName}.");
+                            }
                             // Source company had zero rows for this table.
                             $stepResults[$tableName] = ['rows' => 0, 'inserted' => 0, 'skipped' => 0];
 
@@ -319,6 +322,7 @@ final class CompanyImporter
                                 [$payload, $auditPrevHash] = $this->rebuildAuditChainEntry($payload, $auditPrevHash);
                             }
 
+                            $payload = $financial->stage($tableName, $row, $payload);
                             $newId = (int) DB::table($tableName)->insertGetId($payload);
 
                             if ($result['old_id'] !== null) {
@@ -397,6 +401,9 @@ final class CompanyImporter
                             : null;
 
                         if ($newParentId === null) {
+                            if ($financial->requiresMapping($update['table'])) {
+                                throw new BundleValidationException("Unresolved financial reference to {$parentTable}.");
+                            }
                             // Orphan reference (parent table was excluded, empty, or
                             // the bundle had a dangling id). Leave the column null.
                             $deferredOrphaned++;
@@ -413,6 +420,16 @@ final class CompanyImporter
                         'applied' => $deferredApplied,
                         'orphaned' => $deferredOrphaned,
                     ];
+
+                    foreach (array_keys(BackupTableRegistry::FINANCIAL_HEADERS) as $table) {
+                        if ($stepResults[$table]['inserted'] === 0) {
+                            continue;
+                        }
+                        foreach ($this->reader->read($extractedDir.'/data/'.$table.'.jsonl') as $row) {
+                            $mapped = $rowTransformer->transform($table, $row);
+                            $financial->seal($table, $row, $this->prepareRowForInsert($mapped['row']));
+                        }
+                    }
                 });
 
                 // ---- Attachment pass + logo pass (outside AuditMute but inside

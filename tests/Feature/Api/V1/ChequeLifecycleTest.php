@@ -8,6 +8,8 @@ use App\Models\Company;
 use App\Models\CompanyApiKey;
 use App\Models\Contact;
 use App\Models\JournalLine;
+use App\Services\Posting\ChequePoster;
+use Tests\Feature\Accounting\PostedLedger;
 
 beforeEach(function () {
     $this->company = Company::factory()->create();
@@ -96,30 +98,28 @@ it('edits a draft via update', function () {
         ->assertJsonPath('data.status', 'draft');
 });
 
-it('reposts a posted cheque in place on update', function () {
+it('rejects updating or posting a posted cheque again', function () {
     $id = $this->postJson('/api/v1/cheques', chequePayload(), chequeAuthHeader())->json('data.id');
     $entryId = Cheque::withoutGlobalScopes()->find($id)->journal_entry_id;
 
-    $this->patchJson("/api/v1/cheques/{$id}", chequePayload([
+    PostedLedger::assertConflict(fn () => $this->patchJson("/api/v1/cheques/{$id}", chequePayload([
         'memo' => 'Corrected',
         'lines' => [['account_id' => $this->expense->id, 'amount_cents' => 12500]],
-    ]), chequeAuthHeader())
-        ->assertStatus(200)
-        ->assertJsonPath('data.status', 'posted')
-        ->assertJsonPath('data.amount_cents', 12500)
-        ->assertJsonPath('data.journal_entry_id', $entryId);
+    ]), chequeAuthHeader()));
+    PostedLedger::assertConflict(fn () => $this->postJson("/api/v1/cheques/{$id}/post", [], chequeAuthHeader()));
 
-    // The same journal entry was rebuilt — no reversal, no second entry.
     $lines = JournalLine::withoutGlobalScopes()->where('journal_entry_id', $entryId)->get();
 
-    expect($lines->sum('debit_cents'))->toBe(12500)
-        ->and($lines->sum('credit_cents'))->toBe(12500);
+    expect($lines->sum('debit_cents'))->toBe(7500)
+        ->and($lines->sum('credit_cents'))->toBe(7500);
 });
 
 it('returns 409 when updating a voided cheque', function () {
     $id = $this->postJson('/api/v1/cheques', chequePayload(), chequeAuthHeader())->json('data.id');
 
-    $this->deleteJson("/api/v1/cheques/{$id}", [], chequeAuthHeader())->assertStatus(200);
+    app()->instance('current_company', $this->company);
+    app(ChequePoster::class)->void(Cheque::findOrFail($id));
+    app()->forgetInstance('current_company');
 
     $this->patchJson("/api/v1/cheques/{$id}", chequePayload([
         'lines' => [['account_id' => $this->expense->id, 'amount_cents' => 100]],
@@ -127,14 +127,11 @@ it('returns 409 when updating a voided cheque', function () {
         ->assertStatus(409);
 });
 
-it('voids a posted cheque and writes a reversing entry', function () {
+it('does not void a posted cheque on delete', function () {
     $id = $this->postJson('/api/v1/cheques', chequePayload(), chequeAuthHeader())->json('data.id');
 
-    $this->deleteJson("/api/v1/cheques/{$id}", [], chequeAuthHeader())
-        ->assertStatus(200)
-        ->assertJsonPath('data.status', 'void');
-
-    expect(Cheque::withoutGlobalScopes()->find($id)->status)->toBe(ChequeStatus::Void);
+    PostedLedger::assertConflict(fn () => $this->deleteJson("/api/v1/cheques/{$id}", [], chequeAuthHeader()));
+    expect(Cheque::withoutGlobalScopes()->findOrFail($id)->status)->toBe(ChequeStatus::Posted);
 });
 
 it('deletes a draft cheque', function () {

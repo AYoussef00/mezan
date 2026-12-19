@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers\Hr;
 
-use App\Http\Controllers\Controller;
 use App\Hr\Models\EmployeeDocument;
+use App\Http\Controllers\Controller;
 use App\Models\Company;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\StreamedResponse;

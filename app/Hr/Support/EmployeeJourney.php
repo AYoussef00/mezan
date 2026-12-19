@@ -3,7 +3,6 @@
 namespace App\Hr\Support;
 
 use App\Hr\Enums\CustodyAssignmentStatus;
-use App\Hr\Enums\LeaveRequestStatus;
 use App\Hr\Models\EmployeeProfile;
 use Carbon\CarbonImmutable;
 

@@ -2,6 +2,7 @@
 
 use App\Enums\CompanyRole;
 use App\Models\Account;
+use App\Models\Attachment;
 use App\Models\Company;
 use App\Models\TaxAgency;
 use App\Models\User;
@@ -9,6 +10,7 @@ use App\Support\Assistant\OrganizationSetup;
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 
 function setupResponse(string $intent, string $reply = '', array $answers = [], ?string $field = null): array
@@ -17,6 +19,7 @@ function setupResponse(string $intent, string $reply = '', array $answers = [], 
 }
 
 beforeEach(function () {
+    Storage::fake('local');
     config(['services.openai.key' => null, 'assistant.min_reply_ms' => 0]);
     Http::preventStrayRequests();
     $this->owner = User::factory()->create(['locale' => 'ar']);
@@ -147,7 +150,9 @@ it('extracts only allowed valid fields, reviews and corrects them without sendin
     $company = $this->owner->fresh()->currentCompany;
     expect($company->name)->toBe('Corrected Ltd')->and($company->currency_code)->toBe('GBP')
         ->and($company->company_registration_number)->toBe('01234567')
-        ->and($this->owner->fresh()->site_admin)->toBeFalse();
+        ->and($this->owner->fresh()->site_admin)->toBeFalse()
+        ->and(Attachment::withoutGlobalScopes()->where('company_id', $company->id)->pluck('original_filename')->sort()->values()->all())
+        ->toBe(['registry.png', 'vat.pdf']);
     Http::assertSentCount(3);
     foreach (['input_file', 'input_image'] as $type) {
         Http::assertSent(fn (Request $request) => str_ends_with($request->url(), '/responses')

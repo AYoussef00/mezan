@@ -6,6 +6,7 @@ use App\Enums\SecurityEvent;
 use App\Models\SecurityLog;
 use App\Models\User;
 use App\Support\Auth\Impersonation;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 beforeEach(function () {
     $this->admin = User::factory()->siteAdmin()->create(['email' => 'admin@example.com']);
@@ -36,7 +37,7 @@ it('blocks non-admins from starting impersonation', function () {
     $this->actingAs($this->member);
 
     expect(fn () => app(ImpersonateUser::class)->start($this->member, $this->admin, $this->company))
-        ->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+        ->toThrow(HttpException::class);
 });
 
 it('blocks impersonating another site admin', function () {
@@ -44,5 +45,5 @@ it('blocks impersonating another site admin', function () {
     $this->actingAs($this->admin);
 
     expect(fn () => app(ImpersonateUser::class)->start($this->admin, $otherAdmin))
-        ->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+        ->toThrow(HttpException::class);
 });

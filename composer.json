@@ -121,6 +121,11 @@
         "allow-plugins": {
             "pestphp/pest-plugin": true,
             "php-http/discovery": true
+        },
+        "audit": {
+            "ignore": {
+                "PKSA-2q83-1815-s24b": "TCPDF 6 has no patched release. TCPDF 7 is a different engine and the cheque, slip, and FPDI renderers are pinned to the 6.x API. The app only passes local files to TCPDF."
+            }
         }
     },
     "minimum-stability": "stable",

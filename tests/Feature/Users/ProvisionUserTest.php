@@ -1,5 +1,7 @@
 <?php
 
+use App\Actions\Users\BillProvisionedSubscription;
+use App\Actions\Users\ProvisionUser;
 use App\Enums\CompanyRole;
 use App\Enums\InvoiceStatus;
 use App\Enums\Section;
@@ -8,7 +10,9 @@ use App\Models\Invoice;
 use App\Models\Membership;
 use App\Models\SubscriptionPlan;
 use App\Models\User;
+use App\Support\Auth\Impersonation;
 use Livewire\Livewire;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 beforeEach(function () {
     $this->admin = User::factory()->siteAdmin()->create(['email' => 'admin@example.com']);
@@ -193,14 +197,14 @@ it('lets a site admin sign in as a company member and return', function () {
         ->assertRedirect(route('dashboard', ['company' => $this->company->slug]));
 
     expect(auth()->id())->toBe($member->id)
-        ->and(\App\Support\Auth\Impersonation::isActive())->toBeTrue()
-        ->and(\App\Support\Auth\Impersonation::actorId())->toBe($this->admin->id);
+        ->and(Impersonation::isActive())->toBeTrue()
+        ->and(Impersonation::actorId())->toBe($this->admin->id);
 
     $this->post(route('impersonation.stop'))
         ->assertRedirect(route('users.index', ['company' => $this->company->slug]));
 
     expect(auth()->id())->toBe($this->admin->id)
-        ->and(\App\Support\Auth\Impersonation::isActive())->toBeFalse();
+        ->and(Impersonation::isActive())->toBeFalse();
 });
 
 it('refuses login-as for users outside the organization', function () {
@@ -237,7 +241,7 @@ it('refuses provisioning and subscription billing for non-site-admins', function
     $this->company->members()->attach($owner, ['role' => CompanyRole::Owner->value]);
     $this->actingAs($owner);
 
-    expect(fn () => app(\App\Actions\Users\ProvisionUser::class)->handle([
+    expect(fn () => app(ProvisionUser::class)->handle([
         'name' => 'Blocked',
         'email' => 'blocked@example.com',
         'password' => 'password',
@@ -246,12 +250,12 @@ it('refuses provisioning and subscription billing for non-site-admins', function
         'subscription_starts_at' => now()->toDateString(),
         'subscription_ends_at' => now()->addYear()->toDateString(),
         'billing_cycle' => SubscriptionBillingCycle::Yearly->value,
-    ], $this->company))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    ], $this->company))->toThrow(HttpException::class);
 
-    expect(fn () => app(\App\Actions\Users\BillProvisionedSubscription::class)->handle(
+    expect(fn () => app(BillProvisionedSubscription::class)->handle(
         user: $owner,
         plan: $this->plan,
         cycle: SubscriptionBillingCycle::Yearly,
         company: $this->company,
-    ))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    ))->toThrow(HttpException::class);
 });

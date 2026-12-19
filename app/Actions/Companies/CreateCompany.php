@@ -9,6 +9,7 @@ use App\Enums\OrganizationType;
 use App\Models\Company;
 use App\Models\NavPreference;
 use App\Models\User;
+use App\Support\Assistant\SetupCertificates;
 use App\Support\Navigation\SidebarNavCatalog;
 use Illuminate\Support\Facades\DB;
 
@@ -55,10 +56,11 @@ class CreateCompany
         ?string $timezone = null,
         array $attributes = [],
         ?array $pendingChartAccounts = null,
+        bool $discardAssistantFiles = true,
     ): Company {
         $country ??= Country::Canada;
 
-        return DB::transaction(function () use ($user, $name, $isPersonal, $country, $regionCode, $currencyCode, $timezone, $attributes, $pendingChartAccounts) {
+        return DB::transaction(function () use ($user, $name, $isPersonal, $country, $regionCode, $currencyCode, $timezone, $attributes, $pendingChartAccounts, $discardAssistantFiles) {
             $company = new Company([
                 'name' => $name,
                 'is_personal' => $isPersonal,
@@ -89,7 +91,11 @@ class CreateCompany
             ]);
 
             // Finishing through the standard wizard also retires a paused assistant draft.
-            if ($user->getRawOriginal('assistant_setup') !== null) {
+            $setup = $user->assistant_setup;
+            if (is_array($setup)) {
+                if ($discardAssistantFiles) {
+                    app(SetupCertificates::class)->discardFromState($setup);
+                }
                 $user->assistant_setup = null;
             }
             $user->switchCompany($company);

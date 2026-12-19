@@ -19,8 +19,8 @@
     <flux:icon :name="$attachment->iconName()" class="mt-0.5 size-4 shrink-0 text-zinc-500" />
     <span class="min-w-0">
         <span class="flex items-center gap-2">
-            <span class="truncate">{{ $attachment->original_filename }}</span>
-            <flux:text class="shrink-0 text-xs text-zinc-500">{{ $attachment->humanSize() }}</flux:text>
+            <span class="truncate" dir="auto">{{ $attachment->original_filename }}</span>
+            <flux:text class="shrink-0 text-xs text-zinc-500" dir="ltr">{{ $attachment->humanSize() }}</flux:text>
             @if ($inline)
                 <flux:icon.arrow-top-right-on-square class="size-3 shrink-0 text-zinc-400 opacity-0 transition group-hover:opacity-100" />
             @endif

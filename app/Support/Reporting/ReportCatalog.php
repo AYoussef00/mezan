@@ -6,7 +6,6 @@ use App\Enums\JurisdictionCapability;
 use App\Enums\Section;
 use App\Models\Company;
 use App\Models\User;
-use App\Support\SiteSettings;
 
 /**
  * The directory of reports surfaced on the Report Center hub and the sidebar
@@ -40,6 +39,7 @@ class ReportCatalog
         $hasMembership = $company->tracksMembership();
         $hasFundraising = $company->tracksFundraising();
         $tracksFunds = $company->tracksFunds();
+
         return collect(self::definitions())
             ->map(function (array $category) use ($company, $isOwner, $hasInventory, $hasPurchaseOrders, $isNonProfit, $isCharity, $hasMembership, $hasFundraising, $tracksFunds): array {
                 $category['reports'] = collect($category['reports'])

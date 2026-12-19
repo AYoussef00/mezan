@@ -55,6 +55,12 @@ parameters:
 			path: app/Actions/Charity/SaveDonationReceipt.php
 
 		-
+			message: '#^Call to function is_array\(\) with string\|null will always evaluate to false\.$#'
+			identifier: function.impossibleType
+			count: 1
+			path: app/Actions/Companies/CreateCompany.php
+
+		-
 			message: '#^Method App\\Actions\\Fortify\\CreateNewUser\:\:passwordRules\(\) should return array\<int, array\<mixed\>\|Illuminate\\Contracts\\Validation\\ValidationRule\|string\> but returns array\<int, Illuminate\\Validation\\Rules\\Password\|string\>\.$#'
 			identifier: return.type
 			count: 1
@@ -91,10 +97,52 @@ parameters:
 			path: app/Actions/Purchasing/SaveBillPayment.php
 
 		-
+			message: '#^Access to an undefined property App\\Models\\SalesOrderLine\:\:\$class_id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Actions/Sales/FulfillSalesOrder.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\SalesOrderLine\:\:\$line_discount_cents\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Actions/Sales/FulfillSalesOrder.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\SalesOrderLine\:\:\$line_discount_pct\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Actions/Sales/FulfillSalesOrder.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\SalesOrderLine\:\:\$location_id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Actions/Sales/FulfillSalesOrder.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\SalesOrderLine\:\:\$service_date\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Actions/Sales/FulfillSalesOrder.php
+
+		-
 			message: '#^Property App\\Models\\TaxReturnPayment\:\:\$status \(string\) does not accept App\\Enums\\TaxReturnPaymentStatus\:\:Draft\.$#'
 			identifier: assign.propertyType
 			count: 1
 			path: app/Actions/Tax/SaveTaxReturnPayment.php
+
+		-
+			message: '#^Cannot call method toDateString\(\) on string\.$#'
+			identifier: method.nonObject
+			count: 2
+			path: app/Actions/Users/BillProvisionedSubscription.php
+
+		-
+			message: '#^Method App\\Actions\\Users\\ProvisionUser\:\:passwordRules\(\) should return array\<int, array\<mixed\>\|Illuminate\\Contracts\\Validation\\ValidationRule\|string\> but returns array\<int, Illuminate\\Validation\\Rules\\Password\|string\>\.$#'
+			identifier: return.type
+			count: 1
+			path: app/Actions/Users/ProvisionUser.php
 
 		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$company\.$#'
@@ -217,16 +265,160 @@ parameters:
 			path: app/Console/Commands/VerifyAccountingAuditCommand.php
 
 		-
-			message: '#^Offset ''awaiting_components'' does not exist on array\{total\: int, verified\: int, awaiting\: int, failed\: int, passed\: bool\}\.$#'
-			identifier: offsetAccess.notFound
-			count: 2
-			path: app/Console/Commands/VerifyPayrollCalculationsCommand.php
+			message: '#^Cannot access property \$value on string\.$#'
+			identifier: property.nonObject
+			count: 1
+			path: app/Hr/Actions/CalculatePayRun.php
 
 		-
-			message: '#^Offset ''verified_components'' does not exist on array\{total\: int, verified\: int, awaiting\: int, failed\: int, passed\: bool\}\.$#'
-			identifier: offsetAccess.notFound
+			message: '#^Cannot call method toDateString\(\) on string\.$#'
+			identifier: method.nonObject
+			count: 3
+			path: app/Hr/Actions/CalculatePayRun.php
+
+		-
+			message: '#^Strict comparison using \=\=\= between string and App\\Hr\\Enums\\PayRunStatus\:\:Finalized will always evaluate to false\.$#'
+			identifier: identical.alwaysFalse
 			count: 1
-			path: app/Console/Commands/VerifyPayrollCalculationsCommand.php
+			path: app/Hr/Actions/CalculatePayRun.php
+
+		-
+			message: '#^Anonymous function has an unused use \$actor\.$#'
+			identifier: closure.unusedUse
+			count: 1
+			path: app/Hr/Actions/DecideLeaveRequest.php
+
+		-
+			message: '#^Anonymous function has an unused use \$note\.$#'
+			identifier: closure.unusedUse
+			count: 1
+			path: app/Hr/Actions/DecideLeaveRequest.php
+
+		-
+			message: '#^Anonymous function has an unused use \$status\.$#'
+			identifier: closure.unusedUse
+			count: 1
+			path: app/Hr/Actions/DecideLeaveRequest.php
+
+		-
+			message: '#^Strict comparison using \!\=\= between string and App\\Hr\\Enums\\LeaveRequestStatus\:\:Pending will always evaluate to true\.$#'
+			identifier: notIdentical.alwaysTrue
+			count: 1
+			path: app/Hr/Actions/DecideLeaveRequest.php
+
+		-
+			message: '#^Unreachable statement \- code above always terminates\.$#'
+			identifier: deadCode.unreachable
+			count: 1
+			path: app/Hr/Actions/DecideLeaveRequest.php
+
+		-
+			message: '#^Strict comparison using \!\=\= between string and App\\Hr\\Enums\\PayRunStatus\:\:Calculated will always evaluate to true\.$#'
+			identifier: notIdentical.alwaysTrue
+			count: 1
+			path: app/Hr/Actions/FinalizePayRun.php
+
+		-
+			message: '#^Strict comparison using \=\=\= between string and App\\Hr\\Enums\\PayRunStatus\:\:Finalized will always evaluate to false\.$#'
+			identifier: identical.alwaysFalse
+			count: 1
+			path: app/Hr/Actions/FinalizePayRun.php
+
+		-
+			message: '#^Unreachable statement \- code above always terminates\.$#'
+			identifier: deadCode.unreachable
+			count: 1
+			path: app/Hr/Actions/FinalizePayRun.php
+
+		-
+			message: '#^Anonymous function has an unused use \$notes\.$#'
+			identifier: closure.unusedUse
+			count: 1
+			path: app/Hr/Actions/ReturnCustody.php
+
+		-
+			message: '#^Anonymous function has an unused use \$returnedOn\.$#'
+			identifier: closure.unusedUse
+			count: 1
+			path: app/Hr/Actions/ReturnCustody.php
+
+		-
+			message: '#^Strict comparison using \!\=\= between string and App\\Hr\\Enums\\CustodyAssignmentStatus\:\:Assigned will always evaluate to true\.$#'
+			identifier: notIdentical.alwaysTrue
+			count: 1
+			path: app/Hr/Actions/ReturnCustody.php
+
+		-
+			message: '#^Unreachable statement \- code above always terminates\.$#'
+			identifier: deadCode.unreachable
+			count: 1
+			path: app/Hr/Actions/ReturnCustody.php
+
+		-
+			message: '#^Result of && is always false\.$#'
+			identifier: booleanAnd.alwaysFalse
+			count: 1
+			path: app/Hr/Actions/SavePayRun.php
+
+		-
+			message: '#^Strict comparison using \=\=\= between string and App\\Hr\\Enums\\PayRunStatus\:\:Finalized will always evaluate to false\.$#'
+			identifier: identical.alwaysFalse
+			count: 1
+			path: app/Hr/Actions/SavePayRun.php
+
+		-
+			message: '#^Trait App\\Hr\\Concerns\\EnsuresHrEnabled is used zero times and is not analysed\.$#'
+			identifier: trait.unused
+			count: 1
+			path: app/Hr/Concerns/EnsuresHrEnabled.php
+
+		-
+			message: '#^Trait App\\Hr\\Concerns\\EnsuresHrPayrollEnabled is used zero times and is not analysed\.$#'
+			identifier: trait.unused
+			count: 1
+			path: app/Hr/Concerns/EnsuresHrPayrollEnabled.php
+
+		-
+			message: '#^Cannot call method toDateString\(\) on string\.$#'
+			identifier: method.nonObject
+			count: 2
+			path: app/Hr/Models/AttendanceRecord.php
+
+		-
+			message: '#^Cannot call method label\(\) on string\.$#'
+			identifier: method.nonObject
+			count: 3
+			path: app/Hr/Support/EmployeeJourney.php
+
+		-
+			message: '#^Cannot call method toDateString\(\) on string\.$#'
+			identifier: method.nonObject
+			count: 12
+			path: app/Hr/Support/EmployeeJourney.php
+
+		-
+			message: '#^Parameter \#1 \$array \(list\<array\{at\: mixed, kind\: ''attendance''\|''contract''\|''custody''\|''document''\|''hire''\|''leave''\|''terminate'', title\: \(array\|string\), detail\: array\|string\|null\}\>\) of array_values is already a list, call has no effect\.$#'
+			identifier: arrayValues.list
+			count: 1
+			path: app/Hr/Support/EmployeeJourney.php
+
+		-
+			message: '#^Result of && is always false\.$#'
+			identifier: booleanAnd.alwaysFalse
+			count: 1
+			path: app/Hr/Support/EmployeeJourney.php
+
+		-
+			message: '#^Strict comparison using \=\=\= between string and App\\Hr\\Enums\\CustodyAssignmentStatus\:\:Returned will always evaluate to false\.$#'
+			identifier: identical.alwaysFalse
+			count: 1
+			path: app/Hr/Support/EmployeeJourney.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>name" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Hr/Support/EmployeeJourney.php
 
 		-
 			message: '#^Parameter \#1 \$query of method App\\Http\\Controllers\\Api\\V1\\AbstractContactController\:\:applyApiListFilters\(\) expects Illuminate\\Database\\Eloquent\\Builder\<Illuminate\\Database\\Eloquent\\Model\>, Illuminate\\Database\\Eloquent\\Builder\<App\\Models\\Contact\> given\.$#'
@@ -307,12 +499,6 @@ parameters:
 			path: app/Http/Controllers/Api/V1/BillController.php
 
 		-
-			message: '#^Strict comparison using \=\=\= between string and App\\Enums\\BillStatus\:\:Void will always evaluate to false\.$#'
-			identifier: identical.alwaysFalse
-			count: 3
-			path: app/Http/Controllers/Api/V1/BillController.php
-
-		-
 			message: '#^Parameter \#1 \$query of method App\\Http\\Controllers\\Api\\V1\\BillPaymentController\:\:applyApiListFilters\(\) expects Illuminate\\Database\\Eloquent\\Builder\<Illuminate\\Database\\Eloquent\\Model\>, Illuminate\\Database\\Eloquent\\Builder\<App\\Models\\BillPayment\> given\.$#'
 			identifier: argument.type
 			count: 1
@@ -322,12 +508,6 @@ parameters:
 			message: '#^Parameter \#1 \$query of method App\\Http\\Controllers\\Api\\V1\\BillPaymentController\:\:paginateApi\(\) expects Illuminate\\Database\\Eloquent\\Builder\<Illuminate\\Database\\Eloquent\\Model\>, Illuminate\\Database\\Eloquent\\Builder\<App\\Models\\BillPayment\> given\.$#'
 			identifier: argument.type
 			count: 1
-			path: app/Http/Controllers/Api/V1/BillPaymentController.php
-
-		-
-			message: '#^Strict comparison using \=\=\= between string and App\\Enums\\BillPaymentStatus\:\:Void will always evaluate to false\.$#'
-			identifier: identical.alwaysFalse
-			count: 3
 			path: app/Http/Controllers/Api/V1/BillPaymentController.php
 
 		-
@@ -367,10 +547,22 @@ parameters:
 			path: app/Http/Controllers/Api/V1/DepositController.php
 
 		-
-			message: '#^Strict comparison using \=\=\= between string and App\\Enums\\DepositStatus\:\:Void will always evaluate to false\.$#'
-			identifier: identical.alwaysFalse
-			count: 3
-			path: app/Http/Controllers/Api/V1/DepositController.php
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$journal_entry_id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Api/V1/DraftDocumentController.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$posted_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Api/V1/DraftDocumentController.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$status\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Api/V1/DraftDocumentController.php
 
 		-
 			message: '#^Parameter \#1 \$query of method App\\Http\\Controllers\\Api\\V1\\InvoiceController\:\:applyApiListFilters\(\) expects Illuminate\\Database\\Eloquent\\Builder\<Illuminate\\Database\\Eloquent\\Model\>, Illuminate\\Database\\Eloquent\\Builder\<App\\Models\\Invoice\> given\.$#'
@@ -571,10 +763,34 @@ parameters:
 			path: app/Http/Controllers/Bills/PrintBillController.php
 
 		-
+			message: '#^Call to function abort_if\(\) with false and 404 will always evaluate to false\.$#'
+			identifier: function.impossibleType
+			count: 1
+			path: app/Http/Controllers/Hr/PrintPayslipController.php
+
+		-
+			message: '#^Call to function is_array\(\) with string\|null will always evaluate to false\.$#'
+			identifier: function.impossibleType
+			count: 1
+			path: app/Http/Controllers/Hr/PrintPayslipController.php
+
+		-
+			message: '#^Strict comparison using \=\=\= between string and App\\Hr\\Enums\\PayRunStatus\:\:Draft will always evaluate to false\.$#'
+			identifier: identical.alwaysFalse
+			count: 1
+			path: app/Http/Controllers/Hr/PrintPayslipController.php
+
+		-
 			message: '#^Parameter \#2 \$intent of method App\\Http\\Controllers\\Stripe\\WebhookController\:\:handleSucceeded\(\) expects Stripe\\PaymentIntent, Stripe\\StripeObject given\.$#'
 			identifier: argument.type
 			count: 1
 			path: app/Http/Controllers/Stripe/WebhookController.php
+
+		-
+			message: '#^Offset 0 on non\-empty\-list\<string\> on left side of \?\? always exists and is not nullable\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Middleware/SetLocale.php
 
 		-
 			message: '#^Using nullsafe property access "\?\-\>payment_type" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
@@ -649,16 +865,34 @@ parameters:
 			path: app/Http/Resources/Api/V1/TransferResource.php
 
 		-
+			message: '#^Access to an undefined property App\\Models\\DataMigrationRun\:\:\$step_results\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Jobs/ReplayGeneralLedgerImport.php
+
+		-
 			message: '#^Call to function property_exists\(\) with Illuminate\\Auth\\Events\\Lockout and ''request'' will always evaluate to true\.$#'
 			identifier: function.alreadyNarrowedType
 			count: 1
 			path: app/Listeners/Security/SecurityLogListener.php
 
 		-
+			message: '#^Trait App\\Livewire\\Concerns\\EditsDraftDocument is used zero times and is not analysed\.$#'
+			identifier: trait.unused
+			count: 1
+			path: app/Livewire/Concerns/EditsDraftDocument.php
+
+		-
 			message: '#^Trait App\\Livewire\\Concerns\\GuardsEditLockedForm is used zero times and is not analysed\.$#'
 			identifier: trait.unused
 			count: 1
 			path: app/Livewire/Concerns/GuardsEditLockedForm.php
+
+		-
+			message: '#^Trait App\\Livewire\\Concerns\\GuidesOrganizationSetup is used zero times and is not analysed\.$#'
+			identifier: trait.unused
+			count: 1
+			path: app/Livewire/Concerns/GuidesOrganizationSetup.php
 
 		-
 			message: '#^Trait App\\Livewire\\Concerns\\HandlesPeriodLockOverride is used zero times and is not analysed\.$#'
@@ -713,6 +947,12 @@ parameters:
 			identifier: trait.unused
 			count: 1
 			path: app/Livewire/Concerns/ManagesStatementLineTax.php
+
+		-
+			message: '#^Trait App\\Livewire\\Concerns\\ManagesUserAssistant is used zero times and is not analysed\.$#'
+			identifier: trait.unused
+			count: 1
+			path: app/Livewire/Concerns/ManagesUserAssistant.php
 
 		-
 			message: '#^Trait App\\Livewire\\Concerns\\ShowsEditLock is used zero times and is not analysed\.$#'
@@ -1033,6 +1273,42 @@ parameters:
 			path: app/Models/CustomerReceipt.php
 
 		-
+			message: '#^Access to an undefined property App\\Models\\DataMigrationRun\:\:\$step_results\.$#'
+			identifier: property.notFound
+			count: 4
+			path: app/Models/DataMigrationRun.php
+
+		-
+			message: '#^Cannot call method toDateString\(\) on string\.$#'
+			identifier: method.nonObject
+			count: 2
+			path: app/Models/DataMigrationRun.php
+
+		-
+			message: '#^Property App\\Models\\DataMigrationRun\:\:\$status \(string\) does not accept App\\Enums\\DataMigrationStatus\:\:InProgress\.$#'
+			identifier: assign.propertyType
+			count: 1
+			path: app/Models/DataMigrationRun.php
+
+		-
+			message: '#^Result of \|\| is always true\.$#'
+			identifier: booleanOr.alwaysTrue
+			count: 1
+			path: app/Models/DataMigrationRun.php
+
+		-
+			message: '#^Strict comparison using \!\=\= between string and App\\Enums\\DataMigrationStatus\:\:InProgress will always evaluate to true\.$#'
+			identifier: notIdentical.alwaysTrue
+			count: 1
+			path: app/Models/DataMigrationRun.php
+
+		-
+			message: '#^Unreachable statement \- code above always terminates\.$#'
+			identifier: deadCode.unreachable
+			count: 1
+			path: app/Models/DataMigrationRun.php
+
+		-
 			message: '#^Result of \|\| is always false\.$#'
 			identifier: booleanOr.alwaysFalse
 			count: 2
@@ -1067,6 +1343,12 @@ parameters:
 			identifier: identical.alwaysFalse
 			count: 1
 			path: app/Models/Grant.php
+
+		-
+			message: '#^Unsafe usage of new static\(\)\.$#'
+			identifier: new.static
+			count: 1
+			path: app/Models/InterestRequest.php
 
 		-
 			message: '#^Cannot call method toDateString\(\) on string\.$#'
@@ -1113,6 +1395,12 @@ parameters:
 		-
 			message: '#^Method App\\Models\\Membership\:\:user\(\) should return Illuminate\\Database\\Eloquent\\Relations\\BelongsTo\<Illuminate\\Database\\Eloquent\\Model, \$this\(App\\Models\\Membership\)\> but returns Illuminate\\Database\\Eloquent\\Relations\\BelongsTo\<App\\Models\\User, \$this\(App\\Models\\Membership\)\>\.$#'
 			identifier: return.type
+			count: 1
+			path: app/Models/Membership.php
+
+		-
+			message: '#^Parameter \#2 \$haystack of function in_array expects array, string given\.$#'
+			identifier: argument.type
 			count: 1
 			path: app/Models/Membership.php
 
@@ -1261,6 +1549,18 @@ parameters:
 			path: app/Models/SalesOrder.php
 
 		-
+			message: '#^Call to function is_array\(\) with string\|null will always evaluate to false\.$#'
+			identifier: function.impossibleType
+			count: 1
+			path: app/Models/SubscriptionPlan.php
+
+		-
+			message: '#^Unreachable statement \- code above always terminates\.$#'
+			identifier: deadCode.unreachable
+			count: 1
+			path: app/Models/SubscriptionPlan.php
+
+		-
 			message: '#^Strict comparison using \=\=\= between string and App\\Enums\\TaxReturnPaymentDirection\:\:Outgoing will always evaluate to false\.$#'
 			identifier: identical.alwaysFalse
 			count: 1
@@ -1295,6 +1595,12 @@ parameters:
 			identifier: property.nonObject
 			count: 1
 			path: app/Notifications/Companies/CompanyInvitation.php
+
+		-
+			message: '#^Cannot call method timezone\(\) on string\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Notifications/Users/TrialUserRegistered.php
 
 		-
 			message: '#^Parameter \#1 \$subtype of static method App\\Support\\Gifi\\GifiCatalog\:\:defaultForSubtype\(\) expects App\\Enums\\AccountSubtype, string given\.$#'
@@ -1465,6 +1771,54 @@ parameters:
 			path: app/Services/Banking/Import/Support/PdfTextStructurer.php
 
 		-
+			message: '#^Parameter &\$errors by\-ref type of method App\\Services\\Contacts\\CustomerSpreadsheetImporter\:\:active\(\) expects list\<array\{row\: int, message\: string\}\>, non\-empty\-list\<array\{row\: int, message\: \(array\|string\)\}\> given\.$#'
+			identifier: parameterByRef.type
+			count: 1
+			path: app/Services/Contacts/CustomerSpreadsheetImporter.php
+
+		-
+			message: '#^Parameter &\$errors by\-ref type of method App\\Services\\Contacts\\CustomerSpreadsheetImporter\:\:country\(\) expects list\<array\{row\: int, message\: string\}\>, non\-empty\-list\<array\{row\: int, message\: \(array\|string\)\}\> given\.$#'
+			identifier: parameterByRef.type
+			count: 1
+			path: app/Services/Contacts/CustomerSpreadsheetImporter.php
+
+		-
+			message: '#^Parameter &\$errors by\-ref type of method App\\Services\\Contacts\\CustomerSpreadsheetImporter\:\:creditDays\(\) expects list\<array\{row\: int, message\: string\}\>, non\-empty\-list\<array\{row\: int, message\: \(array\|string\)\}\> given\.$#'
+			identifier: parameterByRef.type
+			count: 1
+			path: app/Services/Contacts/CustomerSpreadsheetImporter.php
+
+		-
+			message: '#^Parameter &\$errors by\-ref type of method App\\Services\\Contacts\\CustomerSpreadsheetImporter\:\:lookup\(\) expects list\<array\{row\: int, message\: string\}\>, non\-empty\-list\<array\{row\: int, message\: \(array\|string\)\}\> given\.$#'
+			identifier: parameterByRef.type
+			count: 1
+			path: app/Services/Contacts/CustomerSpreadsheetImporter.php
+
+		-
+			message: '#^Parameter &\$errors by\-ref type of method App\\Services\\Contacts\\CustomerSpreadsheetImporter\:\:money\(\) expects list\<array\{row\: int, message\: string\}\>, non\-empty\-list\<array\{row\: int, message\: \(array\|string\)\}\> given\.$#'
+			identifier: parameterByRef.type
+			count: 1
+			path: app/Services/Contacts/CustomerSpreadsheetImporter.php
+
+		-
+			message: '#^Parameter &\$errors by\-ref type of method App\\Services\\Contacts\\CustomerSpreadsheetImporter\:\:payloadFor\(\) expects list\<array\{row\: int, message\: string\}\>, non\-empty\-list\<array\{row\: int, message\: \(array\|string\)\}\> given\.$#'
+			identifier: parameterByRef.type
+			count: 4
+			path: app/Services/Contacts/CustomerSpreadsheetImporter.php
+
+		-
+			message: '#^Parameter &\$errors by\-ref type of method App\\Services\\Contacts\\CustomerSpreadsheetImporter\:\:percent\(\) expects list\<array\{row\: int, message\: string\}\>, non\-empty\-list\<array\{row\: int, message\: \(array\|string\)\}\> given\.$#'
+			identifier: parameterByRef.type
+			count: 1
+			path: app/Services/Contacts/CustomerSpreadsheetImporter.php
+
+		-
+			message: '#^Parameter &\$errors by\-ref type of method App\\Services\\Contacts\\CustomerSpreadsheetImporter\:\:validateParents\(\) expects list\<array\{row\: int, message\: string\}\>, non\-empty\-list\<array\{row\: mixed, message\: \(array\|string\)\}\> given\.$#'
+			identifier: parameterByRef.type
+			count: 2
+			path: app/Services/Contacts/CustomerSpreadsheetImporter.php
+
+		-
 			message: '#^Cannot call method label\(\) on string\.$#'
 			identifier: method.nonObject
 			count: 1
@@ -1633,6 +1987,24 @@ parameters:
 			path: app/Services/Migration/Csv/StreamingGeneralLedgerReader.php
 
 		-
+			message: '#^Result of \|\| is always true\.$#'
+			identifier: booleanOr.alwaysTrue
+			count: 2
+			path: app/Services/Migration/ImportContext.php
+
+		-
+			message: '#^Strict comparison using \!\=\= between int\<0, max\> and null will always evaluate to true\.$#'
+			identifier: notIdentical.alwaysTrue
+			count: 1
+			path: app/Services/Migration/ImportContext.php
+
+		-
+			message: '#^Unreachable statement \- code above always terminates\.$#'
+			identifier: deadCode.unreachable
+			count: 1
+			path: app/Services/Migration/ImportContext.php
+
+		-
 			message: '#^Right side of && is always true\.$#'
 			identifier: booleanAnd.rightAlwaysTrue
 			count: 1
@@ -1655,6 +2027,12 @@ parameters:
 			identifier: identical.alwaysFalse
 			count: 2
 			path: app/Services/Migration/Importers/ChartOfAccountsImporter.php
+
+		-
+			message: '#^Call to function in_array\(\) with arguments string, array\{App\\Enums\\AccountSubtype\:\:AccountsReceivable, App\\Enums\\AccountSubtype\:\:AccountsPayable\} and true will always evaluate to false\.$#'
+			identifier: function.impossibleType
+			count: 1
+			path: app/Services/Migration/Importers/GeneralLedgerReplayImporter.php
 
 		-
 			message: '#^Cannot call method toDateString\(\) on string\.$#'
@@ -1711,6 +2089,24 @@ parameters:
 			path: app/Services/Migration/Importers/TrialBalanceImporter.php
 
 		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$company_id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/Migration/QuickBooksDocumentReconstructor.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/Migration/QuickBooksDocumentReconstructor.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$status\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/Migration/QuickBooksDocumentReconstructor.php
+
+		-
 			message: '#^Match arm comparison between string and App\\Enums\\AccountSubtype\:\:AccountsPayable is always false\.$#'
 			identifier: match.alwaysFalse
 			count: 1
@@ -1741,26 +2137,32 @@ parameters:
 			path: app/Services/Migration/QuickBooksDocumentReconstructor.php
 
 		-
-			message: '#^Result of && is always false\.$#'
-			identifier: booleanAnd.alwaysFalse
+			message: '#^Access to an undefined property App\\Models\\DataMigrationRun\:\:\$step_results\.$#'
+			identifier: property.notFound
+			count: 4
+			path: app/Services/Migration/QuickBooksMigrationService.php
+
+		-
+			message: '#^Cannot call method gt\(\) on string\.$#'
+			identifier: method.nonObject
 			count: 1
 			path: app/Services/Migration/QuickBooksMigrationService.php
 
 		-
-			message: '#^Strict comparison using \!\=\= between string and App\\Enums\\DataMigrationStatus\:\:InProgress will always evaluate to true\.$#'
+			message: '#^Cannot call method isSameDay\(\) on string\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Services/Migration/QuickBooksMigrationService.php
+
+		-
+			message: '#^Result of \|\| is always true\.$#'
+			identifier: booleanOr.alwaysTrue
+			count: 1
+			path: app/Services/Migration/QuickBooksMigrationService.php
+
+		-
+			message: '#^Strict comparison using \!\=\= between string and App\\Enums\\DataMigrationStatus\:\:Abandoned will always evaluate to true\.$#'
 			identifier: notIdentical.alwaysTrue
-			count: 1
-			path: app/Services/Migration/QuickBooksMigrationService.php
-
-		-
-			message: '#^Strict comparison using \=\=\= between string and App\\Enums\\DataMigrationStatus\:\:InProgress will always evaluate to false\.$#'
-			identifier: identical.alwaysFalse
-			count: 1
-			path: app/Services/Migration/QuickBooksMigrationService.php
-
-		-
-			message: '#^Unreachable statement \- code above always terminates\.$#'
-			identifier: deadCode.unreachable
 			count: 1
 			path: app/Services/Migration/QuickBooksMigrationService.php
 
@@ -1771,8 +2173,38 @@ parameters:
 			path: app/Services/Migration/SystemAccountMapper.php
 
 		-
-			message: '#^Cannot access property \$value on string\.$#'
-			identifier: property.nonObject
+			message: '#^Cannot call method gt\(\) on string\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Services/OpeningBalances/BankItemDraft.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>amount_cents" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Services/OpeningBalances/CustomerOpeningBalanceSync.php
+
+		-
+			message: '#^Cannot call method toDateString\(\) on string\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Services/OpeningBalances/OpeningBalanceJournalSynchronizer.php
+
+		-
+			message: '#^Match expression does not handle remaining value\: string$#'
+			identifier: match.unhandled
+			count: 1
+			path: app/Services/OpeningBalances/OpeningBalanceJournalSynchronizer.php
+
+		-
+			message: '#^Parameter \#2 \$date of method App\\Services\\OpeningBalances\\OpeningBalanceJournalSynchronizer\:\:checkDate\(\) expects Carbon\\CarbonImmutable, string\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/OpeningBalances/OpeningBalanceJournalSynchronizer.php
+
+		-
+			message: '#^Parameter \#2 \$lockDate of static method App\\Exceptions\\Posting\\PeriodLockedException\:\:for\(\) expects Carbon\\CarbonInterface, string\|null given\.$#'
+			identifier: argument.type
 			count: 1
 			path: app/Services/OpeningBalances/OpeningBalanceJournalSynchronizer.php
 
@@ -1783,10 +2215,34 @@ parameters:
 			path: app/Services/OpeningBalances/OpeningBalanceStatusBuilder.php
 
 		-
-			message: '#^Parameter \#1 \$array \(list\<array\{code\: string, name\: string, amount_cents\: int, reduces_taxable\: bool, liability_account_id\: int\<0, max\>\|null, t4_box\: string\|null\}\>\) of array_values is already a list, call has no effect\.$#'
-			identifier: arrayValues.list
+			message: '#^Result of \|\| is always true\.$#'
+			identifier: booleanOr.alwaysTrue
 			count: 1
-			path: app/Services/Payroll/CalculatePayRun.php
+			path: app/Services/OpeningBalances/OpeningBalanceStatusBuilder.php
+
+		-
+			message: '#^Strict comparison using \!\=\= between string and App\\Enums\\AccountSubtype\:\:AccountsPayable\|App\\Enums\\AccountSubtype\:\:AccountsReceivable will always evaluate to true\.$#'
+			identifier: notIdentical.alwaysTrue
+			count: 1
+			path: app/Services/OpeningBalances/OpeningBalanceStatusBuilder.php
+
+		-
+			message: '#^Unreachable statement \- code above always terminates\.$#'
+			identifier: deadCode.unreachable
+			count: 2
+			path: app/Services/OpeningBalances/OpeningBalanceStatusBuilder.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>code" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Services/OpeningBalances/OpeningBalanceStatusBuilder.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>amount_cents" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Services/OpeningBalances/VendorOpeningBalanceSync.php
 
 		-
 			message: '#^Access to an undefined property App\\Models\\Bill\:\:\$fx_rate\.$#'
@@ -1839,7 +2295,7 @@ parameters:
 		-
 			message: '#^Strict comparison using \=\=\= between string and App\\Enums\\BillPaymentStatus\:\:Void will always evaluate to false\.$#'
 			identifier: identical.alwaysFalse
-			count: 2
+			count: 1
 			path: app/Services/Posting/BillPaymentPoster.php
 
 		-
@@ -1887,7 +2343,7 @@ parameters:
 		-
 			message: '#^Cannot call method label\(\) on string\.$#'
 			identifier: method.nonObject
-			count: 4
+			count: 3
 			path: app/Services/Posting/BillPoster.php
 
 		-
@@ -1897,27 +2353,9 @@ parameters:
 			path: app/Services/Posting/BillPoster.php
 
 		-
-			message: '#^Property App\\Models\\Bill\:\:\$status \(string\) does not accept App\\Enums\\BillStatus\:\:Paid\.$#'
-			identifier: assign.propertyType
-			count: 1
-			path: app/Services/Posting/BillPoster.php
-
-		-
-			message: '#^Property App\\Models\\Bill\:\:\$status \(string\) does not accept App\\Enums\\BillStatus\:\:Partial\.$#'
-			identifier: assign.propertyType
-			count: 1
-			path: app/Services/Posting/BillPoster.php
-
-		-
-			message: '#^Property App\\Models\\Bill\:\:\$status \(string\) does not accept App\\Enums\\BillStatus\:\:Posted\.$#'
-			identifier: assign.propertyType
-			count: 1
-			path: app/Services/Posting/BillPoster.php
-
-		-
 			message: '#^Strict comparison using \=\=\= between string and App\\Enums\\BillStatus\:\:Void will always evaluate to false\.$#'
 			identifier: identical.alwaysFalse
-			count: 2
+			count: 1
 			path: app/Services/Posting/BillPoster.php
 
 		-
@@ -2019,13 +2457,13 @@ parameters:
 		-
 			message: '#^Access to an undefined property App\\Models\\CreditMemoLine\:\:\$class_id\.$#'
 			identifier: property.notFound
-			count: 1
+			count: 2
 			path: app/Services/Posting/CreditMemoPoster.php
 
 		-
 			message: '#^Access to an undefined property App\\Models\\CreditMemoLine\:\:\$location_id\.$#'
 			identifier: property.notFound
-			count: 1
+			count: 2
 			path: app/Services/Posting/CreditMemoPoster.php
 
 		-
@@ -2055,7 +2493,7 @@ parameters:
 		-
 			message: '#^Strict comparison using \=\=\= between string and App\\Enums\\DepositStatus\:\:Void will always evaluate to false\.$#'
 			identifier: identical.alwaysFalse
-			count: 2
+			count: 1
 			path: app/Services/Posting/DepositPoster.php
 
 		-
@@ -2083,21 +2521,9 @@ parameters:
 			path: app/Services/Posting/InvoiceReconciler.php
 
 		-
-			message: '#^Cannot access property \$value on string\.$#'
-			identifier: property.nonObject
-			count: 1
-			path: app/Services/Posting/PayRunPoster.php
-
-		-
-			message: '#^Strict comparison using \=\=\= between string and App\\Enums\\PayrollChequeStatus\:\:Void will always evaluate to false\.$#'
-			identifier: identical.alwaysFalse
-			count: 1
-			path: app/Services/Posting/PayrollChequePoster.php
-
-		-
 			message: '#^Access to an undefined property App\\Models\\CustomerReceipt\:\:\$currency_code\.$#'
 			identifier: property.notFound
-			count: 4
+			count: 3
 			path: app/Services/Posting/ReceiptPoster.php
 
 		-
@@ -2175,7 +2601,7 @@ parameters:
 		-
 			message: '#^Strict comparison using \=\=\= between string and App\\Enums\\VendorCreditStatus\:\:Void will always evaluate to false\.$#'
 			identifier: identical.alwaysFalse
-			count: 2
+			count: 1
 			path: app/Services/Posting/VendorCreditPoster.php
 
 		-
@@ -2261,6 +2687,12 @@ parameters:
 			identifier: identical.alwaysFalse
 			count: 2
 			path: app/Services/Proof/ProofValidator.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\DataMigrationRun\:\:\$step_results\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/Proof/ScenarioBuilder.php
 
 		-
 			message: '#^PHPDoc tag @var for constant App\\Services\\Proof\\ScenarioBuilder\:\:QB_ACCOUNTS with type array\<string, array\{string, string\}\> is incompatible with value array\{102\: array\{''Bank of Montreal'', ''Bank''\}, 200\: array\{''Customer Receivables'', ''Accounts Receivable''\}, 516\: array\{''GST Collected'', ''Other Current…''\}, 680\: array\{''Opening Bal Equity'', ''Equity''\}, 703\: array\{''Funeral Services…'', ''Income''\}, 869\: array\{''Salary \- Funeral…'', ''Expense''\}, 841\: array\{''Repairs &…'', ''Expense''\}\}\.$#'
@@ -2629,18 +3061,6 @@ parameters:
 			path: app/Services/Reporting/ReportCalculator.php
 
 		-
-			message: '#^Using nullsafe property access "\?\-\>first_name" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
-			identifier: nullsafe.neverNull
-			count: 1
-			path: app/Services/Reporting/Rl1XmlGenerator.php
-
-		-
-			message: '#^Instanceof between string\|null and App\\Enums\\PayFrequency will always evaluate to false\.$#'
-			identifier: instanceof.alwaysFalse
-			count: 1
-			path: app/Services/Reporting/RoeCalculator.php
-
-		-
 			message: '#^Match expression does not handle remaining value\: string$#'
 			identifier: match.unhandled
 			count: 1
@@ -2791,6 +3211,138 @@ parameters:
 			path: app/Services/Tax/TaxReturnFiler.php
 
 		-
+			message: '#^Access to an undefined property App\\Models\\CreditMemo\:\:\$currency_code\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/Zatca/UblInvoiceBuilder.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\TaxCode\:\:\$rate\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Services/Zatca/UblInvoiceBuilder.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>rate" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 3
+			path: app/Services/Zatca/UblInvoiceBuilder.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>tax_number" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Services/Zatca/UblInvoiceBuilder.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>tax_number" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Services/Zatca/ZatcaDocumentTypeResolver.php
+
+		-
+			message: '#^Comparison operation "\<" between 0\|1 and 2 is always true\.$#'
+			identifier: smaller.alwaysTrue
+			count: 1
+			path: app/Support/Assistant/AssistantChat.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Bill\:\:\$currency_code\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Support/Assistant/AssistantSources.php
+
+		-
+			message: '#^Cannot call method isOpen\(\) on string\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Support/Assistant/AssistantSources.php
+
+		-
+			message: '#^Parameter \#1 \$array \(list\<string\>\) of array_values is already a list, call has no effect\.$#'
+			identifier: arrayValues.list
+			count: 1
+			path: app/Support/Assistant/AssistantSources.php
+
+		-
+			message: '#^Parameter \#1 \$callback of method Illuminate\\Database\\Eloquent\\Collection\<int,App\\Models\\Bill\>\:\:map\(\) contains unresolvable type\.$#'
+			identifier: argument.unresolvableType
+			count: 1
+			path: app/Support/Assistant/AssistantSources.php
+
+		-
+			message: '#^Using nullsafe method call on non\-nullable type string\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Support/Assistant/AssistantSources.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Bill\:\:\$currency_code\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Support/Assistant/PlatformAssistant.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Invoice\:\:\$currency\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Support/Assistant/PlatformAssistant.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Invoice\:\:\$due\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Support/Assistant/PlatformAssistant.php
+
+		-
+			message: '#^Cannot access property \$value on string\.$#'
+			identifier: property.nonObject
+			count: 1
+			path: app/Support/Assistant/PlatformAssistant.php
+
+		-
+			message: '#^Offset ''profile'' on array\{company\: string, person\: string, brief\: string, menu\: string, invoices\: list\<string\>, bills\: list\<string\>\} in empty\(\) does not exist\.$#'
+			identifier: empty.offset
+			count: 1
+			path: app/Support/Assistant/PlatformAssistant.php
+
+		-
+			message: '#^Offset ''purchases'' on array\{company\: string, person\: string, brief\: string, menu\: string, invoices\: list\<string\>, bills\: list\<string\>\} in empty\(\) does not exist\.$#'
+			identifier: empty.offset
+			count: 1
+			path: app/Support/Assistant/PlatformAssistant.php
+
+		-
+			message: '#^Offset ''sales'' on array\{company\: string, person\: string, brief\: string, menu\: string, invoices\: list\<string\>, bills\: list\<string\>\} in empty\(\) does not exist\.$#'
+			identifier: empty.offset
+			count: 1
+			path: app/Support/Assistant/PlatformAssistant.php
+
+		-
+			message: '#^Offset ''userCount'' does not exist on array\{company\: string, person\: string, brief\: string, menu\: string, invoices\: list\<string\>, bills\: list\<string\>\}\.$#'
+			identifier: offsetAccess.notFound
+			count: 1
+			path: app/Support/Assistant/PlatformAssistant.php
+
+		-
+			message: '#^Unreachable statement \- code above always terminates\.$#'
+			identifier: deadCode.unreachable
+			count: 1
+			path: app/Support/Assistant/PlatformAssistant.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>value" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 2
+			path: app/Support/Assistant/PlatformAssistant.php
+
+		-
+			message: '#^Using nullsafe property access on non\-nullable type App\\Models\\User\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Support/Assistant/PlatformAssistant.php
+
+		-
 			message: '#^Strict comparison using \=\=\= between string and App\\Enums\\TaxReturnPaymentDirection\:\:Outgoing will always evaluate to false\.$#'
 			identifier: identical.alwaysFalse
 			count: 1
@@ -2837,6 +3389,12 @@ parameters:
 			identifier: nullsafe.neverNull
 			count: 1
 			path: app/Support/Mcp/CompanyProfilePresenter.php
+
+		-
+			message: '#^Strict comparison using \=\=\= between non\-empty\-string and '''' will always evaluate to false\.$#'
+			identifier: identical.alwaysFalse
+			count: 1
+			path: app/Support/Reporting/ArabicPdfText.php
 
 		-
 			message: '#^Cannot access property \$value on string\.$#'

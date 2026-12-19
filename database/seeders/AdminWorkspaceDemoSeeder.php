@@ -14,6 +14,7 @@ use App\Enums\ItemType;
 use App\Enums\OrganizationType;
 use App\Enums\TaxAppliesTo;
 use App\Models\Account;
+use App\Models\Bill;
 use App\Models\Company;
 use App\Models\Contact;
 use App\Models\Invoice;
@@ -440,7 +441,7 @@ class AdminWorkspaceDemoSeeder extends Seeder
         app(ReceiptPoster::class)->post($receipt);
     }
 
-    protected function bill(Contact $vendor, string $date, string $description, int $netCents, TaxCode $code, Account $account): \App\Models\Bill
+    protected function bill(Contact $vendor, string $date, string $description, int $netCents, TaxCode $code, Account $account): Bill
     {
         $bill = app(SaveBill::class)->handle([
             'contact_id' => $vendor->id,
@@ -460,7 +461,7 @@ class AdminWorkspaceDemoSeeder extends Seeder
         return $bill->fresh();
     }
 
-    protected function payBill(Contact $vendor, \App\Models\Bill $bill, string $date, Account $bank): void
+    protected function payBill(Contact $vendor, Bill $bill, string $date, Account $bank): void
     {
         $amount = (int) $bill->fresh()->total_cents;
         $payment = app(SaveBillPayment::class)->handle([

@@ -55,6 +55,7 @@ final class AttachmentAccess
         TaxReturn::class => [Section::Reports],
         TaxReturnPayment::class => [Section::Reports],
         Contact::class => [Section::Customers, Section::Vendors, Section::Employees, Section::Lists],
+        Company::class => [Section::Settings],
     ];
 
     /**

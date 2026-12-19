@@ -30,6 +30,9 @@ use Laravel\Passport\HasApiTokens;
 // escalate a user, move them between tenants, or unlock a disabled account.
 #[Fillable(['name', 'email', 'phone', 'password', 'calculator_mode', 'locale', 'show_daily_insights', 'escape_goes_back'])]
 #[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token', 'assistant_setup'])]
+/**
+ * @property array<string, mixed>|null $assistant_setup
+ */
 class User extends Authenticatable implements HasLocalePreference, MustVerifyEmail, OAuthenticatable, PasskeyUser
 {
     /** @use HasFactory<UserFactory> */

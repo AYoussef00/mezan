@@ -6,6 +6,7 @@ use App\Enums\SecurityEvent;
 use App\Models\User;
 use App\Services\Audit\SecurityLogRecorder;
 use App\Support\Assistant\OrganizationSetup;
+use App\Support\Assistant\SetupCertificates;
 use Flux\Flux;
 use Illuminate\Support\Facades\DB;
 
@@ -33,6 +34,7 @@ trait ManagesUserAssistant
 
             if ($reset) {
                 // Invalidate chat history in every session without touching the user's books or access.
+                app(SetupCertificates::class)->discardFromState($user->assistant_setup);
                 $user->assistant_generation++;
                 $user->assistant_setup = OrganizationSetup::start($user->companies()->doesntExist());
             } else {

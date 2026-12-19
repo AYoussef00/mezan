@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Attachment;
+use App\Models\Company;
 use App\Support\Storage\StorageDisks;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -69,7 +70,8 @@ class AttachmentService
                 $extension = strtolower($upload->getClientOriginalExtension() ?: $upload->guessExtension() ?: 'bin');
 
                 $filename = (string) Str::ulid().'.'.$extension;
-                $directory = 'attachments/'.$attachable->getAttribute('company_id').'/'.$attachable->getTable().'/'.$attachable->getKey();
+                $companyId = $this->companyIdFor($attachable);
+                $directory = 'attachments/'.$companyId.'/'.$attachable->getTable().'/'.$attachable->getKey();
 
                 // The disk is recorded per row, not assumed at read time, so a
                 // deployment that switches to object storage keeps serving the
@@ -85,7 +87,7 @@ class AttachmentService
                     throw new RuntimeException("Unable to store [{$originalName}] on disk [{$disk}].");
                 }
 
-                Attachment::create([
+                $this->createAttachment($companyId, [
                     'attachable_type' => $attachable->getMorphClass(),
                     'attachable_id' => $attachable->getKey(),
                     'disk' => $disk,
@@ -104,10 +106,51 @@ class AttachmentService
     }
 
     /**
+     * Persist a blob that is already on disk (for example a certificate staged
+     * during assistant setup) as an attachment on the given record.
+     *
+     * @param  array{disk: string, path: string, original_filename: string, mime_type: string, size_bytes: int}  $file
+     */
+    public function attachStoredFile(Model $attachable, array $file, ?int $uploaderId = null, bool $deleteSource = true): Attachment
+    {
+        $companyId = $this->companyIdFor($attachable);
+        $originalName = $this->sanitizeFilename((string) $file['original_filename']);
+        $extension = strtolower(pathinfo($originalName, PATHINFO_EXTENSION) ?: pathinfo((string) $file['path'], PATHINFO_EXTENSION) ?: 'bin');
+        $filename = (string) Str::ulid().'.'.$extension;
+        $targetDisk = StorageDisks::attachments();
+        $targetPath = 'attachments/'.$companyId.'/'.$attachable->getTable().'/'.$attachable->getKey().'/'.$filename;
+
+        $sourceDisk = (string) $file['disk'];
+        $sourcePath = (string) $file['path'];
+        $contents = Storage::disk($sourceDisk)->get($sourcePath);
+
+        if ($contents === null || Storage::disk($targetDisk)->put($targetPath, $contents) === false) {
+            throw new RuntimeException("Unable to store [{$originalName}] on disk [{$targetDisk}].");
+        }
+
+        $attachment = $this->createAttachment($companyId, [
+            'attachable_type' => $attachable->getMorphClass(),
+            'attachable_id' => $attachable->getKey(),
+            'disk' => $targetDisk,
+            'path' => $targetPath,
+            'original_filename' => $originalName,
+            'mime_type' => (string) ($file['mime_type'] ?: 'application/octet-stream'),
+            'size_bytes' => (int) $file['size_bytes'],
+            'uploaded_by_id' => $uploaderId,
+        ]);
+
+        if ($deleteSource && ($sourceDisk !== $targetDisk || $sourcePath !== $targetPath)) {
+            Storage::disk($sourceDisk)->delete($sourcePath);
+        }
+
+        return $attachment;
+    }
+
+    /**
      * Strip any path components and control characters from the client-supplied
      * filename before it is stored or echoed in download headers / the UI.
      */
-    protected function sanitizeFilename(string $name): string
+    public function sanitizeFilename(string $name): string
     {
         $name = basename(str_replace('\\', '/', $name));
         $name = preg_replace('/[\x00-\x1F\x7F]/u', '', $name) ?? '';
@@ -163,5 +206,52 @@ class AttachmentService
             $attachment->attachable_type !== $expectedAttachable->getMorphClass()) {
             abort(404);
         }
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     */
+    protected function createAttachment(int $companyId, array $attributes): Attachment
+    {
+        $previous = app()->bound('current_company') ? app('current_company') : null;
+        $company = $previous instanceof Company && (int) $previous->id === $companyId
+            ? $previous
+            : Company::withoutGlobalScopes()->find($companyId);
+
+        if ($company !== null) {
+            app()->instance('current_company', $company);
+        }
+
+        try {
+            return Attachment::create([
+                'company_id' => $companyId,
+                ...$attributes,
+            ]);
+        } finally {
+            if ($previous !== null) {
+                app()->instance('current_company', $previous);
+            } elseif ($company !== null) {
+                app()->forgetInstance('current_company');
+            }
+        }
+    }
+
+    protected function companyIdFor(Model $attachable): int
+    {
+        if ($attachable instanceof Company) {
+            return (int) $attachable->getKey();
+        }
+
+        $companyId = $attachable->getAttribute('company_id');
+
+        if ($companyId) {
+            return (int) $companyId;
+        }
+
+        if (app()->bound('current_company')) {
+            return (int) app('current_company')->id;
+        }
+
+        throw new RuntimeException('Unable to resolve the company for this attachment.');
     }
 }

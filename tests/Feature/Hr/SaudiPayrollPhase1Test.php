@@ -15,6 +15,7 @@ use App\Hr\Models\PayRunLine;
 use App\Models\Company;
 use App\Models\Contact;
 use App\Models\User;
+use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 
 beforeEach(function () {
@@ -153,7 +154,7 @@ it('calculates a pay run from active contracts and prints a payslip', function (
     expect($payRun->status)->toBe(PayRunStatus::Finalized);
 
     expect(fn () => app(CalculatePayRun::class)->handle($payRun))
-        ->toThrow(\Illuminate\Validation\ValidationException::class);
+        ->toThrow(ValidationException::class);
 });
 
 it('scopes pay run lines to the current company in the UI', function () {

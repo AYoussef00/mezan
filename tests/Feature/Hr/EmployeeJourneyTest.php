@@ -4,7 +4,6 @@ use App\Enums\CompanyRole;
 use App\Hr\Actions\SaveAttendanceRecord;
 use App\Hr\Actions\SaveEmployeeProfile;
 use App\Hr\Enums\AttendanceStatus;
-use App\Hr\Models\EmployeeProfile;
 use App\Hr\Support\EmployeeJourney;
 use App\Models\Company;
 use App\Models\Contact;

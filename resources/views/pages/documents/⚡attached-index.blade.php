@@ -92,6 +92,7 @@ new #[Title('Attachment index')] class extends Component {
             VendorCredit::class => ['type' => __('Vendor credit'), 'label' => $model?->vendor_credit_no ?? "#{$id}", 'url' => route('vendor-credits.show', ['company' => $slug, 'vendor_credit' => $id])],
             Asset::class => ['type' => __('Fixed asset'), 'label' => $model?->name ?? "#{$id}", 'url' => route('assets.show', ['company' => $slug, 'asset' => $id])],
             TaxReturn::class => ['type' => __('Tax return'), 'label' => "#{$id}", 'url' => route('tax-returns.show', ['company' => $slug, 'tax_return' => $id])],
+            Company::class => ['type' => __('Company'), 'label' => $model?->name ?? "#{$id}", 'url' => route('companies.edit', ['company' => $slug])],
             default => ['type' => class_basename((string) $attachment->attachable_type), 'label' => $model?->display_name ?? "#{$id}", 'url' => null],
         };
     }

@@ -4,8 +4,8 @@ namespace App\Support\Navigation;
 
 use App\Enums\Country;
 use App\Enums\Section;
-use App\Models\Company;
 use App\Hr\Support\HrPayrollJurisdiction;
+use App\Models\Company;
 use App\Models\User;
 use Illuminate\Support\Facades\Route;
 

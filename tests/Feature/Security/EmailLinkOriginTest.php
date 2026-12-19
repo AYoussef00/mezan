@@ -127,7 +127,6 @@ it('builds the customer portal sign-in link on APP_URL', function (Request $forg
         ->not->toContain('attacker.example');
 })->with($forgedCurrentRequests);
 
-
 it('builds every notification link with CanonicalUrl', function () {
     // route(), url() and asset() take their host from the current request, which
     // is the triggering request whenever a notification is sent inline. Links in

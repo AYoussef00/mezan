@@ -7,6 +7,7 @@ use App\Models\Company;
 use App\Models\User;
 use App\Support\Assistant\CertificateReader;
 use App\Support\Assistant\OrganizationSetup;
+use App\Support\Assistant\SetupCertificates;
 use App\Support\Assistant\SetupConversation;
 use Closure;
 use Illuminate\Support\Facades\Crypt;
@@ -173,10 +174,12 @@ trait GuidesOrganizationSetup
         ])]);
     }
 
-    public function updatedCertificate(CertificateReader $reader): void
+    public function updatedCertificate(CertificateReader $reader, SetupCertificates $certificates): void
     {
         abort_unless($this->guiding && $this->setup && $this->certificate instanceof TemporaryUploadedFile, 403);
         $file = $this->certificate;
+        $staged = null;
+        $kept = false;
         try {
             $this->validate(['certificate' => ['required', 'file', 'max:5120', 'mimetypes:application/pdf,image/jpeg,image/png']],
                 ['certificate.*' => trans('assistant.invalid_file')]);
@@ -185,6 +188,14 @@ trait GuidesOrganizationSetup
                 throw ValidationException::withMessages(['certificate' => trans('assistant.slow_down')]);
             }
             RateLimiter::hit($key, 60);
+            if (count($this->setup['files'] ?? []) >= SetupCertificates::MAX_FILES) {
+                throw ValidationException::withMessages(['certificate' => trans('assistant.too_many_files')]);
+            }
+            $staged = $certificates->stage(auth()->user(), $file);
+            $this->changeSetup(function (OrganizationSetup $guide) use ($staged) {
+                $guide->rememberFile($staged);
+            });
+            $kept = true;
             // Never hold a row lock during the external request. Recheck the revision afterwards.
             $suggestions = $reader->read($file);
             $step = $this->setup['step'];
@@ -207,6 +218,11 @@ trait GuidesOrganizationSetup
                 $summary .= "\n".trans('assistant.not_found', ['field' => $this->guide->fields()[$step]]);
             }
             $this->rememberTurn(trans('assistant.upload'), $summary."\n".$this->guide->prompt());
+        } catch (\Throwable $e) {
+            if ($staged !== null && ! $kept) {
+                $certificates->discardStaged($staged);
+            }
+            throw $e;
         } finally {
             $file->delete();
             $this->certificate = null;

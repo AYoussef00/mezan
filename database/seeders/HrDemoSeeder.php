@@ -27,6 +27,7 @@ use App\Models\Contact;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
@@ -168,10 +169,10 @@ class HrDemoSeeder extends Seeder
     }
 
     /**
-     * @param  \Illuminate\Support\Collection<int, Contact>  $employees
+     * @param  Collection<int, Contact>  $employees
      * @param  array<string, Department>  $departments
      * @param  array<string, Position>  $positions
-     * @return \Illuminate\Support\Collection<int, EmployeeProfile>
+     * @return Collection<int, EmployeeProfile>
      */
     private function profiles($employees, array $departments, array $positions)
     {
@@ -237,7 +238,7 @@ class HrDemoSeeder extends Seeder
     }
 
     /**
-     * @param  \Illuminate\Support\Collection<int, EmployeeProfile>  $profiles
+     * @param  Collection<int, EmployeeProfile>  $profiles
      */
     private function contracts($profiles, string $currency): void
     {
@@ -316,7 +317,7 @@ class HrDemoSeeder extends Seeder
     }
 
     /**
-     * @param  \Illuminate\Support\Collection<int, EmployeeProfile>  $profiles
+     * @param  Collection<int, EmployeeProfile>  $profiles
      */
     private function leaveBalancesAndRequests($profiles, LeavePolicy $annual, LeavePolicy $sick): void
     {
@@ -379,7 +380,7 @@ class HrDemoSeeder extends Seeder
     }
 
     /**
-     * @param  \Illuminate\Support\Collection<int, EmployeeProfile>  $profiles
+     * @param  Collection<int, EmployeeProfile>  $profiles
      */
     private function attendance($profiles): void
     {
@@ -424,7 +425,7 @@ class HrDemoSeeder extends Seeder
     }
 
     /**
-     * @param  \Illuminate\Support\Collection<int, EmployeeProfile>  $profiles
+     * @param  Collection<int, EmployeeProfile>  $profiles
      */
     private function custody($profiles): void
     {

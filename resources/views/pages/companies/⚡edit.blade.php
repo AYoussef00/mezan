@@ -12,8 +12,10 @@ use App\Enums\OrganizationType;
 use App\Enums\PeriodLockMode;
 use App\Enums\Section;
 use App\Enums\SecurityEvent;
+use App\Models\Attachment;
 use App\Models\Company;
 use App\Models\User;
+use App\Services\AttachmentService;
 use App\Rules\CompanyName;
 use App\Services\Audit\AccountingAuditRecorder;
 use App\Services\Audit\SecurityLogRecorder;
@@ -52,7 +54,8 @@ new class extends Component
 
     public string $taxNumber = '';
 
-    public $taxCertificate = null;
+    /** @var array<int, mixed> */
+    public array $taxCertificates = [];
 
     public bool $removeTaxCertificate = false;
 
@@ -281,7 +284,6 @@ new class extends Component
                     $fail(__('Enter a valid :label.', ['label' => $jurisdiction->taxNumberLabel()]));
                 }
             }],
-            'taxCertificate' => ['nullable', 'file', 'max:5120', 'mimes:pdf,jpg,jpeg,png'],
             'currencyCode' => ['required', 'string', Rule::in(array_keys($this->currencyOptions()))],
             'fiscalYearStartMonth' => ['required', 'integer', 'between:1,12'],
             'timezone' => ['required', 'string', Rule::in(timezone_identifiers_list())],
@@ -433,13 +435,7 @@ new class extends Component
                 $attributes['document_logo_path'] = null;
             }
 
-            if ($this->taxCertificate instanceof TemporaryUploadedFile) {
-                if ($company->tax_certificate_path) {
-                    Storage::disk($logoDisk)->delete($company->tax_certificate_path);
-                }
-
-                $attributes['tax_certificate_path'] = $this->taxCertificate->store('company-tax-certificates', $logoDisk);
-            } elseif ($this->removeTaxCertificate && $company->tax_certificate_path) {
+            if ($this->removeTaxCertificate && $company->tax_certificate_path) {
                 Storage::disk($logoDisk)->delete($company->tax_certificate_path);
                 $attributes['tax_certificate_path'] = null;
             }
@@ -468,7 +464,7 @@ new class extends Component
         $this->logo = null;
         $this->removeLogo = false;
         $this->documentLogo = null;
-        $this->taxCertificate = null;
+        $this->taxCertificates = [];
         $this->removeTaxCertificate = false;
         $this->removeDocumentLogo = false;
 
@@ -502,6 +498,71 @@ new class extends Component
      * and un-dismiss so the full tour shows again from the first tip. Owner/Admin
      * only, gated by the same `update` policy as the company form.
      */
+    public function updatedTaxCertificates(AttachmentService $service): void
+    {
+        $this->uploadTaxCertificates($service);
+    }
+
+    public function uploadTaxCertificates(AttachmentService $service): void
+    {
+        Gate::authorize('update', $this->companyModel);
+
+        $uploads = array_values(array_filter(
+            $this->taxCertificates,
+            fn ($file) => $file instanceof TemporaryUploadedFile,
+        ));
+
+        if ($uploads === []) {
+            return;
+        }
+
+        $this->taxCertificates = $uploads;
+
+        $this->validate([
+            'taxCertificates' => ['required', 'array', 'min:1', 'max:20'],
+            'taxCertificates.*' => ['file', 'max:5120', 'mimes:pdf,jpg,jpeg,png'],
+        ]);
+
+        $service->upload($this->companyModel, $this->taxCertificates, Auth::id());
+
+        $this->taxCertificates = [];
+        unset($this->certificateAttachments);
+
+        Flux::toast(variant: 'success', text: __('Attachments uploaded.'));
+    }
+
+    public function removeCertificateAttachment(int $id, AttachmentService $service): void
+    {
+        Gate::authorize('update', $this->companyModel);
+
+        $service->remove(Attachment::findOrFail($id), $this->companyModel);
+
+        unset($this->certificateAttachments);
+
+        Flux::toast(variant: 'success', text: __('Attachment removed.'));
+    }
+
+    public function removeLegacyTaxCertificate(): void
+    {
+        Gate::authorize('update', $this->companyModel);
+
+        if ($this->companyModel->tax_certificate_path) {
+            Storage::disk(StorageDisks::logos())->delete($this->companyModel->tax_certificate_path);
+            $this->companyModel->update(['tax_certificate_path' => null]);
+            $this->companyModel = $this->companyModel->fresh();
+        }
+
+        $this->removeTaxCertificate = false;
+
+        Flux::toast(variant: 'success', text: __('Attachment removed.'));
+    }
+
+    #[Computed]
+    public function certificateAttachments()
+    {
+        return $this->companyModel->attachments()->get();
+    }
+
     public function restartOnboarding(): void
     {
         Gate::authorize('update', $this->companyModel);
@@ -1041,26 +1102,49 @@ new class extends Component
                                     />
                                 @endif
 
-                                @php
-                                    $taxCertificateUrl = (! $removeTaxCertificate) ? $companyModel->taxCertificateUrl() : null;
-                                @endphp
-                                @if ($taxCertificateUrl)
-                                    <div class="flex items-center justify-between gap-3 rounded-md border border-border px-3 py-2">
-                                        <a href="{{ $taxCertificateUrl }}" target="_blank" rel="noopener" class="text-sm font-medium text-primary underline" data-test="company-tax-certificate-link">
-                                            {{ __('View current tax certificate') }}
-                                        </a>
-                                        <flux:checkbox wire:model.live="removeTaxCertificate" :label="__('Remove on save')" data-test="company-tax-certificate-remove" />
+                                <div class="space-y-3" data-test="company-certificate-attachments">
+                                    <div>
+                                        <flux:heading size="sm">{{ __('Tax certificate') }}</flux:heading>
+                                        <flux:subheading>{{ __('PDF, JPG or PNG up to 5 MB. Files are saved as soon as you attach them.') }}</flux:subheading>
                                     </div>
-                                @endif
 
-                                <flux:input
-                                    type="file"
-                                    wire:model="taxCertificate"
-                                    accept=".pdf,image/*"
-                                    :label="__('Tax certificate')"
-                                    :description="__('PDF or image up to 5 MB. Optional copy of your VAT / tax registration certificate.')"
-                                    data-test="company-tax-certificate-input"
-                                />
+                                    @php
+                                        $taxCertificateUrl = $companyModel->taxCertificateUrl();
+                                    @endphp
+                                    @if ($taxCertificateUrl)
+                                        <div class="flex items-center justify-between gap-3 rounded-md border border-border px-3 py-2" data-test="company-tax-certificate-legacy">
+                                            <a href="{{ $taxCertificateUrl }}" target="_blank" rel="noopener" class="text-sm font-medium text-primary underline" data-test="company-tax-certificate-link">
+                                                {{ __('View current tax certificate') }}
+                                            </a>
+                                            <flux:button variant="ghost" size="sm" icon="x-mark"
+                                                wire:click="removeLegacyTaxCertificate"
+                                                wire:confirm="{{ __('Remove this attachment?') }}"
+                                                data-test="company-tax-certificate-remove" />
+                                        </div>
+                                    @endif
+
+                                    @forelse ($this->certificateAttachments as $attachment)
+                                        <div class="flex items-center justify-between rounded-md border border-border px-3 py-2" wire:key="company-cert-{{ $attachment->id }}" data-test="company-certificate-row">
+                                            <x-attachment-link :attachment="$attachment" :company="$companyModel" />
+                                            <flux:button variant="ghost" size="sm" icon="x-mark"
+                                                wire:click="removeCertificateAttachment({{ $attachment->id }})"
+                                                wire:confirm="{{ __('Remove this attachment?') }}"
+                                                data-test="company-certificate-remove" />
+                                        </div>
+                                    @empty
+                                        @unless ($taxCertificateUrl)
+                                            <flux:text class="text-sm text-muted-foreground">{{ __('No attachments yet.') }}</flux:text>
+                                        @endunless
+                                    @endforelse
+
+                                    <x-attachment-dropzone model="taxCertificates"
+                                        accept=".pdf,.png,.jpg,.jpeg,image/png,image/jpeg"
+                                        :description="__('PDF, JPG or PNG up to 5 MB. Files are saved as soon as you attach them.')"
+                                        data-test="company-tax-certificate-input" />
+
+                                    @error('taxCertificates.*') <flux:text class="text-sm text-red-600">{{ $message }}</flux:text> @enderror
+                                    @error('taxCertificates') <flux:text class="text-sm text-red-600">{{ $message }}</flux:text> @enderror
+                                </div>
                             </div>
 
                             <div class="grid grid-cols-1 gap-4 md:grid-cols-2">

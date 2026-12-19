@@ -11,6 +11,7 @@ use App\Models\Company;
 use App\Models\TaxAgency;
 use App\Models\User;
 use App\Support\Assistant\OrganizationSetup;
+use App\Support\Assistant\SetupCertificates;
 use App\Support\Defaults\ChartTemplateBuilder;
 use App\Support\Tax\ProvincialSalesTax;
 use Illuminate\Support\Arr;
@@ -20,6 +21,7 @@ final class CreateAssistedCompany
     public function __construct(
         private CreateCompany $createCompany,
         private ChartTemplateBuilder $charts,
+        private SetupCertificates $certificates,
     ) {}
 
     /** Called inside the locked draft transaction, only after explicit confirmation. */
@@ -77,6 +79,13 @@ final class CreateAssistedCompany
                 ]],
             ],
             pendingChartAccounts: ChartTemplateBuilder::toSeedRows($preview, $codes),
+            discardAssistantFiles: false,
+        );
+
+        $this->certificates->attachToCompany(
+            $company,
+            $user,
+            is_array($setup->state['files'] ?? null) ? $setup->state['files'] : [],
         );
 
         if (isset($data['tax_number'])) {

@@ -610,7 +610,7 @@ it('round-trips a company through export and import', function () {
     expect($detail->opening_balance_state_id)->toBe($stateB->id)
         ->and($detail->bank_account_id)->toBe($bankAccountB->id)
         ->and($detail->contact_id)->toBe(Contact::withoutGlobalScopes()->where('company_id', $companyB->id)
-            ->where('display_name', $this->vendor->display_name)->value('id'))
+        ->where('display_name', $this->vendor->display_name)->value('id'))
         ->and($detail->amount_cents)->toBe(12345);
 
     // ---- 4. Attachment bytes round-trip identically. ----

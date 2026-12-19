@@ -37,7 +37,7 @@ final class OrganizationSetup
     {
         return [
             'first' => $first, 'revision' => 0, 'step' => 'documents',
-            'values' => [], 'skipped' => [], 'extracted' => [],
+            'values' => [], 'skipped' => [], 'extracted' => [], 'files' => [],
         ];
     }
 
@@ -256,6 +256,16 @@ final class OrganizationSetup
         return true;
     }
 
+    /**
+     * @param  array{disk: string, path: string, original_filename: string, mime_type: string, size_bytes: int}  $file
+     */
+    public function rememberFile(array $file): void
+    {
+        $files = is_array($this->state['files'] ?? null) ? $this->state['files'] : [];
+        $files[] = $file;
+        $this->state['files'] = $files;
+    }
+
     /** Merge one document without replacing earlier answers or accepting accounting instructions. */
     public function extract(array $suggestions): int
     {
@@ -285,7 +295,7 @@ final class OrganizationSetup
             try {
                 $this->put($field, trim($value));
                 $this->state['extracted'][$field] = true;
-                // Keep validated facts, not the original file. A skipped value can be recalled later.
+                // Keep validated facts so a skipped value can be recalled later.
                 $this->state['certificate'][$field] = $this->state['values'][$field];
                 $added++;
             } catch (ValidationException) {

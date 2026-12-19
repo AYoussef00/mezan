@@ -270,7 +270,7 @@ new #[Title('Currencies')] class extends Component {
                             <flux:table.rows>
                                 @foreach ($this->recentRates as $rate)
                                     <flux:table.row :key="$rate->id">
-                                        <flux:table.cell>{{ $rate->rate_date->toDateString() }}</flux:table.cell>
+                                        <flux:table.cell>{{ \App\Support\Locales::displayDate($rate->rate_date) }}</flux:table.cell>
                                         <flux:table.cell>{{ $rate->base_code }} → {{ $rate->quote_code }}</flux:table.cell>
                                         <flux:table.cell variant="strong">{{ rtrim(rtrim($rate->rate, '0'), '.') }}</flux:table.cell>
                                         <flux:table.cell>
@@ -304,7 +304,7 @@ new #[Title('Currencies')] class extends Component {
                             <flux:table.rows>
                                 @foreach ($this->recentRevaluations as $reval)
                                     <flux:table.row :key="$reval->id">
-                                        <flux:table.cell>{{ $reval->as_of_date->toDateString() }}</flux:table.cell>
+                                        <flux:table.cell>{{ \App\Support\Locales::displayDate($reval->as_of_date) }}</flux:table.cell>
                                         <flux:table.cell>
                                             @foreach ($reval->rate_snapshot as $code => $rate)
                                                 <flux:badge size="sm" color="zinc">{{ $code }} {{ rtrim(rtrim($rate, '0'), '.') }}</flux:badge>

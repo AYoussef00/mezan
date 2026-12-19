@@ -123,8 +123,8 @@ new #[Title('Custody assignments')] class extends Component {
                     <tr class="border-t border-border" wire:key="hr-asg-{{ $assignment->id }}">
                         <td class="px-4 py-2">{{ $assignment->custodyItem?->name }}</td>
                         <td class="px-4 py-2">{{ $assignment->employeeProfile?->contact?->display_name }}</td>
-                        <td class="px-4 py-2">{{ $assignment->assigned_on->toDateString() }}</td>
-                        <td class="px-4 py-2">{{ optional($assignment->returned_on)?->toDateString() }}</td>
+                        <td class="px-4 py-2">{{ \App\Support\Locales::formatDate($assignment->assigned_on, $company->jurisdiction->shortDateFormat()) }}</td>
+                        <td class="px-4 py-2">{{ $assignment->returned_on ? \App\Support\Locales::formatDate($assignment->returned_on, $company->jurisdiction->shortDateFormat()) : '—' }}</td>
                         <td class="px-4 py-2">{{ $assignment->status->label() }}</td>
                         <td class="px-4 py-2 text-right">
                             @if ($assignment->status === CustodyAssignmentStatus::Assigned)

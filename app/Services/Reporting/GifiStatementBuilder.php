@@ -3,6 +3,7 @@
 namespace App\Services\Reporting;
 
 use App\Enums\AccountSubtype;
+use App\Enums\AccountType;
 use App\Enums\GifiStatement;
 use App\Models\Account;
 use App\Models\Company;
@@ -40,8 +41,9 @@ class GifiStatementBuilder
             ->orderBy('code')
             ->get();
 
-        // Prior fiscal years' net income rolls into Retained Earnings (no closing
-        // entries are posted) so the balance sheet half still balances.
+        // Prior fiscal years' net income rolls into Retained Earnings so the
+        // balance sheet half still balances. A posted close is included in that
+        // roll-in, which nets a closed year to zero.
         $priorEarnings = $this->calc->priorRetainedEarnings($company, $end);
         $reAccountId = $accounts->first(fn (Account $a) => $a->subtype === AccountSubtype::RetainedEarnings)?->id;
 
@@ -55,7 +57,9 @@ class GifiStatementBuilder
             $entry = $account->gifi_code !== null ? ($catalog[$account->gifi_code] ?? null) : null;
 
             if ($entry === null) {
-                $amount = $this->calc->reportingBalanceAsOf($company, $account, $end);
+                $amount = in_array($account->type, [AccountType::Income, AccountType::Expense], true)
+                    ? $this->calc->periodChange($account, $start, $end, excludeClosing: true)
+                    : $this->calc->reportingBalanceAsOf($company, $account, $end);
 
                 if ($amount !== 0) {
                     $unassigned[] = ['id' => $account->id, 'code' => $account->code, 'name' => $account->displayName(), 'amount' => $amount];
@@ -67,7 +71,7 @@ class GifiStatementBuilder
 
             $amount = $entry['statement'] === GifiStatement::BalanceSheet
                 ? $this->calc->balanceAsOf($account, $end)
-                : $this->calc->periodChange($account, $start, $end);
+                : $this->calc->periodChange($account, $start, $end, excludeClosing: true);
 
             if ($account->id === $reAccountId && $entry['statement'] === GifiStatement::BalanceSheet) {
                 $amount += $priorEarnings;

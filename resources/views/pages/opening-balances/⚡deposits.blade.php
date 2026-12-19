@@ -253,7 +253,7 @@ new #[Title('Deposits in transit')] class extends Component {
                     @foreach ($this->deposits as $deposit)
                         <tr class="border-t border-zinc-100 dark:border-zinc-800" wire:key="ob-deposit-{{ $deposit->getTable() }}-{{ $deposit->id }}" data-test="ob-deposit-row">
                             <td class="py-1.5 pr-3">{{ $deposit->deposit_no ?? __('Draft') }}</td>
-                            <td class="py-1.5 pr-3">{{ ($deposit instanceof \App\Services\OpeningBalances\OpeningBalanceDetail ? $deposit->item_date : $deposit->deposit_date)->toDateString() }}</td>
+                            <td class="py-1.5 pr-3">{{ \App\Support\Locales::displayDate($deposit instanceof \App\Services\OpeningBalances\OpeningBalanceDetail ? $deposit->item_date : $deposit->deposit_date) }}</td>
                             <td class="py-1.5 pr-3">{{ ($deposit instanceof \App\Services\OpeningBalances\OpeningBalanceDetail ? $deposit->description : $deposit->lines->first()?->description) ?? '—' }}</td>
                             <td class="py-1.5 pr-3">{{ $deposit->bankAccount?->displayName() }}</td>
                             <td class="py-1.5 pr-3 text-right tabular-nums">{{ $this->money((int) $deposit->amount_cents) }}</td>
@@ -288,7 +288,7 @@ new #[Title('Deposits in transit')] class extends Component {
             <flux:select wire:model="f_bank_account_id" :label="__('Bank account')" data-test="ob-deposit-bank">
                 <flux:select.option value="">{{ __('Choose…') }}</flux:select.option>
                 @foreach ($this->banks as $bank)
-                    <flux:select.option value="{{ $bank->id }}">{{ $bank->code }} — {{ $bank->name }}</flux:select.option>
+                    <flux:select.option value="{{ $bank->id }}">{{ $bank->code }} — {{ $bank->displayName() }}</flux:select.option>
                 @endforeach
             </flux:select>
 

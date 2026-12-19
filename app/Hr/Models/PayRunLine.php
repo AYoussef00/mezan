@@ -22,6 +22,8 @@ class PayRunLine extends Model
         'transport_allowance_cents',
         'other_allowance_cents',
         'gross_cents',
+        'employee_gosi_cents',
+        'employer_gosi_cents',
         'net_cents',
         'currency',
         'snapshot',
@@ -62,6 +64,8 @@ class PayRunLine extends Model
             'transport_allowance_cents' => 'integer',
             'other_allowance_cents' => 'integer',
             'gross_cents' => 'integer',
+            'employee_gosi_cents' => 'integer',
+            'employer_gosi_cents' => 'integer',
             'net_cents' => 'integer',
             'snapshot' => 'array',
         ];

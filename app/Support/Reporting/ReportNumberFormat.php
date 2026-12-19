@@ -41,7 +41,7 @@ final class ReportNumberFormat
         return [
             'minus' => '-1,234.56',
             'paren' => '(1,234.56)',
-            'red' => '-1,234.56 in red',
+            'red' => __('-1,234.56 in red'),
         ];
     }
 
@@ -53,7 +53,7 @@ final class ReportNumberFormat
         return [
             'cents' => '1,234.56',
             'whole' => '1,235',
-            'thousands' => 'thousands',
+            'thousands' => __('thousands'),
         ];
     }
 
@@ -90,7 +90,13 @@ final class ReportNumberFormat
     /** Appended to report subtitles so a rounded view is unambiguous. */
     public function unitsSuffix(): ?string
     {
-        return $this->units === 'thousands' ? ' · $ in thousands' : null;
+        if ($this->units !== 'thousands') {
+            return null;
+        }
+
+        return app()->getLocale() === 'en'
+            ? ' · $ in thousands'
+            : ' · '.__('in thousands');
     }
 
     /**

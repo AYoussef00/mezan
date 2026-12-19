@@ -42,6 +42,7 @@ beforeEach(function () {
         'contacts.employee_id', // employee number, free text
         'journal_entries.source_external_id', // QuickBooks TxnID carried over by the migration
         'customer_receipts.stripe_payment_intent_id', // Stripe PaymentIntent handle
+        'hr_employee_profiles.national_id', // Saudi national ID or iqama number, not a contacts.id
     ];
 
     // Polymorphic ids the transformer deliberately leaves alone. See the

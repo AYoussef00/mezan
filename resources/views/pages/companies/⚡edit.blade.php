@@ -133,6 +133,14 @@ new class extends Component
 
     public string $addressLine2 = '';
 
+    public string $addressBuildingNumber = '';
+
+    public string $addressStreetName = '';
+
+    public string $addressDistrict = '';
+
+    public string $addressAdditionalNumber = '';
+
     public string $addressCity = '';
 
     public string $addressPostalCode = '';
@@ -232,6 +240,10 @@ new class extends Component
         $this->country = (string) ($company->address_country ?? '');
         $this->addressLine1 = (string) ($company->address_line1 ?? '');
         $this->addressLine2 = (string) ($company->address_line2 ?? '');
+        $this->addressBuildingNumber = (string) ($company->address_building_number ?? '');
+        $this->addressStreetName = (string) ($company->address_street_name ?? '');
+        $this->addressDistrict = (string) ($company->address_district ?? '');
+        $this->addressAdditionalNumber = (string) ($company->address_additional_number ?? '');
         $this->addressCity = (string) ($company->address_city ?? '');
         $this->addressPostalCode = (string) ($company->address_postal_code ?? '');
         $this->phone = (string) ($company->phone ?? '');
@@ -309,6 +321,10 @@ new class extends Component
             'chequeOffsetY' => ['nullable', 'numeric', 'between:-999,999'],
             'addressLine1' => ['nullable', 'string', 'max:255'],
             'addressLine2' => ['nullable', 'string', 'max:255'],
+            'addressBuildingNumber' => ['nullable', 'string', 'max:20'],
+            'addressStreetName' => ['nullable', 'string', 'max:255'],
+            'addressDistrict' => ['nullable', 'string', 'max:255'],
+            'addressAdditionalNumber' => ['nullable', 'string', 'max:20'],
             'addressCity' => ['nullable', 'string', 'max:255'],
             'addressPostalCode' => ['nullable', 'string', 'max:32'],
             'phone' => ['nullable', 'string', 'max:50'],
@@ -384,6 +400,10 @@ new class extends Component
                 'address_region' => $validated['region'] ?: null,
                 'address_line1' => filled($validated['addressLine1'] ?? null) ? $validated['addressLine1'] : null,
                 'address_line2' => filled($validated['addressLine2'] ?? null) ? $validated['addressLine2'] : null,
+                'address_building_number' => filled($validated['addressBuildingNumber'] ?? null) ? $validated['addressBuildingNumber'] : null,
+                'address_street_name' => filled($validated['addressStreetName'] ?? null) ? $validated['addressStreetName'] : null,
+                'address_district' => filled($validated['addressDistrict'] ?? null) ? $validated['addressDistrict'] : null,
+                'address_additional_number' => filled($validated['addressAdditionalNumber'] ?? null) ? $validated['addressAdditionalNumber'] : null,
                 'address_city' => filled($validated['addressCity'] ?? null) ? $validated['addressCity'] : null,
                 'address_postal_code' => filled($validated['addressPostalCode'] ?? null) ? $validated['addressPostalCode'] : null,
                 'phone' => filled($validated['phone'] ?? null) ? $validated['phone'] : null,
@@ -642,9 +662,18 @@ new class extends Component
         }
 
         $newLock = $validated['lockDate'] ?: null;
-        $newMode = PeriodLockMode::from($validated['lockMode']);
+        $newMode = PeriodLockMode::Block;
         $previousLock = $this->companyModel->lock_date?->toDateString();
         $previousMode = $this->companyModel->lockMode();
+        $hardThrough = $this->companyModel->hardLockThrough();
+
+        if ($hardThrough !== null && ($newLock === null || $newLock < $hardThrough->toDateString())) {
+            throw ValidationException::withMessages([
+                'lockDate' => __('The books stay locked through :date until that period or fiscal year is reopened.', [
+                    'date' => $hardThrough->toDateString(),
+                ]),
+            ]);
+        }
 
         $company = DB::transaction(function () use ($newLock, $newMode) {
             $company = Company::whereKey($this->companyModel->id)->lockForUpdate()->firstOrFail();
@@ -1153,6 +1182,16 @@ new class extends Component
                             </div>
 
                             <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+                                <flux:input wire:model="addressBuildingNumber" :label="__('Building number')" data-test="company-building-number-input" />
+                                <flux:input wire:model="addressStreetName" :label="__('Street name')" data-test="company-street-name-input" />
+                            </div>
+
+                            <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+                                <flux:input wire:model="addressDistrict" :label="__('District')" data-test="company-district-input" />
+                                <flux:input wire:model="addressAdditionalNumber" :label="__('Additional number')" data-test="company-additional-number-input" />
+                            </div>
+
+                            <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
                                 <flux:input wire:model="addressCity" :label="__('City')" data-test="company-city-input" />
                                 <flux:input wire:model="addressPostalCode" :label="__('Postal code')" data-test="company-postal-code-input" />
                             </div>
@@ -1204,11 +1243,17 @@ new class extends Component
                                         <flux:select.option value="{{ $code }}">{{ $currencyLabel }}</flux:select.option>
                                     @endforeach
                                 </flux:select>
-                                <flux:select wire:model="fiscalYearStartMonth" :label="__('Fiscal year start month')" required data-test="company-fiscal-month-input">
-                                    @foreach (range(1, 12) as $monthNumber)
-                                        <flux:select.option value="{{ $monthNumber }}">{{ $monthNumber }} — {{ \Carbon\CarbonImmutable::create(null, $monthNumber, 1)->translatedFormat('F') }}</flux:select.option>
-                                    @endforeach
-                                </flux:select>
+                                <div>
+                                    <flux:select wire:model="fiscalYearStartMonth" :label="__('Fiscal year start month')" required data-test="company-fiscal-month-input">
+                                        @foreach (range(1, 12) as $monthNumber)
+                                            <flux:select.option value="{{ $monthNumber }}">{{ $monthNumber }} — {{ \Carbon\CarbonImmutable::create(null, $monthNumber, 1)->translatedFormat('F') }}</flux:select.option>
+                                        @endforeach
+                                    </flux:select>
+                                    <flux:text size="sm" class="mt-2 text-muted-foreground">
+                                        {{ __('Year-end close uses this month to decide each fiscal year\'s dates.') }}
+                                        <flux:link :href="route('fiscal-year-close.index', ['company' => $companyModel->slug])" wire:navigate data-test="company-fiscal-close-link">{{ __('Close fiscal year') }}</flux:link>
+                                    </flux:text>
+                                </div>
                             </div>
 
                             @php
@@ -1604,7 +1649,7 @@ new class extends Component
                 <div class="space-y-6">
                     <div>
                         <flux:heading>{{ __('Close the books') }}</flux:heading>
-                        <flux:subheading>{{ __('Lock the books through a date to stop new, edited, or voided transactions on or before it. Requires your account password.') }}</flux:subheading>
+                        <flux:subheading>{{ __('Lock the books through a date to stop posting, editing, or voiding on or before it. A closed period stays blocked until it is reopened. Requires your account password.') }}</flux:subheading>
                     </div>
 
                     <flux:card class="flex flex-wrap items-center justify-between gap-4">
@@ -1612,11 +1657,9 @@ new class extends Component
                             <div class="flex items-center gap-2">
                                 <flux:icon.lock-closed variant="solid" class="text-amber-600" />
                                 <div>
-                                    <flux:text class="font-medium">{{ __('Books locked through :date', ['date' => $companyModel->lock_date->toDateString()]) }}</flux:text>
+                                    <flux:text class="font-medium">{!! __('Books locked through :date', ['date' => '<span dir="ltr" class="inline-block whitespace-nowrap">'.e(\App\Support\Locales::displayDate($companyModel->lock_date)).'</span>']) !!}</flux:text>
                                     <flux:text size="sm" class="text-muted-foreground" data-test="lock-mode-summary">
-                                        {{ $companyModel->lockMode() === PeriodLockMode::Warn
-                                            ? __('Changes on or before this date need a confirmation.')
-                                            : __('Changes on or before this date are blocked; Owners and Admins can override with their password.') }}
+                                        {{ __('Changes on or before this date are blocked. Reopen the accounting period or the fiscal year to post again.') }}
                                     </flux:text>
                                 </div>
                             </div>
@@ -1624,12 +1667,18 @@ new class extends Component
                             <flux:text class="text-muted-foreground">{{ __('The books are open. No closing date is set.') }}</flux:text>
                         @endif
 
-                        <flux:modal.trigger name="lock-period">
-                            <flux:button variant="primary" size="sm" icon="lock-closed" data-test="lock-period-button">
-                                {{ $companyModel->lock_date ? __('Change lock date') : __('Close the books') }}
+                        <div class="flex flex-wrap gap-2">
+                            <flux:button variant="filled" size="sm" :href="route('fiscal-year-close.index', ['company' => $companyModel->slug])" wire:navigate data-test="company-year-end-close-link">
+                                {{ __('Close fiscal year') }}
                             </flux:button>
-                        </flux:modal.trigger>
+                            <flux:modal.trigger name="lock-period">
+                                <flux:button variant="primary" size="sm" icon="lock-closed" data-test="lock-period-button">
+                                    {{ $companyModel->lock_date ? __('Change lock date') : __('Close the books') }}
+                                </flux:button>
+                            </flux:modal.trigger>
+                        </div>
                     </flux:card>
+                    <flux:text size="sm" class="text-muted-foreground">{{ __('Year-end close posts the year\'s result to equity and then locks the books through the year-end date.') }}</flux:text>
                 </div>
             @endif
 
@@ -1846,7 +1895,7 @@ new class extends Component
             <form wire:submit="confirmLockDate" class="space-y-6">
                 <div>
                     <flux:heading size="lg">{{ __('Close the books') }}</flux:heading>
-                    <flux:subheading>{{ __('Choose what happens when someone posts, edits, or voids a transaction dated on or before the lock date.') }}</flux:subheading>
+                    <flux:subheading>{{ __('Posting, editing, and voiding on or before the lock date stay blocked. A date covered by a closed period or a closed fiscal year cannot be unlocked here.') }}</flux:subheading>
                 </div>
 
                 <div class="space-y-4">
@@ -1854,20 +1903,13 @@ new class extends Component
                         type="date"
                         wire:model="lockDate"
                         :label="__('Lock date')"
-                        :description="__('Leave blank to remove the lock and reopen the books.')"
+                        :description="__('Leave blank to remove the lock only when no accounting period or fiscal year is closed.')"
                         data-test="lock-period-date"
                     />
 
-                    <flux:radio.group wire:model="lockMode" :label="__('When someone changes the closed period')" data-test="lock-period-mode">
-                        @foreach (PeriodLockMode::cases() as $mode)
-                            <flux:radio
-                                value="{{ $mode->value }}"
-                                :label="$mode->label()"
-                                :description="$mode->description()"
-                                data-test="lock-period-mode-{{ $mode->value }}"
-                            />
-                        @endforeach
-                    </flux:radio.group>
+                    <flux:text size="sm" class="text-muted-foreground" data-test="lock-period-mode">
+                        {{ __('A locked date cannot be posted into. Close each accounting period in order, then close the fiscal year.') }}
+                    </flux:text>
 
                     <flux:input
                         type="password"

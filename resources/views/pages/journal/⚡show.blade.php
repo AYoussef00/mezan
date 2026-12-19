@@ -5,6 +5,7 @@ use App\Actions\Accounting\ReverseJournalEntry;
 use App\Enums\AccountSubtype;
 use App\Exceptions\Posting\LinkedJournalEntryException;
 use App\Exceptions\Posting\PeriodLockedException;
+use App\Exceptions\Posting\TaxPeriodFiledException;
 use App\Exceptions\Posting\PostedRecordLockedException;
 use App\Livewire\Attributes\GuardsEditLock;
 use App\Livewire\Concerns\ShowsEditLock;
@@ -97,7 +98,7 @@ new #[Title('Journal entry')] class extends Component {
 
         try {
             $poster->void($this->entry);
-        } catch (PeriodLockedException $e) {
+        } catch (PeriodLockedException|TaxPeriodFiledException $e) {
             Flux::toast(variant: 'danger', text: $e->getMessage());
 
             return;
@@ -151,7 +152,7 @@ new #[Title('Journal entry')] class extends Component {
     <div class="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
             <flux:heading size="xl" level="1">{{ __('Entry') }} {{ $entry->entry_no }}</flux:heading>
-            <flux:subheading>{{ $entry->entry_date->toDateString() }} &middot; {{ $entry->memo }}</flux:subheading>
+            <flux:subheading>{{ \App\Support\Locales::displayDate($entry->entry_date) }} &middot; {{ \App\Support\Locales::memo($entry->memo) }}</flux:subheading>
             <div class="mt-2 hidden items-center gap-2 lg:flex">
                 @if ($entry->isVoided())
                     <flux:badge color="zinc">{{ __('Voided') }}</flux:badge>
@@ -308,7 +309,7 @@ new #[Title('Journal entry')] class extends Component {
                                 <div class="text-xs text-muted-foreground font-mono" data-test="entry-show-line-foreign">{{ $line->currency_code.' '.number_format($foreignCents / 100, 2).($foreignRate !== null ? ' @ '.$foreignRate : '') }}</div>
                             @endif
                         </td>
-                        <td class="px-4 py-2 text-muted-foreground">{{ $line->memo }}</td>
+                        <td class="px-4 py-2 text-muted-foreground">{{ \App\Support\Locales::memo($line->memo) }}</td>
                         @if ($showTaxCodes)
                             <td class="px-4 py-2 text-muted-foreground" data-test="line-tax-code">{{ $this->lineTaxCodes[$line->tax_code_id] ?? '' }}</td>
                         @endif

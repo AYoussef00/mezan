@@ -13,7 +13,10 @@ use App\Models\VendorCredit;
 use App\Services\Audit\AccountingAuditRecorder;
 use App\Services\Audit\AuditMute;
 use App\Services\Currency\ExchangeRateService;
+use App\Services\Inventory\InventoryCostingFactory;
+use App\Services\Inventory\MovementContext;
 use App\Services\Tax\TaxPeriodLockGuard;
+use App\Models\StockMovement;
 use App\Support\Currency;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Auth;
@@ -45,13 +48,14 @@ class VendorCreditPoster
         protected ControlAccountResolver $controlAccounts,
         protected ExchangeRateService $exchangeRates,
         protected BillReconciler $billReconciler,
+        protected InventoryCostingFactory $costingFactory,
     ) {}
 
     public function post(VendorCredit $credit): JournalEntry
     {
         return DB::transaction(fn () => AuditMute::silence(function () use ($credit) {
             PostingGuard::lockDraft($credit);
-            $credit->load('lines.taxCode.agency', 'lines.secondaryTaxCode.agency', 'contact', 'company');
+            $credit->load('lines.taxCode.agency', 'lines.secondaryTaxCode.agency', 'lines.item', 'contact', 'company');
 
             if ($credit->company->isLockedFor(CarbonImmutable::parse($credit->vendor_credit_date))) {
                 throw PeriodLockedException::for(
@@ -80,7 +84,8 @@ class VendorCreditPoster
                 'source_id' => $credit->id,
             ]);
 
-            $this->writeExpenseAndApLines($credit, $entry, 0);
+            $issueCosts = $this->writeStockIssues($credit, $entry);
+            $this->writeExpenseAndApLines($credit, $entry, 0, $issueCosts);
 
             $entry->refresh();
             $this->journalPoster->post($entry);
@@ -138,6 +143,7 @@ class VendorCreditPoster
                 throw new RuntimeException('Vendor credit is already voided.');
             }
 
+            $this->reverseStockMovements($credit, $credit->journalEntry);
             $this->journalPoster->void($credit->journalEntry, $voidDate, "Void of vendor credit {$credit->vendor_credit_no}");
 
             $credit->forceFill([
@@ -175,7 +181,10 @@ class VendorCreditPoster
      * amount as a memo. Rounding between the converted legs and the converted total is
      * plugged onto the largest credit leg so the entry balances in home cents.
      */
-    protected function writeExpenseAndApLines(VendorCredit $credit, JournalEntry $entry, int $order): int
+    /**
+     * @param  array<int, int>  $issueCosts  vendor credit line id => issued cost in home cents
+     */
+    protected function writeExpenseAndApLines(VendorCredit $credit, JournalEntry $entry, int $order, array $issueCosts = []): int
     {
         $isForeign = $credit->isForeignCurrency();
         $currency = $isForeign ? mb_strtoupper((string) $credit->currency_code) : null;
@@ -186,11 +195,59 @@ class VendorCreditPoster
         $totalForeign = (int) $credit->total_cents;
         $apHome = Currency::toHomeCents($totalForeign, $rate);
 
-        /** @var list<array{account_id: int, class_id: ?int, location_id: ?int, foreign: int, home: int, memo: ?string}> $legs */
+        /** @var list<array{account_id: int, class_id: ?int, location_id: ?int, foreign: int, home: int, memo: ?string, debit?: bool}> $legs */
         $legs = [];
 
         foreach ($this->expenseByAccount($credit) as $expense) {
-            $legs[] = ['account_id' => $expense['account_id'], 'class_id' => $expense['class_id'], 'location_id' => $expense['location_id'], 'foreign' => $expense['cents'], 'home' => Currency::toHomeCents($expense['cents'], $rate), 'memo' => $this->descriptionMemo($expense['descriptions'])];
+            $legs[] = [
+                'account_id' => $expense['account_id'],
+                'class_id' => $expense['class_id'],
+                'location_id' => $expense['location_id'],
+                'foreign' => $expense['cents'],
+                'home' => Currency::toHomeCents($expense['cents'], $rate),
+                'memo' => $this->descriptionMemo($expense['descriptions']),
+            ];
+        }
+
+        foreach ($credit->lines as $line) {
+            $item = $line->item;
+            if (! $item?->track_inventory) {
+                continue;
+            }
+
+            $cost = (int) ($issueCosts[$line->id] ?? 0);
+            $assetId = (int) ($item->inventory_asset_account_id ?? $credit->company->default_inventory_asset_account_id ?? 0);
+            if ($assetId === 0) {
+                throw new RuntimeException("Item '{$item->name}' is tracked but has no inventory asset account configured.");
+            }
+
+            $legs[] = [
+                'account_id' => $assetId,
+                'class_id' => $line->class_id,
+                'location_id' => $line->location_id,
+                'foreign' => $cost,
+                'home' => $cost,
+                'memo' => $line->description ?: $item->name,
+            ];
+
+            $variance = Currency::toHomeCents((int) $line->line_subtotal_cents, $rate) - $cost;
+            if ($variance === 0) {
+                continue;
+            }
+
+            $cogsId = (int) ($item->cogs_account_id ?? $credit->company->default_cogs_account_id ?? 0);
+            if ($cogsId === 0) {
+                throw new RuntimeException("Item '{$item->name}' is tracked but has no cost of goods sold account configured.");
+            }
+
+            $legs[] = [
+                'account_id' => $cogsId,
+                'class_id' => $line->class_id,
+                'location_id' => $line->location_id,
+                'foreign' => $variance,
+                'home' => $variance,
+                'memo' => 'Purchase return cost difference',
+            ];
         }
 
         foreach ($this->taxByAgencyPayableAccount($credit) as $payableAccountId => $foreignCents) {
@@ -216,15 +273,18 @@ class VendorCreditPoster
         ]);
 
         foreach ($legs as $leg) {
+            $debit = $leg['home'] < 0;
+            $home = abs((int) $leg['home']);
+            $foreign = abs((int) $leg['foreign']);
             $entry->lines()->create([
                 'account_id' => $leg['account_id'],
-                'debit_cents' => 0,
-                'credit_cents' => $leg['home'],
+                'debit_cents' => $debit ? $home : 0,
+                'credit_cents' => $debit ? 0 : $home,
                 'memo' => $leg['memo'],
                 'line_order' => $order++,
                 'class_id' => $leg['class_id'],
                 'location_id' => $leg['location_id'],
-                ...Currency::lineMemo($currency, $rate, 0, $leg['foreign']),
+                ...Currency::lineMemo($currency, $rate, $debit ? $foreign : 0, $debit ? 0 : $foreign),
             ]);
         }
 
@@ -256,6 +316,49 @@ class VendorCreditPoster
     }
 
     /**
+     * @return array<int, int>
+     */
+    protected function writeStockIssues(VendorCredit $credit, JournalEntry $entry): array
+    {
+        $costing = $this->costingFactory->for($credit->company);
+        $costs = [];
+
+        foreach ($credit->lines as $line) {
+            $item = $line->item;
+            if (! $item?->track_inventory || (float) $line->quantity <= 0) {
+                continue;
+            }
+
+            $result = $costing->recordIssue($item, (string) $line->quantity, MovementContext::for(
+                $credit->vendor_credit_date,
+                VendorCredit::class,
+                $credit->id,
+                $line->id,
+                $entry->id,
+                'Vendor credit '.$credit->vendor_credit_no,
+            ));
+            $costs[$line->id] = (int) $result['cost_cents'];
+        }
+
+        return $costs;
+    }
+
+    protected function reverseStockMovements(VendorCredit $credit, JournalEntry $entry): void
+    {
+        $costing = $this->costingFactory->for($credit->company);
+
+        $movements = StockMovement::query()
+            ->where('journal_entry_id', $entry->id)
+            ->whereNull('reversal_of_movement_id')
+            ->orderByDesc('id')
+            ->get();
+
+        foreach ($movements as $movement) {
+            $costing->reverse($movement);
+        }
+    }
+
+    /**
      * Expense grouped by the composite (account, class, location); collapses to the
      * account when no dimensions are set. Each leg carries the descriptions of the
      * lines folded into it for its memo.
@@ -267,6 +370,10 @@ class VendorCreditPoster
         $grouped = [];
 
         foreach ($credit->lines as $line) {
+            if ($line->item?->track_inventory) {
+                continue;
+            }
+
             $key = $line->account_id.':'.($line->class_id ?? '').':'.($line->location_id ?? '');
             $grouped[$key] ??= [
                 'account_id' => (int) $line->account_id,

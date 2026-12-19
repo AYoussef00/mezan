@@ -2,6 +2,7 @@
 
 namespace App\Support\Navigation;
 
+use App\Enums\CompanyRole;
 use App\Enums\Country;
 use App\Enums\Section;
 use App\Hr\Support\HrPayrollJurisdiction;
@@ -186,6 +187,9 @@ class SidebarNavCatalog
             // anyone else would link straight to a 403.
             if ($user->ownsCompany($company)) {
                 $items[] = self::item('accounting.opening_balances', __('Opening balances'), 'scale', 'opening-balances.index', ['opening-balances.*']);
+            }
+            if (in_array($user->companyRole($company), [CompanyRole::Owner, CompanyRole::Admin], true)) {
+                $items[] = self::item('accounting.fiscal_year_close', __('Close fiscal year'), 'lock-closed', 'fiscal-year-close.index', ['fiscal-year-close.*']);
             }
             $groups[] = self::group('accounting', __('Accounting'), 'book-open', $items);
         }

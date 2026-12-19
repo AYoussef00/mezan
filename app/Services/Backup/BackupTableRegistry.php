@@ -3,6 +3,7 @@
 namespace App\Services\Backup;
 
 use App\Models\Account;
+use App\Models\AccountingPeriodClose;
 use App\Models\AccountingAuditLog;
 use App\Models\Asset;
 use App\Models\AssetCategory;
@@ -71,6 +72,7 @@ use App\Models\MemorizedReport;
 use App\Models\MemorizedReportGroup;
 use App\Models\NavPreference;
 use App\Models\OpeningBalanceRow;
+use App\Models\FiscalYearClose;
 use App\Models\OpeningBalanceState;
 use App\Models\Partner;
 use App\Models\PaymentMethod;
@@ -225,6 +227,17 @@ final class BackupTableRegistry
             ['table' => 'opening_balance_states', 'model' => OpeningBalanceState::class, 'group' => 'gl'],
             ['table' => 'opening_balance_rows', 'model' => OpeningBalanceRow::class, 'group' => 'gl'],
             ['table' => 'opening_balance_details', 'model' => OpeningBalanceDetail::class, 'group' => 'gl'],
+            // Year-end closes FK journal_entries, so they restore after the ledger.
+            ['table' => 'fiscal_year_closes', 'model' => FiscalYearClose::class, 'group' => 'gl'],
+            ['table' => 'accounting_period_closes', 'model' => AccountingPeriodClose::class, 'group' => 'gl'],
+            // Saudi HR pay runs post to the ledger. Lines reference employee profiles
+            // and contracts, so those records restore before the run.
+            ['table' => 'hr_departments', 'model' => \App\Hr\Models\Department::class, 'group' => 'gl'],
+            ['table' => 'hr_positions', 'model' => \App\Hr\Models\Position::class, 'group' => 'gl'],
+            ['table' => 'hr_employee_profiles', 'model' => \App\Hr\Models\EmployeeProfile::class, 'group' => 'gl'],
+            ['table' => 'hr_contracts', 'model' => \App\Hr\Models\Contract::class, 'group' => 'gl'],
+            ['table' => 'hr_pay_runs', 'model' => \App\Hr\Models\PayRun::class, 'group' => 'gl'],
+            ['table' => 'hr_pay_run_lines', 'model' => \App\Hr\Models\PayRunLine::class, 'group' => 'gl'],
 
             // === Sales ===
             ['table' => 'invoice_settings', 'model' => InvoiceSetting::class, 'group' => 'sales'],
@@ -465,6 +478,16 @@ final class BackupTableRegistry
             // Edit-lock leases (who is editing which record right now). Short-lived
             // coordination state keyed by record ids that change on restore.
             ['table' => 'edit_locks', 'reason' => 'ephemeral edit-lock leases'],
+
+            // HR operating records other than posted pay runs. Pay runs are in
+            // tables() because finalizing one writes a journal.
+            ['table' => 'hr_employee_documents', 'reason' => 'HR operating record; payroll journals are backed up separately'],
+            ['table' => 'hr_leave_policies', 'reason' => 'HR operating record; payroll journals are backed up separately'],
+            ['table' => 'hr_leave_balances', 'reason' => 'HR operating record; payroll journals are backed up separately'],
+            ['table' => 'hr_leave_requests', 'reason' => 'HR operating record; payroll journals are backed up separately'],
+            ['table' => 'hr_attendance_records', 'reason' => 'HR operating record; payroll journals are backed up separately'],
+            ['table' => 'hr_custody_items', 'reason' => 'HR operating record; payroll journals are backed up separately'],
+            ['table' => 'hr_custody_assignments', 'reason' => 'HR operating record; payroll journals are backed up separately'],
         ];
     }
 }

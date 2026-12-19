@@ -126,10 +126,10 @@ new #[Title('Income Statement')] class extends Component
         foreach ($accounts as $account) {
             $current = $cashCurrent !== null
                 ? ($cashCurrent[$account->id] ?? 0)
-                : $calc->periodChange($account, $start, $end, $classId, $locationId, $fundId);
+                : $calc->periodChange($account, $start, $end, $classId, $locationId, $fundId, excludeClosing: true);
             $prior = $priorRange === null ? 0 : ($cashPrior !== null
                 ? ($cashPrior[$account->id] ?? 0)
-                : $calc->periodChange($account, $priorRange[0], $priorRange[1], $classId, $locationId, $fundId));
+                : $calc->periodChange($account, $priorRange[0], $priorRange[1], $classId, $locationId, $fundId, excludeClosing: true));
 
             if ($current === 0 && $prior === 0) {
                 continue;
@@ -316,7 +316,7 @@ new #[Title('Income Statement')] class extends Component
 <section class="w-full">
     <x-reports.control-bar
         :title="$this->effectiveTitle(__('Income Statement'))"
-        :subtitle="$company->name.' · '.$startDate.' '.__('to').' '.$endDate.($this->isCashBasis() ? ' · '.$this->basisLabel() : '').$this->comparisonNote.($this->numberFormat->unitsSuffix() ?? '')"
+        :subtitle="$company->name.' · '.\App\Support\Locales::displayDate($startDate).' '.__('to').' '.\App\Support\Locales::displayDate($endDate).($this->isCashBasis() ? ' · '.$this->basisLabel() : '').$this->comparisonNote.($this->numberFormat->unitsSuffix() ?? '')"
         mode="range"
         :comparison="true"
         :basis="true"
@@ -336,7 +336,7 @@ new #[Title('Income Statement')] class extends Component
         class="mb-6"
         :charts="$this->chartData()"
         :title="$this->effectiveTitle(__('Income Statement'))"
-        :period="$startDate.' '.__('to').' '.$endDate.$this->comparisonNote"
+        :period="\App\Support\Locales::displayDate($startDate).' '.__('to').' '.\App\Support\Locales::displayDate($endDate).$this->comparisonNote"
     />
 
     @php

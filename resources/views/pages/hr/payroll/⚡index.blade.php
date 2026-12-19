@@ -102,9 +102,11 @@ new #[Title('HR payroll')] class extends Component {
                 @forelse ($this->payRuns as $run)
                     <tr class="border-t border-border" wire:key="hr-pay-run-{{ $run->id }}" data-test="hr-pay-run-row">
                         <td class="px-4 py-2 tabular-nums">
-                            {{ $run->period_start->toDateString() }} → {{ $run->period_end->toDateString() }}
+                            {{ \App\Support\Locales::formatDate($run->period_start, $company->jurisdiction->shortDateFormat()) }}
+                            –
+                            {{ \App\Support\Locales::formatDate($run->period_end, $company->jurisdiction->shortDateFormat()) }}
                         </td>
-                        <td class="px-4 py-2 tabular-nums">{{ $run->pay_date->toDateString() }}</td>
+                        <td class="px-4 py-2 tabular-nums">{{ \App\Support\Locales::formatDate($run->pay_date, $company->jurisdiction->shortDateFormat()) }}</td>
                         <td class="px-4 py-2">
                             <flux:badge size="sm" :color="$run->status === PayRunStatus::Finalized ? 'green' : ($run->status === PayRunStatus::Calculated ? 'blue' : 'zinc')">
                                 {{ $run->status->label() }}

@@ -245,7 +245,7 @@ new #[Title('Pay bills')] class extends Component
                         <tr wire:key="batch-row-{{ $row['bill_id'] }}" data-test="batch-bill-row">
                             <td class="px-4 py-2">{{ $row['vendor_name'] }}</td>
                             <td class="px-4 py-2 font-mono">{{ $row['bill_no'] }}</td>
-                            <td class="px-4 py-2 whitespace-nowrap">{{ $row['due_date'] }}</td>
+                            <td class="px-4 py-2 whitespace-nowrap">{{ \App\Support\Locales::displayDate($row['due_date']) }}</td>
                             <td class="px-4 py-2 text-right font-mono">{{ number_format($row['balance'] / 100, 2) }}</td>
                             <td class="px-4 py-2">
                                 <x-amount-input model="rows.{{ $i }}.apply" class="text-right" data-test="batch-apply-input" />

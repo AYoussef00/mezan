@@ -222,7 +222,7 @@ new #[Title('Credit memo')] class extends Component {
             <flux:heading size="xl" level="1">{{ __('Credit memo') }} {{ $creditMemo->credit_memo_no }}</flux:heading>
             <flux:subheading>
                 {{ $creditMemo->contact->display_name }} &middot;
-                {{ $creditMemo->credit_memo_date->toDateString() }}
+                {{ \App\Support\Locales::displayDate($creditMemo->credit_memo_date) }}
             </flux:subheading>
             <div class="mt-2 hidden items-center gap-2 lg:flex">
                 @switch($creditMemo->status->value)
@@ -288,7 +288,7 @@ new #[Title('Credit memo')] class extends Component {
                             {{ __('Refund to client') }}
                         </flux:menu.item>
                     @endif
-                    @if ($creditMemo->status !== CreditMemoStatus::Draft)
+                    @if ($creditMemo->status !== CreditMemoStatus::Draft && \App\Services\Zatca\ZatcaDeliveryGate::creditMemoMayBeDelivered($creditMemo))
                         <flux:menu.item icon="printer" :href="route('credit-memos.print', ['company' => $company->slug, 'credit_memo' => $creditMemo->id])" target="_blank" data-test="print-credit-memo-button">
                             {{ __('Print') }}
                         </flux:menu.item>
@@ -339,10 +339,10 @@ new #[Title('Credit memo')] class extends Component {
                         <td class="px-4 py-2">
                             {{ $line->description }}
                             @if ($fieldVisibility['service_date_column'] && $line->service_date)
-                                <div class="text-xs text-muted-foreground">{{ __('Service date') }}: {{ $line->service_date->toDateString() }}</div>
+                                <div class="text-xs text-muted-foreground">{{ __('Service date') }}: {{ \App\Support\Locales::displayDate($line->service_date) }}</div>
                             @endif
                         </td>
-                        <td class="px-4 py-2 text-muted-foreground">{{ optional($line->account)->code }} — {{ optional($line->account)->name }}</td>
+                        <td class="px-4 py-2 text-muted-foreground">{{ optional($line->account)->code }} — {{ optional($line->account)->displayName() }}</td>
                         @if ($fieldVisibility['qty_column'])
                             <td class="px-4 py-2 text-right">{{ rtrim(rtrim((string) $line->quantity, '0'), '.') }}</td>
                         @endif

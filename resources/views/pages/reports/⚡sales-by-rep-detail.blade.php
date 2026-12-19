@@ -222,7 +222,7 @@ new #[Title('Sales by Rep (Detail)')] class extends Component {
 <section class="w-full">
     <x-reports.control-bar
         :title="$this->effectiveTitle(__('Sales by Rep').' — '.$rep->display_name)"
-        :subtitle="$company->name.' · '.$startDate.' '.__('to').' '.$endDate.($this->isAccountsView() ? $this->comparisonNote() : '')"
+        :subtitle="$company->name.' · '.\App\Support\Locales::displayDate($startDate).' '.__('to').' '.\App\Support\Locales::displayDate($endDate).($this->isAccountsView() ? $this->comparisonNote() : '')"
         mode="range"
         :comparison="$this->isAccountsView()"
         :tracks-classes="$this->tracksClasses"
@@ -325,7 +325,7 @@ new #[Title('Sales by Rep (Detail)')] class extends Component {
                     </tr>
                     @foreach ($docs as $doc)
                         <tr data-test="rep-detail-row">
-                            <td class="px-4 py-2 whitespace-nowrap">{{ $doc->docDate }}</td>
+                            <td class="px-4 py-2 whitespace-nowrap">{{ \App\Support\Locales::displayDate($doc->docDate) }}</td>
                             <td class="px-4 py-2 text-muted-foreground">{{ $doc->docType }}</td>
                             <td class="px-4 py-2 font-mono">
                                 <a

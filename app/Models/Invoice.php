@@ -191,7 +191,16 @@ class Invoice extends Model
             $token = Str::random(40);
         } while (static::withoutGlobalScope(CompanyScope::class)->where('public_token', $token)->exists());
 
-        $this->forceFill(['public_token' => $token])->saveQuietly();
+        // Persist only the token. Preview renders may dirty other attributes on a
+        // posted invoice, and those columns stay frozen after posting.
+        if ($this->exists) {
+            static::withoutGlobalScope(CompanyScope::class)
+                ->whereKey($this->getKey())
+                ->update(['public_token' => $token]);
+        }
+
+        $this->forceFill(['public_token' => $token]);
+        $this->syncOriginalAttribute('public_token');
 
         return $token;
     }

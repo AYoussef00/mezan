@@ -15,6 +15,7 @@ use App\Models\CreditMemo;
 use App\Models\Deposit;
 use App\Models\Expense;
 use App\Models\Invoice;
+use App\Models\FiscalYearClose;
 use App\Models\JournalEntry;
 use App\Models\JournalLine;
 use App\Models\OpeningBalanceState;
@@ -85,9 +86,10 @@ class ReportCalculator
 
     /**
      * Net income (income − expense) accumulated in every fiscal year *before* the
-     * one containing $asOf. This is the prior-period profit that QuickBooks rolls
-     * into Retained Earnings; LineLedger posts no closing entries, so reports add
-     * it to equity dynamically to keep the books balanced across years.
+     * one containing $asOf. Unclosed years still roll that profit into retained
+     * earnings here. A posted year-end close is included in the sum, so a closed
+     * year's income and expense net to zero and the profit already sits on the
+     * equity account instead of being added twice.
      */
     public function priorRetainedEarnings(Company $company, CarbonInterface $asOf): int
     {
@@ -116,9 +118,9 @@ class ReportCalculator
      * Change in account balance over a period (used for I/E). Optionally restricted
      * to journal lines tagged with a given class and/or location dimension.
      */
-    public function periodChange(Account $account, CarbonInterface $start, CarbonInterface $end, ?int $classId = null, ?int $locationId = null, ?int $fundId = null): int
+    public function periodChange(Account $account, CarbonInterface $start, CarbonInterface $end, ?int $classId = null, ?int $locationId = null, ?int $fundId = null, bool $excludeClosing = false): int
     {
-        return $this->signedToNatural($account, $this->rawPeriodChange($account, $start, $end, $classId, $locationId, $fundId));
+        return $this->signedToNatural($account, $this->rawPeriodChange($account, $start, $end, $classId, $locationId, $fundId, $excludeClosing));
     }
 
     /**
@@ -147,7 +149,7 @@ class ReportCalculator
      * Raw (debit − credit) change over a period, with NO natural-balance conversion.
      * See {@see rawBalanceAsOf()} for why the raw form is needed when combining accounts.
      */
-    public function rawPeriodChange(Account $account, CarbonInterface $start, CarbonInterface $end, ?int $classId = null, ?int $locationId = null, ?int $fundId = null): int
+    public function rawPeriodChange(Account $account, CarbonInterface $start, CarbonInterface $end, ?int $classId = null, ?int $locationId = null, ?int $fundId = null, bool $excludeClosing = false): int
     {
         $query = JournalLine::query()
             ->where('account_id', $account->id)
@@ -164,6 +166,10 @@ class ReportCalculator
 
         if ($fundId !== null) {
             $query->where('fund_id', $fundId);
+        }
+
+        if ($excludeClosing) {
+            $this->excludeClosingEntries($query);
         }
 
         return (int) $query
@@ -188,12 +194,18 @@ class ReportCalculator
     /**
      * Total natural-balance for all accounts of a given type over a period.
      */
-    public function totalForType(Company $company, AccountType $type, CarbonInterface $start, CarbonInterface $end): int
+    public function totalForType(Company $company, AccountType $type, CarbonInterface $start, CarbonInterface $end, bool $excludeClosing = false): int
     {
         return $this->sumNaturalForType(
             $company,
             $type,
-            fn ($query) => $query->whereBetween('journal_lines.entry_date', [$start, $end]),
+            function ($query) use ($start, $end, $excludeClosing) {
+                $query->whereBetween('journal_lines.entry_date', [$start, $end]);
+
+                if ($excludeClosing) {
+                    $this->excludeClosingEntries($query);
+                }
+            },
         );
     }
 
@@ -244,14 +256,14 @@ class ReportCalculator
             $closing[$class] += $this->balanceAsOf($account, $end);
         }
 
-        // Accumulated surplus (un-posted net income — LineLedger posts no closing
-        // entries) belongs to unrestricted net assets.
+        // Accumulated surplus belongs to unrestricted net assets. A posted close
+        // is included, so a closed year's surplus is already on the equity account.
         $opening['unrestricted'] += $this->accumulatedSurplus($company, $beforeStart);
         $closing['unrestricted'] += $this->accumulatedSurplus($company, $end);
 
         // Period excess of revenue over expenses, recognized into unrestricted.
-        $excess = $this->totalForType($company, AccountType::Income, $start, $end)
-            - $this->totalForType($company, AccountType::Expense, $start, $end);
+        $excess = $this->totalForType($company, AccountType::Income, $start, $end, excludeClosing: true)
+            - $this->totalForType($company, AccountType::Expense, $start, $end, excludeClosing: true);
 
         $labels = [
             'unrestricted' => __('Unrestricted net assets'),
@@ -410,8 +422,8 @@ class ReportCalculator
                 continue;
             }
 
-            $current = -$this->rawPeriodChange($account, $start, $end);
-            $prior = $comparison ? -$this->rawPeriodChange($account, $priorStart, $priorEnd) : 0;
+            $current = -$this->rawPeriodChange($account, $start, $end, excludeClosing: true);
+            $prior = $comparison ? -$this->rawPeriodChange($account, $priorStart, $priorEnd, excludeClosing: true) : 0;
 
             if ($current === 0 && $prior === 0) {
                 continue;
@@ -430,11 +442,11 @@ class ReportCalculator
             $priorActivityTotals[$activity] += $prior;
         }
 
-        $netIncome = $this->totalForType($company, AccountType::Income, $start, $end)
-            - $this->totalForType($company, AccountType::Expense, $start, $end);
+        $netIncome = $this->totalForType($company, AccountType::Income, $start, $end, excludeClosing: true)
+            - $this->totalForType($company, AccountType::Expense, $start, $end, excludeClosing: true);
         $priorNetIncome = $comparison
-            ? $this->totalForType($company, AccountType::Income, $priorStart, $priorEnd)
-                - $this->totalForType($company, AccountType::Expense, $priorStart, $priorEnd)
+            ? $this->totalForType($company, AccountType::Income, $priorStart, $priorEnd, excludeClosing: true)
+                - $this->totalForType($company, AccountType::Expense, $priorStart, $priorEnd, excludeClosing: true)
             : 0;
 
         $partition = fn (string $key): array => SectionPartitioner::partition(
@@ -483,7 +495,8 @@ class ReportCalculator
 
         // Prior-year P&L is rolled into the Retained Earnings account so the trial
         // balance stays balanced once income/expense accounts are scoped to the
-        // current fiscal year.
+        // current fiscal year. A posted close already moved that profit, and the
+        // prior-earnings sum includes the close, so the roll-in is zero.
         $retainedEarnings = $accounts->first(fn (Account $a) => $a->subtype === AccountSubtype::RetainedEarnings);
         $priorEarnings = $this->priorRetainedEarnings($company, $asOf);
 
@@ -722,7 +735,7 @@ class ReportCalculator
             return '';
         }
 
-        return $contra->count() === 1 ? (string) $contra->first()->name : __('—Split—');
+        return $contra->count() === 1 ? $contra->first()->displayName() : __('—Split—');
     }
 
     /**
@@ -1233,6 +1246,34 @@ class ReportCalculator
         $candidate = CarbonImmutable::create($asOf->year, $month, 1);
 
         return $candidate->lessThanOrEqualTo($asOf) ? $candidate : $candidate->subYear();
+    }
+
+    /**
+     * Last day of the fiscal year that contains $asOf.
+     */
+    public function fiscalYearEnd(Company $company, CarbonInterface $asOf): CarbonImmutable
+    {
+        return $this->fiscalYearStart($company, $asOf)->addYear()->subDay();
+    }
+
+    /**
+     * Drop year-end close entries and their reversals from an income measurement.
+     * The ledger, trial balance, and general ledger keep those lines.
+     *
+     * @param  Builder<JournalLine>  $query
+     */
+    private function excludeClosingEntries(Builder $query): void
+    {
+        $query->whereNotExists(function ($sub) {
+            $sub->selectRaw('1')
+                ->from('journal_entries as year_end_entries')
+                ->leftJoin('journal_entries as year_end_reversed', 'year_end_reversed.id', '=', 'year_end_entries.reverses_entry_id')
+                ->whereColumn('year_end_entries.id', 'journal_lines.journal_entry_id')
+                ->where(function ($match) {
+                    $match->where('year_end_entries.source_type', FiscalYearClose::class)
+                        ->orWhere('year_end_reversed.source_type', FiscalYearClose::class);
+                });
+        });
     }
 
     /**

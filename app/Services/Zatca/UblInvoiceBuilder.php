@@ -6,6 +6,7 @@ use App\Enums\ZatcaDocumentType;
 use App\Models\Company;
 use App\Models\CreditMemo;
 use App\Models\Invoice;
+use App\Models\TaxCode;
 use DOMDocument;
 use DOMElement;
 use Illuminate\Support\Carbon;
@@ -57,58 +58,9 @@ final class UblInvoiceBuilder
         $root->appendChild($this->supplierParty($dom, $invoice->company, $settings));
         $root->appendChild($this->customerParty($dom, $invoice->contact, $docType));
 
-        $taxTotal = $dom->createElement('cac:TaxTotal');
-        $this->append($dom, $taxTotal, 'cbc:TaxAmount', $this->money($invoice->tax_cents), ['currencyID' => $currency]);
-        $subtotal = $dom->createElement('cac:TaxSubtotal');
-        $this->append($dom, $subtotal, 'cbc:TaxableAmount', $this->money($invoice->subtotal_cents), ['currencyID' => $currency]);
-        $this->append($dom, $subtotal, 'cbc:TaxAmount', $this->money($invoice->tax_cents), ['currencyID' => $currency]);
-        $category = $dom->createElement('cac:TaxCategory');
-        $rate = $this->dominantTaxRate($invoice);
-        $this->append($dom, $category, 'cbc:ID', $rate > 0 ? 'S' : 'Z');
-        $this->append($dom, $category, 'cbc:Percent', number_format($rate, 2, '.', ''));
-        $catScheme = $dom->createElement('cac:TaxScheme');
-        $this->append($dom, $catScheme, 'cbc:ID', 'VAT');
-        $category->appendChild($catScheme);
-        $subtotal->appendChild($category);
-        $taxTotal->appendChild($subtotal);
-        $root->appendChild($taxTotal);
-
-        $legalMonetary = $dom->createElement('cac:LegalMonetaryTotal');
-        $this->append($dom, $legalMonetary, 'cbc:LineExtensionAmount', $this->money($invoice->subtotal_cents), ['currencyID' => $currency]);
-        $this->append($dom, $legalMonetary, 'cbc:TaxExclusiveAmount', $this->money($invoice->subtotal_cents), ['currencyID' => $currency]);
-        $this->append($dom, $legalMonetary, 'cbc:TaxInclusiveAmount', $this->money($invoice->total_cents), ['currencyID' => $currency]);
-        $this->append($dom, $legalMonetary, 'cbc:PayableAmount', $this->money($invoice->total_cents), ['currencyID' => $currency]);
-        $root->appendChild($legalMonetary);
-
-        foreach ($invoice->lines as $index => $line) {
-            $invoiceLine = $dom->createElement('cac:InvoiceLine');
-            $this->append($dom, $invoiceLine, 'cbc:ID', (string) ($index + 1));
-            $this->append($dom, $invoiceLine, 'cbc:InvoicedQuantity', number_format((float) $line->quantity, 6, '.', ''), ['unitCode' => 'PCE']);
-            $this->append($dom, $invoiceLine, 'cbc:LineExtensionAmount', $this->money((int) $line->line_subtotal_cents), ['currencyID' => $currency]);
-
-            $lineTax = $dom->createElement('cac:TaxTotal');
-            $this->append($dom, $lineTax, 'cbc:TaxAmount', $this->money((int) $line->line_tax_cents), ['currencyID' => $currency]);
-            $this->append($dom, $lineTax, 'cbc:RoundingAmount', $this->money((int) $line->line_total_cents), ['currencyID' => $currency]);
-            $invoiceLine->appendChild($lineTax);
-
-            $item = $dom->createElement('cac:Item');
-            $this->append($dom, $item, 'cbc:Name', (string) ($line->description ?: 'Item'));
-            $classified = $dom->createElement('cac:ClassifiedTaxCategory');
-            $lineRate = (float) ($line->taxCode?->rate ?? $rate);
-            $this->append($dom, $classified, 'cbc:ID', $lineRate > 0 ? 'S' : 'Z');
-            $this->append($dom, $classified, 'cbc:Percent', number_format($lineRate, 2, '.', ''));
-            $itemScheme = $dom->createElement('cac:TaxScheme');
-            $this->append($dom, $itemScheme, 'cbc:ID', 'VAT');
-            $classified->appendChild($itemScheme);
-            $item->appendChild($classified);
-            $invoiceLine->appendChild($item);
-
-            $price = $dom->createElement('cac:Price');
-            $this->append($dom, $price, 'cbc:PriceAmount', $this->money((int) $line->unit_price_cents), ['currencyID' => $currency]);
-            $invoiceLine->appendChild($price);
-
-            $root->appendChild($invoiceLine);
-        }
+        $this->appendTaxTotal($dom, $root, $invoice->lines, (int) $invoice->tax_cents, $currency);
+        $this->appendMonetaryTotal($dom, $root, (int) $invoice->subtotal_cents, (int) $invoice->total_cents, $currency);
+        $this->appendLines($dom, $root, $invoice->lines, $currency);
 
         return (string) $dom->saveXML();
     }
@@ -168,58 +120,9 @@ final class UblInvoiceBuilder
         $root->appendChild($this->supplierParty($dom, $memo->company, $settings));
         $root->appendChild($this->customerParty($dom, $memo->contact, $docType));
 
-        $taxTotal = $dom->createElement('cac:TaxTotal');
-        $this->append($dom, $taxTotal, 'cbc:TaxAmount', $this->money($memo->tax_cents), ['currencyID' => $currency]);
-        $subtotal = $dom->createElement('cac:TaxSubtotal');
-        $this->append($dom, $subtotal, 'cbc:TaxableAmount', $this->money($memo->subtotal_cents), ['currencyID' => $currency]);
-        $this->append($dom, $subtotal, 'cbc:TaxAmount', $this->money($memo->tax_cents), ['currencyID' => $currency]);
-        $category = $dom->createElement('cac:TaxCategory');
-        $rate = $this->dominantTaxRateFromLines($memo->lines);
-        $this->append($dom, $category, 'cbc:ID', $rate > 0 ? 'S' : 'Z');
-        $this->append($dom, $category, 'cbc:Percent', number_format($rate, 2, '.', ''));
-        $catScheme = $dom->createElement('cac:TaxScheme');
-        $this->append($dom, $catScheme, 'cbc:ID', 'VAT');
-        $category->appendChild($catScheme);
-        $subtotal->appendChild($category);
-        $taxTotal->appendChild($subtotal);
-        $root->appendChild($taxTotal);
-
-        $legalMonetary = $dom->createElement('cac:LegalMonetaryTotal');
-        $this->append($dom, $legalMonetary, 'cbc:LineExtensionAmount', $this->money($memo->subtotal_cents), ['currencyID' => $currency]);
-        $this->append($dom, $legalMonetary, 'cbc:TaxExclusiveAmount', $this->money($memo->subtotal_cents), ['currencyID' => $currency]);
-        $this->append($dom, $legalMonetary, 'cbc:TaxInclusiveAmount', $this->money($memo->total_cents), ['currencyID' => $currency]);
-        $this->append($dom, $legalMonetary, 'cbc:PayableAmount', $this->money($memo->total_cents), ['currencyID' => $currency]);
-        $root->appendChild($legalMonetary);
-
-        foreach ($memo->lines as $index => $line) {
-            $invoiceLine = $dom->createElement('cac:InvoiceLine');
-            $this->append($dom, $invoiceLine, 'cbc:ID', (string) ($index + 1));
-            $this->append($dom, $invoiceLine, 'cbc:InvoicedQuantity', number_format((float) $line->quantity, 6, '.', ''), ['unitCode' => 'PCE']);
-            $this->append($dom, $invoiceLine, 'cbc:LineExtensionAmount', $this->money((int) $line->line_subtotal_cents), ['currencyID' => $currency]);
-
-            $lineTax = $dom->createElement('cac:TaxTotal');
-            $this->append($dom, $lineTax, 'cbc:TaxAmount', $this->money((int) $line->line_tax_cents), ['currencyID' => $currency]);
-            $this->append($dom, $lineTax, 'cbc:RoundingAmount', $this->money((int) $line->line_total_cents), ['currencyID' => $currency]);
-            $invoiceLine->appendChild($lineTax);
-
-            $item = $dom->createElement('cac:Item');
-            $this->append($dom, $item, 'cbc:Name', (string) ($line->description ?: 'Item'));
-            $classified = $dom->createElement('cac:ClassifiedTaxCategory');
-            $lineRate = (float) ($line->taxCode?->rate ?? $rate);
-            $this->append($dom, $classified, 'cbc:ID', $lineRate > 0 ? 'S' : 'Z');
-            $this->append($dom, $classified, 'cbc:Percent', number_format($lineRate, 2, '.', ''));
-            $itemScheme = $dom->createElement('cac:TaxScheme');
-            $this->append($dom, $itemScheme, 'cbc:ID', 'VAT');
-            $classified->appendChild($itemScheme);
-            $item->appendChild($classified);
-            $invoiceLine->appendChild($item);
-
-            $price = $dom->createElement('cac:Price');
-            $this->append($dom, $price, 'cbc:PriceAmount', $this->money((int) $line->unit_price_cents), ['currencyID' => $currency]);
-            $invoiceLine->appendChild($price);
-
-            $root->appendChild($invoiceLine);
-        }
+        $this->appendTaxTotal($dom, $root, $memo->lines, (int) $memo->tax_cents, $currency);
+        $this->appendMonetaryTotal($dom, $root, (int) $memo->subtotal_cents, (int) $memo->total_cents, $currency);
+        $this->appendLines($dom, $root, $memo->lines, $currency);
 
         return (string) $dom->saveXML();
     }
@@ -249,12 +152,18 @@ final class UblInvoiceBuilder
         $this->append($dom, $partyId, 'cbc:ID', (string) ($settings->crn() ?: $settings->vatNumber()), ['schemeID' => 'CRN']);
         $party->appendChild($partyId);
 
+        $street = (string) ($company->address_street_name ?: $company->address_line1 ?: 'NA');
+        $district = (string) ($company->address_district ?: $company->address_city ?: 'NA');
+
         $postal = $dom->createElement('cac:PostalAddress');
-        $this->append($dom, $postal, 'cbc:StreetName', (string) ($company->address_line1 ?: 'NA'));
-        $this->append($dom, $postal, 'cbc:BuildingNumber', '0000');
-        $this->append($dom, $postal, 'cbc:CitySubdivisionName', (string) ($company->address_city ?: 'NA'));
+        $this->append($dom, $postal, 'cbc:StreetName', $street);
+        $this->append($dom, $postal, 'cbc:BuildingNumber', $this->buildingNumber($company->address_building_number));
+        if (filled($company->address_additional_number)) {
+            $this->append($dom, $postal, 'cbc:PlotIdentification', (string) $company->address_additional_number);
+        }
+        $this->append($dom, $postal, 'cbc:CitySubdivisionName', $district);
         $this->append($dom, $postal, 'cbc:CityName', (string) ($company->address_city ?: 'Riyadh'));
-        $this->append($dom, $postal, 'cbc:PostalZone', (string) ($company->address_postal_code ?: '00000'));
+        $this->append($dom, $postal, 'cbc:PostalZone', $this->postalZone($company->address_postal_code));
         $country = $dom->createElement('cac:Country');
         $this->append($dom, $country, 'cbc:IdentificationCode', 'SA');
         $postal->appendChild($country);
@@ -288,14 +197,24 @@ final class UblInvoiceBuilder
             $this->append($dom, $partyId, 'cbc:ID', $buyerVat, ['schemeID' => 'VAT']);
             $cParty->appendChild($partyId);
 
+            $street = (string) ($contact?->billing_street_name ?: $contact?->billing_line1 ?: 'NA');
+            $district = (string) ($contact?->billing_district ?: $contact?->billing_city ?: 'NA');
+            $countryCode = strtoupper((string) ($contact?->billing_country ?: 'SA'));
+            if (strlen($countryCode) !== 2) {
+                $countryCode = 'SA';
+            }
+
             $postal = $dom->createElement('cac:PostalAddress');
-            $this->append($dom, $postal, 'cbc:StreetName', (string) ($contact?->billing_line1 ?: 'NA'));
-            $this->append($dom, $postal, 'cbc:BuildingNumber', '0000');
-            $this->append($dom, $postal, 'cbc:CitySubdivisionName', (string) ($contact?->billing_city ?: 'NA'));
+            $this->append($dom, $postal, 'cbc:StreetName', $street);
+            $this->append($dom, $postal, 'cbc:BuildingNumber', $this->buildingNumber($contact?->billing_building_number));
+            if (filled($contact?->billing_additional_number)) {
+                $this->append($dom, $postal, 'cbc:PlotIdentification', (string) $contact->billing_additional_number);
+            }
+            $this->append($dom, $postal, 'cbc:CitySubdivisionName', $district);
             $this->append($dom, $postal, 'cbc:CityName', (string) ($contact?->billing_city ?: 'Riyadh'));
-            $this->append($dom, $postal, 'cbc:PostalZone', (string) ($contact?->billing_postal_code ?: '00000'));
+            $this->append($dom, $postal, 'cbc:PostalZone', $this->postalZone($contact?->billing_postal_code));
             $country = $dom->createElement('cac:Country');
-            $this->append($dom, $country, 'cbc:IdentificationCode', 'SA');
+            $this->append($dom, $country, 'cbc:IdentificationCode', $countryCode);
             $postal->appendChild($country);
             $cParty->appendChild($postal);
 
@@ -315,26 +234,173 @@ final class UblInvoiceBuilder
         return $customer;
     }
 
+    /**
+     * @param  iterable<int, object>  $lines
+     */
+    private function appendTaxTotal(DOMDocument $dom, DOMElement $root, iterable $lines, int $taxCents, string $currency): void
+    {
+        $taxTotal = $dom->createElement('cac:TaxTotal');
+        $this->append($dom, $taxTotal, 'cbc:TaxAmount', $this->money($taxCents), ['currencyID' => $currency]);
+
+        foreach ($this->taxGroups($lines) as $group) {
+            $subtotal = $dom->createElement('cac:TaxSubtotal');
+            $this->append($dom, $subtotal, 'cbc:TaxableAmount', $this->money($group['taxable_cents']), ['currencyID' => $currency]);
+            $this->append($dom, $subtotal, 'cbc:TaxAmount', $this->money($group['tax_cents']), ['currencyID' => $currency]);
+            $subtotal->appendChild($this->taxCategory($dom, $group));
+            $taxTotal->appendChild($subtotal);
+        }
+
+        $root->appendChild($taxTotal);
+    }
+
+    private function appendMonetaryTotal(DOMDocument $dom, DOMElement $root, int $subtotalCents, int $totalCents, string $currency): void
+    {
+        $legalMonetary = $dom->createElement('cac:LegalMonetaryTotal');
+        $this->append($dom, $legalMonetary, 'cbc:LineExtensionAmount', $this->money($subtotalCents), ['currencyID' => $currency]);
+        $this->append($dom, $legalMonetary, 'cbc:TaxExclusiveAmount', $this->money($subtotalCents), ['currencyID' => $currency]);
+        $this->append($dom, $legalMonetary, 'cbc:TaxInclusiveAmount', $this->money($totalCents), ['currencyID' => $currency]);
+        $this->append($dom, $legalMonetary, 'cbc:PayableAmount', $this->money($totalCents), ['currencyID' => $currency]);
+        $root->appendChild($legalMonetary);
+    }
+
+    /**
+     * @param  iterable<int, object>  $lines
+     */
+    private function appendLines(DOMDocument $dom, DOMElement $root, iterable $lines, string $currency): void
+    {
+        foreach ($lines as $index => $line) {
+            $invoiceLine = $dom->createElement('cac:InvoiceLine');
+            $this->append($dom, $invoiceLine, 'cbc:ID', (string) ($index + 1));
+            $this->append($dom, $invoiceLine, 'cbc:InvoicedQuantity', number_format((float) $line->quantity, 6, '.', ''), ['unitCode' => 'PCE']);
+            $this->append($dom, $invoiceLine, 'cbc:LineExtensionAmount', $this->money((int) $line->line_subtotal_cents), ['currencyID' => $currency]);
+
+            $lineTax = $dom->createElement('cac:TaxTotal');
+            $this->append($dom, $lineTax, 'cbc:TaxAmount', $this->money((int) $line->line_tax_cents), ['currencyID' => $currency]);
+            $this->append($dom, $lineTax, 'cbc:RoundingAmount', $this->money((int) $line->line_total_cents), ['currencyID' => $currency]);
+            $invoiceLine->appendChild($lineTax);
+
+            $item = $dom->createElement('cac:Item');
+            $this->append($dom, $item, 'cbc:Name', (string) ($line->description ?: 'Item'));
+            $item->appendChild($this->taxCategory($dom, $this->classifyLine($line), 'cac:ClassifiedTaxCategory'));
+            $invoiceLine->appendChild($item);
+
+            $price = $dom->createElement('cac:Price');
+            $this->append($dom, $price, 'cbc:PriceAmount', $this->money((int) $line->unit_price_cents), ['currencyID' => $currency]);
+            $invoiceLine->appendChild($price);
+
+            $root->appendChild($invoiceLine);
+        }
+    }
+
+    /**
+     * @param  array{id: string, rate: float, exemption_code: ?string, exemption_reason: ?string}  $group
+     */
+    private function taxCategory(DOMDocument $dom, array $group, string $element = 'cac:TaxCategory'): DOMElement
+    {
+        $category = $dom->createElement($element);
+        $this->append($dom, $category, 'cbc:ID', $group['id']);
+        $this->append($dom, $category, 'cbc:Percent', number_format($group['rate'], 2, '.', ''));
+        if ($group['id'] === 'E') {
+            $this->append($dom, $category, 'cbc:TaxExemptionReasonCode', (string) $group['exemption_code']);
+            $this->append($dom, $category, 'cbc:TaxExemptionReason', (string) $group['exemption_reason']);
+        }
+        $scheme = $dom->createElement('cac:TaxScheme');
+        $this->append($dom, $scheme, 'cbc:ID', 'VAT');
+        $category->appendChild($scheme);
+
+        return $category;
+    }
+
+    /**
+     * @param  iterable<int, object>  $lines
+     * @return list<array{id: string, rate: float, taxable_cents: int, tax_cents: int, exemption_code: ?string, exemption_reason: ?string}>
+     */
+    private function taxGroups(iterable $lines): array
+    {
+        $groups = [];
+
+        foreach ($lines as $line) {
+            $classified = $this->classifyLine($line);
+            $key = $classified['id'].'|'.$classified['rate'];
+            $groups[$key] ??= $classified + ['taxable_cents' => 0, 'tax_cents' => 0];
+            $groups[$key]['taxable_cents'] += (int) $line->line_subtotal_cents;
+            $groups[$key]['tax_cents'] += (int) $line->line_tax_cents;
+        }
+
+        if ($groups === []) {
+            $groups['Z|0'] = [
+                'id' => 'Z',
+                'rate' => 0.0,
+                'taxable_cents' => 0,
+                'tax_cents' => 0,
+                'exemption_code' => null,
+                'exemption_reason' => null,
+            ];
+        }
+
+        return array_values($groups);
+    }
+
+    /**
+     * @return array{id: string, rate: float, exemption_code: ?string, exemption_reason: ?string}
+     */
+    private function classifyLine(object $line): array
+    {
+        $code = $line->taxCode ?? null;
+        $rate = $code instanceof TaxCode ? $code->ratePercent() : 0.0;
+        $taxCode = strtoupper((string) ($code?->code ?? ''));
+
+        if ($taxCode === 'EX' || ($code instanceof TaxCode && ! $code->is_recoverable && $rate <= 0.0 && $taxCode !== 'ZR')) {
+            return [
+                'id' => 'E',
+                'rate' => 0.0,
+                'exemption_code' => 'VATEX-SA-29',
+                'exemption_reason' => (string) ($code?->name ?: 'Exempt supply'),
+            ];
+        }
+
+        if ($rate > 0.0) {
+            return [
+                'id' => 'S',
+                'rate' => $rate,
+                'exemption_code' => null,
+                'exemption_reason' => null,
+            ];
+        }
+
+        return [
+            'id' => 'Z',
+            'rate' => 0.0,
+            'exemption_code' => null,
+            'exemption_reason' => null,
+        ];
+    }
+
+    private function buildingNumber(mixed $value): string
+    {
+        $digits = preg_replace('/\D+/', '', (string) $value) ?? '';
+
+        if ($digits === '') {
+            return '0000';
+        }
+
+        return str_pad(substr($digits, -4), 4, '0', STR_PAD_LEFT);
+    }
+
+    private function postalZone(mixed $value): string
+    {
+        $digits = preg_replace('/\D+/', '', (string) $value) ?? '';
+
+        if ($digits === '') {
+            return '00000';
+        }
+
+        return str_pad(substr($digits, 0, 5), 5, '0', STR_PAD_LEFT);
+    }
+
     private function money(int $cents): string
     {
         return number_format($cents / 100, 2, '.', '');
-    }
-
-    private function dominantTaxRate(Invoice $invoice): float
-    {
-        return $this->dominantTaxRateFromLines($invoice->lines);
-    }
-
-    private function dominantTaxRateFromLines(iterable $lines): float
-    {
-        foreach ($lines as $line) {
-            $rate = (float) ($line->taxCode?->rate ?? 0);
-            if ($rate > 0) {
-                return $rate;
-            }
-        }
-
-        return 15.0;
     }
 
     /**

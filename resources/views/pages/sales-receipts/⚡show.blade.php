@@ -82,7 +82,7 @@ new #[Title('Sales receipt')] class extends Component {
             <flux:heading size="xl" level="1">{{ __('Sales receipt') }} {{ $receipt->sales_receipt_no }}</flux:heading>
             <flux:subheading>
                 {{ $receipt->contact?->display_name ?? __('Cash sale') }} &middot;
-                {{ $receipt->receipt_date->toDateString() }} &middot;
+                {{ \App\Support\Locales::displayDate($receipt->receipt_date) }} &middot;
                 {{ __('Deposited to') }} {{ $receipt->depositToAccount->displayName() }}
             </flux:subheading>
             <div class="mt-2 flex items-center gap-2">

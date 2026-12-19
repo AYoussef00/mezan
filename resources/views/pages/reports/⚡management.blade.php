@@ -374,7 +374,7 @@ new #[Title('Management Reports')] class extends Component {
                 <flux:input wire:model="name" :label="__('Package name')" required data-test="package-name" />
                 <flux:select wire:model="periodPreset" :label="__('Period')" data-test="package-period">
                     @foreach ($this->presetOptions as $value => $label)
-                        <flux:select.option :value="$value">{{ $label }}</flux:select.option>
+                        <flux:select.option :value="$value">{{ __($label) }}</flux:select.option>
                     @endforeach
                 </flux:select>
             </div>

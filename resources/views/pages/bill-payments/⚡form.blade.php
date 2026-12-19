@@ -473,7 +473,7 @@ new #[Title('Pay bills')] class extends Component {
                             @foreach ($applyTable as $i => $row)
                                 <tr wire:key="apply-{{ $row['bill_id'] }}" data-test="apply-bill-row">
                                     <td class="px-3 py-2 font-mono">{{ $row['bill_no'] }}</td>
-                                    <td class="px-3 py-2">{{ $row['due_date'] }}</td>
+                                    <td class="px-3 py-2">{{ \App\Support\Locales::displayDate($row['due_date']) }}</td>
                                     <td class="px-3 py-2 text-right font-mono">{{ number_format($row['balance'] / 100, 2) }}</td>
                                     <td class="px-3 py-2">
                                         <x-amount-input model="applyTable.{{ $i }}.apply" class="text-right" data-test="apply-bill-input" />

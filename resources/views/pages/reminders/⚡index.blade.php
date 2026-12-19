@@ -137,7 +137,7 @@ new #[Title('Payment Reminders')] class extends Component {
                             @endunless
                         </td>
                         <td class="px-4 py-2 whitespace-nowrap">
-                            {{ $invoice->due_date?->toDateString() }}
+                            {{ \App\Support\Locales::displayDate($invoice->due_date) }}
                             <span class="text-muted-foreground">
                                 @if ($item['days'] > 0)
                                     ({{ __(':n days overdue', ['n' => $item['days']]) }})

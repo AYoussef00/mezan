@@ -616,7 +616,7 @@ new #[Title('Review document')] class extends Component {
                         <flux:select.option value="">{{ __('Select a transaction') }}</flux:select.option>
                         @foreach ($this->bankLineOptions as $bankLine)
                             <flux:select.option :value="$bankLine->id">
-                                {{ $bankLine->txn_date->toDateString() }} ·
+                                {{ \App\Support\Locales::displayDate($bankLine->txn_date) }} ·
                                 {{ \App\Support\Money::fromCents(abs((int) $bankLine->amount_cents))->format() }} ·
                                 {{ \Illuminate\Support\Str::limit($bankLine->description, 40) }}
                                 @if ($bankLine->account)({{ $bankLine->account->displayName() }})@endif

@@ -418,7 +418,7 @@ new #[Title('Transactions')] class extends Component {
 
     <x-reports.control-bar
         :title="$this->effectiveTitle(__('Transactions'))"
-        :subtitle="trim($context) !== '' ? $context.' · '.$startDate.' '.__('to').' '.$endDate : $startDate.' '.__('to').' '.$endDate"
+        :subtitle="trim($context) !== '' ? $context.' · '.\App\Support\Locales::displayDate($startDate).' '.__('to').' '.\App\Support\Locales::displayDate($endDate) : \App\Support\Locales::displayDate($startDate).' '.__('to').' '.\App\Support\Locales::displayDate($endDate)"
         mode="range"
         :tracks-classes="$this->tracksClasses"
         :tracks-locations="$this->tracksLocations"
@@ -496,7 +496,7 @@ new #[Title('Transactions')] class extends Component {
                     @endif
 
                     <tr data-test="txn-row">
-                        <td class="px-4 py-2 whitespace-nowrap">{{ $line->entry_date?->toDateString() }}</td>
+                        <td class="px-4 py-2 whitespace-nowrap">{{ \App\Support\Locales::displayDate($line->entry_date) }}</td>
                         @if ($this->columnVisible('entry_no'))
                             <td class="px-4 py-2 font-mono">{{ $line->journalEntry?->entry_no }}</td>
                         @endif
@@ -512,7 +512,7 @@ new #[Title('Transactions')] class extends Component {
                             </td>
                         @endif
                         @if ($this->columnVisible('memo'))
-                            <td class="px-4 py-2 text-muted-foreground">{{ $line->memo ?? $line->journalEntry?->memo }}</td>
+                            <td class="px-4 py-2 text-muted-foreground">{{ \App\Support\Locales::memo($line->memo ?? $line->journalEntry?->memo) }}</td>
                         @endif
                         <td class="px-4 py-2 text-right font-mono">{{ $line->debit_cents ? number_format($line->debit_cents / 100, 2) : '' }}</td>
                         <td class="px-4 py-2 text-right font-mono">{{ $line->credit_cents ? number_format($line->credit_cents / 100, 2) : '' }}</td>

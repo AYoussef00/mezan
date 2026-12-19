@@ -246,7 +246,7 @@ new #[Title('Record tax payment')] class extends Component {
             </flux:heading>
             <flux:subheading>
                 {{ $taxReturn->taxAgency->name }} — {{ $taxReturn->tax_return_no }}
-                ({{ $taxReturn->period_start->toDateString() }} → {{ $taxReturn->period_end->toDateString() }})
+                ({{ \App\Support\Locales::displayDate($taxReturn->period_start) }} → {{ \App\Support\Locales::displayDate($taxReturn->period_end) }})
             </flux:subheading>
         </div>
         <flux:button variant="ghost" :href="route('tax-returns.show', ['company' => $company->slug, 'tax_return' => $taxReturn->id])" wire:navigate>{{ __('Cancel') }}</flux:button>

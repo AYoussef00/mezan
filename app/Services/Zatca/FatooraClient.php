@@ -45,6 +45,62 @@ class FatooraClient
     }
 
     /**
+     * Submit a signed sample invoice to the compliance checks that precede a production CSID.
+     *
+     * @return array{status: string, warnings: array<int, mixed>, errors: array<int, mixed>, raw: array<string, mixed>}
+     */
+    public function checkComplianceInvoice(string $csid, string $secret, string $invoiceHash, string $uuid, string $invoiceXmlBase64): array
+    {
+        $result = $this->submitInvoice(
+            path: '/compliance/invoices',
+            clearanceStatus: '0',
+            csid: $csid,
+            secret: $secret,
+            invoiceHash: $invoiceHash,
+            uuid: $uuid,
+            invoiceXmlBase64: $invoiceXmlBase64,
+            statusKey: 'validationResults',
+            successDefault: 'PASS',
+        );
+
+        return [
+            'status' => $result['status'],
+            'warnings' => $result['warnings'],
+            'errors' => $result['errors'],
+            'raw' => $result['raw'],
+        ];
+    }
+
+    /**
+     * Exchange a passed compliance CSID for the production CSID.
+     *
+     * @return array{request_id?: string, binarySecurityToken?: string, secret?: string, raw: array<string, mixed>}
+     */
+    public function requestProductionCsid(string $complianceCsid, string $complianceSecret, string $complianceRequestId): array
+    {
+        $response = $this->http()
+            ->withBasicAuth($complianceCsid, $complianceSecret)
+            ->withHeaders(['Accept-Version' => 'V2'])
+            ->post($this->url('/production/csids'), [
+                'compliance_request_id' => $complianceRequestId,
+            ]);
+
+        if (! $response->successful()) {
+            throw new RuntimeException('ZATCA production CSID request failed: '.$response->body());
+        }
+
+        /** @var array<string, mixed> $json */
+        $json = $response->json() ?? [];
+
+        return [
+            'request_id' => $json['requestID'] ?? $json['requestId'] ?? null,
+            'binarySecurityToken' => $json['binarySecurityToken'] ?? null,
+            'secret' => $json['secret'] ?? null,
+            'raw' => $json,
+        ];
+    }
+
+    /**
      * Report a signed simplified invoice (B2C) after posting.
      *
      * @return array{status: string, warnings: array<int, mixed>, errors: array<int, mixed>, cleared_invoice?: string|null, raw: array<string, mixed>}

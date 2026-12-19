@@ -84,12 +84,12 @@
         @if ($numberFormat)
             <flux:select wire:model.live="negativeStyle" :label="__('Negatives')" class="max-w-[160px]" data-test="format-negative">
                 @foreach (\App\Support\Reporting\ReportNumberFormat::negativeOptions() as $value => $label)
-                    <flux:select.option value="{{ $value }}">{{ $label }}</flux:select.option>
+                    <flux:select.option value="{{ $value }}">{{ __($label) }}</flux:select.option>
                 @endforeach
             </flux:select>
             <flux:select wire:model.live="numberUnits" :label="__('Numbers')" class="max-w-[140px]" data-test="format-units">
                 @foreach (\App\Support\Reporting\ReportNumberFormat::unitsOptions() as $value => $label)
-                    <flux:select.option value="{{ $value }}">{{ $label }}</flux:select.option>
+                    <flux:select.option value="{{ $value }}">{{ __($label) }}</flux:select.option>
                 @endforeach
             </flux:select>
         @endif

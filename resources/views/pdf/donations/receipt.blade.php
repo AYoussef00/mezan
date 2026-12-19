@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html>
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" dir="{{ \App\Support\Locales::dir() }}">
 <head>
     <meta charset="utf-8">
     <style>
@@ -17,6 +17,7 @@
         .sig { margin-top: 28px; border-top: 1px solid #333; width: 220px; padding-top: 4px; }
         .watermark { color: #b00; font-weight: bold; font-size: 14px; text-align: center; margin-bottom: 8px; }
     </style>
+    @include('pdf.partials.rtl')
 </head>
 <body>
     @php
@@ -36,11 +37,11 @@
     </div>
 
     <div class="row"><span class="label">Receipt number:</span> {{ $receipt->receipt_no }}</div>
-    <div class="row"><span class="label">Date receipt issued:</span> {{ $receipt->issued_date?->toDateString() ?? '—' }}</div>
+    <div class="row"><span class="label">Date receipt issued:</span> {{ \App\Support\Locales::displayDate($receipt->issued_date) ?? '—' }}</div>
     @if ($receipt->is_consolidated)
         <div class="row"><span class="label">Gifts received in:</span> {{ $receipt->consolidation_year }}</div>
     @else
-        <div class="row"><span class="label">Date gift received:</span> {{ $receipt->gift_date->toDateString() }}</div>
+        <div class="row"><span class="label">Date gift received:</span> {{ \App\Support\Locales::displayDate($receipt->gift_date) }}</div>
     @endif
 
     <div class="row" style="margin-top: 10px;">
@@ -70,7 +71,7 @@
         <div class="row" style="margin-top: 10px;">
             <span class="label">Description of property received (non-cash gift):</span> {{ $receipt->in_kind_description }}
             @if ($receipt->appraised_by)
-                <br><span class="label">Appraised by:</span> {{ $receipt->appraised_by }}@if ($receipt->appraisal_date) on {{ $receipt->appraisal_date->toDateString() }}@endif
+                <br><span class="label">Appraised by:</span> {{ $receipt->appraised_by }}@if ($receipt->appraisal_date) on {{ \App\Support\Locales::displayDate($receipt->appraisal_date) }}@endif
             @endif
         </div>
     @endif

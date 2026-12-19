@@ -75,6 +75,8 @@ final class ContactReferenceRegistry
 
             // Payroll.
             ['table' => 'employee_payroll_profiles', 'column' => 'contact_id'],
+            ['table' => 'hr_employee_profiles', 'column' => 'contact_id'],
+            ['table' => 'hr_employee_profiles', 'column' => 'manager_contact_id'],
             ['table' => 'pay_run_lines', 'column' => 'contact_id'],
             ['table' => 'payroll_cheques', 'column' => 'payee_contact_id'],
             // Finalized slip snapshots follow the surviving contact so the

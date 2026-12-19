@@ -1198,7 +1198,7 @@ new #[Title('Import statement')] class extends Component {
                             };
                         @endphp
                         <tr wire:key="line-{{ $line->id }}" data-test="line-state-{{ $line->id }}" data-state="{{ $state }}" @class(['opacity-50' => $state === 'duplicate' || $state === 'ignored'])>
-                            <td class="px-3 py-2 whitespace-nowrap align-top">{{ $line->txn_date->toDateString() }}</td>
+                            <td class="px-3 py-2 whitespace-nowrap align-top">{{ \App\Support\Locales::displayDate($line->txn_date) }}</td>
                             <td class="px-3 py-2 align-top text-muted-foreground">{{ $line->description }}</td>
                             <td class="px-3 py-2 text-right font-mono align-top @if ($line->amount_cents < 0) text-rose-600 @else text-emerald-600 @endif">
                                 {{ $this->money($line->amount_cents) }}
@@ -1387,7 +1387,7 @@ new #[Title('Import statement')] class extends Component {
                                             <span class="text-muted-foreground">{{ __('Bill') }}</span>
                                         @endif
                                     </td>
-                                    <td class="px-3 py-2 whitespace-nowrap text-muted-foreground">{{ $row['due_date'] }}</td>
+                                    <td class="px-3 py-2 whitespace-nowrap text-muted-foreground">{{ \App\Support\Locales::displayDate($row['due_date']) }}</td>
                                     <td class="px-3 py-2 text-right font-mono">{{ number_format($row['balance'] / 100, 2) }}</td>
                                     <td class="px-3 py-2 text-right">
                                         <x-amount-input model="payBillsRows.{{ $i }}.apply" modifiers=".live.debounce.300ms" size="sm" placeholder="0.00" class="ml-auto w-32 text-right" data-test="pay-bills-apply" />

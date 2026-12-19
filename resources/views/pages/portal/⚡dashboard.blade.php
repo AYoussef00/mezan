@@ -103,8 +103,8 @@ new #[Layout('layouts.portal')] #[Title('Your invoices')] class extends Componen
                 @forelse ($this->openInvoices as $invoice)
                     <tr data-test="portal-invoice-row">
                         <td class="px-4 py-2 font-mono">{{ $invoice->invoice_no }}</td>
-                        <td class="px-4 py-2 whitespace-nowrap">{{ $invoice->invoice_date?->toDateString() }}</td>
-                        <td class="px-4 py-2 whitespace-nowrap">{{ $invoice->due_date?->toDateString() }}</td>
+                        <td class="px-4 py-2 whitespace-nowrap">{{ \App\Support\Locales::displayDate($invoice->invoice_date) }}</td>
+                        <td class="px-4 py-2 whitespace-nowrap">{{ \App\Support\Locales::displayDate($invoice->due_date) }}</td>
                         <td class="px-4 py-2 text-right font-mono">{{ number_format($invoice->total_cents / 100, 2) }}</td>
                         <td class="px-4 py-2 text-right font-mono">{{ number_format($invoice->balanceCents() / 100, 2) }}</td>
                         <td class="px-4 py-2 text-right">

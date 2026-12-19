@@ -3,6 +3,7 @@
 namespace App\Actions\Accounting;
 
 use App\Exceptions\Posting\LinkedJournalEntryException;
+use App\Exceptions\Posting\PostingValidationException;
 use App\Models\Account;
 use App\Models\Company;
 use App\Models\JournalEntry;
@@ -133,7 +134,15 @@ final class SaveJournalEntry
                 ]);
             }
 
-            $this->poster->ensureLineAccountsInCompany($entry);
+            try {
+                $this->poster->ensureLineAccountsInCompany($entry);
+            } catch (PostingValidationException $e) {
+                if ($e->getMessage() === __('A line uses a parent account. Post to a sub-account instead.')) {
+                    throw ValidationException::withMessages(['lines' => $e->getMessage()]);
+                }
+
+                throw $e;
+            }
 
             $entry->refresh();
 

@@ -8,18 +8,18 @@
     $fmt ??= new \App\Support\Reporting\ReportNumberFormat;
     $cols = $showComparison ? 3 : 2;
     $activities = [
-        'operating' => 'Operating Activities',
-        'investing' => 'Investing Activities',
-        'financing' => 'Financing Activities',
+        'operating' => __('Operating Activities'),
+        'investing' => __('Investing Activities'),
+        'financing' => __('Financing Activities'),
     ];
 @endphp
 
 <table class="data">
     <thead>
         <tr>
-            <th>Line</th>
-            <th class="num">Current</th>
-            @if ($showComparison) <th class="num">Prior</th> @endif
+            <th>{{ __('Line') }}</th>
+            <th class="num">{{ __('Current') }}</th>
+            @if ($showComparison) <th class="num">{{ __('Prior') }}</th> @endif
         </tr>
     </thead>
     <tbody>
@@ -34,7 +34,7 @@
 
             @if ($key === 'operating')
                 <tr>
-                    <td style="padding-left: 16px;">Net income</td>
+                    <td style="padding-inline-start: 16px;">{{ __('Net income') }}</td>
                     <td class="num {{ $fmt->pdfClass($report['net_income']) }}">{{ $fmt->format($report['net_income']) }}</td>
                     @if ($showComparison)
                         <td class="num" style="color:#6b7280;">{{ $fmt->format($report['prior_net_income']) }}</td>
@@ -44,11 +44,11 @@
 
             @foreach ($blocks as $block)
                 @if ($block['type'] === 'section')
-                    <tr class="subsection"><td colspan="{{ $cols }}" style="padding-left: 16px;">{{ $block['name'] }}</td></tr>
+                    <tr class="subsection"><td colspan="{{ $cols }}" style="padding-inline-start: 16px;">{{ $block['name'] }}</td></tr>
                 @endif
                 @foreach ($block['rows'] as $a)
                     <tr>
-                        <td style="padding-left: {{ $block['type'] === 'section' ? '32px' : '16px' }};">{{ $a['code'] }} — {{ $a['name'] }}</td>
+                        <td style="padding-inline-start: {{ $block['type'] === 'section' ? '32px' : '16px' }};">{{ $a['code'] }} — {{ $a['name'] }}</td>
                         <td class="num {{ $fmt->pdfClass($a['current']) }}">{{ $fmt->format($a['current']) }}</td>
                         @if ($showComparison)
                             <td class="num" style="color:#6b7280;">{{ $fmt->format($a['prior']) }}</td>
@@ -57,7 +57,7 @@
                 @endforeach
                 @if ($block['type'] === 'section')
                     <tr class="subtotal">
-                        <td style="padding-left: 24px;">Total {{ $block['name'] }}</td>
+                        <td style="padding-inline-start: 24px;">{{ __('Total :name', ['name' => $block['name']]) }}</td>
                         <td class="num">{{ $fmt->format($block['subtotal']) }}</td>
                         @if ($showComparison)
                             <td class="num" style="color:#6b7280;">{{ $fmt->format($block['prior_subtotal']) }}</td>
@@ -67,7 +67,7 @@
             @endforeach
 
             <tr class="subtotal">
-                <td>Net cash from {{ $label }}</td>
+                <td>{{ __('Net cash from :name', ['name' => $label]) }}</td>
                 <td class="num {{ $fmt->pdfClass($total) }}">{{ $fmt->format($total) }}</td>
                 @if ($showComparison)
                     <td class="num" style="color:#6b7280;">{{ $fmt->format($priorTotal) }}</td>
@@ -77,21 +77,21 @@
     </tbody>
     <tfoot>
         <tr>
-            <td>Net change in cash</td>
+            <td>{{ __('Net change in cash') }}</td>
             <td class="num {{ $fmt->pdfClass($report['net_change']) }}">{{ $fmt->format($report['net_change']) }}</td>
             @if ($showComparison)
                 <td class="num" style="color:#6b7280;">{{ $fmt->format($report['prior_net_change']) }}</td>
             @endif
         </tr>
         <tr>
-            <td>Cash at beginning of period</td>
+            <td>{{ __('Cash at beginning of period') }}</td>
             <td class="num {{ $fmt->pdfClass($report['cash_beginning']) }}">{{ $fmt->format($report['cash_beginning']) }}</td>
             @if ($showComparison)
                 <td class="num" style="color:#6b7280;">{{ $fmt->format($report['prior_cash_beginning']) }}</td>
             @endif
         </tr>
         <tr>
-            <td>Cash at end of period</td>
+            <td>{{ __('Cash at end of period') }}</td>
             <td class="num {{ $fmt->pdfClass($report['cash_ending']) }}">{{ $fmt->format($report['cash_ending']) }}</td>
             @if ($showComparison)
                 <td class="num" style="color:#6b7280;">{{ $fmt->format($report['prior_cash_ending']) }}</td>

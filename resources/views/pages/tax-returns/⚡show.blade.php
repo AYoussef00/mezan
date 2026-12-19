@@ -182,7 +182,7 @@ new #[Title('Tax return')] class extends Component {
             <flux:heading size="xl" level="1">{{ __('Tax return') }} {{ $taxReturn->tax_return_no }}</flux:heading>
             <flux:subheading>
                 {{ $taxReturn->taxAgency->name }} &middot;
-                {{ $taxReturn->period_start->toDateString() }} → {{ $taxReturn->period_end->toDateString() }}
+                {{ \App\Support\Locales::displayDate($taxReturn->period_start) }} → {{ \App\Support\Locales::displayDate($taxReturn->period_end) }}
             </flux:subheading>
             <div class="mt-2 hidden flex-wrap items-center gap-2 lg:flex">
                 @switch($taxReturn->status->value)
@@ -282,7 +282,7 @@ new #[Title('Tax return')] class extends Component {
             <tbody class="divide-y divide-border">
                 @forelse ($this->returnRows() as $line)
                     <tr>
-                        <td class="px-4 py-2 whitespace-nowrap">{{ $line['entry_date']->toDateString() }}</td>
+                        <td class="px-4 py-2 whitespace-nowrap">{{ \App\Support\Locales::displayDate($line['entry_date']) }}</td>
                         <td class="px-4 py-2 font-mono">
                             @php($url = $this->drillUrl($line['source_type'], $line['source_id'], $line['entry_id']))
                             @if ($url)
@@ -385,7 +385,7 @@ new #[Title('Tax return')] class extends Component {
                         @foreach ($taxReturn->payments as $payment)
                             @php($addons = (int) $payment->penalty_cents + (int) $payment->interest_cents + (int) $payment->commission_cents)
                             <tr class="cursor-pointer hover:bg-muted" wire:navigate.hover>
-                                <td class="px-4 py-2 whitespace-nowrap">{{ $payment->payment_date->toDateString() }}</td>
+                                <td class="px-4 py-2 whitespace-nowrap">{{ \App\Support\Locales::displayDate($payment->payment_date) }}</td>
                                 <td class="px-4 py-2 font-mono">
                                     <a href="{{ route('tax-returns.payments.show', ['company' => $company->slug, 'tax_return' => $taxReturn->id, 'payment' => $payment->id]) }}" wire:navigate class="underline">{{ $payment->payment_no }}</a>
                                 </td>

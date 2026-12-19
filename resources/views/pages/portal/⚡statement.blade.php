@@ -103,7 +103,7 @@ new #[Layout('layouts.portal')] #[Title('Statement')] class extends Component
                 </tr>
                 @forelse ($this->report['lines'] as $line)
                     <tr data-test="portal-statement-row">
-                        <td class="px-4 py-2 whitespace-nowrap">{{ $line['date'] }}</td>
+                        <td class="px-4 py-2 whitespace-nowrap">{{ \App\Support\Locales::displayDate($line['date']) }}</td>
                         <td class="px-4 py-2">{{ $line['type'] }}</td>
                         <td class="px-4 py-2 font-mono">{{ $line['doc_no'] }}</td>
                         <td class="px-4 py-2 text-right font-mono">{{ $line['debit'] ? number_format($line['debit'] / 100, 2) : '' }}</td>

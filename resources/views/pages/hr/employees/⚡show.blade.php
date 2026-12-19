@@ -141,7 +141,7 @@ new #[Title('Employee journey')] class extends Component {
                         {{ $profile->id_document_type?->label() ?: __('ID number') }}:
                         {{ $profile->national_id ?: '—' }}
                         @if ($profile->id_expires_on)
-                            <div class="text-xs text-muted-foreground">{{ __('Expires') }}: {{ $profile->id_expires_on->toDateString() }}</div>
+                            <div class="text-xs text-muted-foreground">{{ __('Expires') }}: {{ \App\Support\Locales::formatDate($profile->id_expires_on, $company->jurisdiction->shortDateFormat()) }}</div>
                         @endif
                     </dd>
                 </div>
@@ -150,7 +150,7 @@ new #[Title('Employee journey')] class extends Component {
                     <dd class="font-medium">
                         {{ $profile->passport_number ?: '—' }}
                         @if ($profile->passport_expires_on)
-                            <div class="text-xs text-muted-foreground">{{ __('Expires') }}: {{ $profile->passport_expires_on->toDateString() }}</div>
+                            <div class="text-xs text-muted-foreground">{{ __('Expires') }}: {{ \App\Support\Locales::formatDate($profile->passport_expires_on, $company->jurisdiction->shortDateFormat()) }}</div>
                         @endif
                     </dd>
                 </div>
@@ -164,7 +164,7 @@ new #[Title('Employee journey')] class extends Component {
                 </div>
                 <div>
                     <dt class="text-muted-foreground">{{ __('Date of birth') }}</dt>
-                    <dd class="font-medium">{{ optional($profile->date_of_birth)?->toDateString() ?: '—' }}</dd>
+                    <dd class="font-medium">{{ $profile->date_of_birth ? \App\Support\Locales::formatDate($profile->date_of_birth, $company->jurisdiction->shortDateFormat()) : '—' }}</dd>
                 </div>
                 <div>
                     <dt class="text-muted-foreground">{{ __('Work location') }}</dt>
@@ -186,9 +186,9 @@ new #[Title('Employee journey')] class extends Component {
                 <div>
                     <dt class="text-muted-foreground">{{ __('Hired / ended') }}</dt>
                     <dd class="font-medium">
-                        {{ optional($profile->hired_on)?->toDateString() ?: '—' }}
-                        →
-                        {{ optional($profile->terminated_on)?->toDateString() ?: __('Present') }}
+                        {{ $profile->hired_on ? \App\Support\Locales::formatDate($profile->hired_on, $company->jurisdiction->shortDateFormat()) : '—' }}
+                        –
+                        {{ $profile->terminated_on ? \App\Support\Locales::formatDate($profile->terminated_on, $company->jurisdiction->shortDateFormat()) : __('Present') }}
                     </dd>
                 </div>
             </dl>
@@ -267,7 +267,7 @@ new #[Title('Employee journey')] class extends Component {
                     <tbody>
                         @forelse ($profile->attendanceRecords as $record)
                             <tr class="border-t border-border" wire:key="att-{{ $record->id }}">
-                                <td class="py-2 pe-3 tabular-nums">{{ $record->worked_on->toDateString() }}</td>
+                                <td class="py-2 pe-3 tabular-nums">{{ \App\Support\Locales::formatDate($record->worked_on, $company->jurisdiction->shortDateFormat()) }}</td>
                                 <td class="py-2 pe-3 tabular-nums">{{ $record->checkInLabel() }}</td>
                                 <td class="py-2 pe-3 tabular-nums">{{ $record->checkOutLabel() }}</td>
                                 <td class="py-2 pe-3 tabular-nums">{{ $record->worked_hours ?? '—' }}</td>

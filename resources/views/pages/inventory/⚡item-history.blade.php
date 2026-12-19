@@ -69,7 +69,7 @@ new #[Title('Item history')] class extends Component {
             <tbody class="divide-y divide-border">
                 @forelse ($this->movements as $m)
                     <tr @if ($m->reversal_of_movement_id) class="opacity-60" @endif>
-                        <td class="px-4 py-2">{{ $m->movement_date->format('Y-m-d') }}</td>
+                        <td class="px-4 py-2">{{ \App\Support\Locales::displayDate($m->movement_date) }}</td>
                         <td class="px-4 py-2 text-muted-foreground">
                             @if ($m->source_type)
                                 {{ class_basename($m->source_type) }} #{{ $m->source_id }}

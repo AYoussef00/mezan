@@ -96,7 +96,7 @@ new #[Title('Combined Trial Balance')] #[AuthorizesReportGroup] class extends Co
     <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
             <flux:heading size="xl" level="1">{{ __('Combined Trial Balance') }}</flux:heading>
-            <flux:subheading>{{ $reportGroup->name }} &middot; {{ $reportGroup->currency_code }} &middot; {{ __('as of') }} {{ $asOf }}</flux:subheading>
+            <flux:subheading>{{ $reportGroup->name }} &middot; {{ $reportGroup->currency_code }} &middot; {{ __('as of') }} {{ \App\Support\Locales::displayDate($asOf) }}</flux:subheading>
         </div>
         <div class="flex items-end gap-2">
             <flux:input type="date" wire:model.live="asOf" :label="__('As of')" class="max-w-[180px]" />

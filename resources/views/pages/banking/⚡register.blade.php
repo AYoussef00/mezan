@@ -387,11 +387,11 @@ new #[Title('Bank register')] class extends Component {
                                 <span class="inline-block size-4 rounded border border-border" title="{{ __('Not cleared') }}"></span>
                             @endif
                         </td>
-                        <td class="px-3 py-2 whitespace-nowrap">{{ $line->journalEntry->entry_date->toDateString() }}</td>
+                        <td class="px-3 py-2 whitespace-nowrap">{{ \App\Support\Locales::displayDate($line->journalEntry->entry_date) }}</td>
                         <td class="px-3 py-2 font-mono">
                             <a href="{{ route('journal.show', ['company' => $company->slug, 'entry' => $line->journalEntry->id]) }}" wire:navigate class="underline">{{ $line->journalEntry->entry_no }}</a>
                         </td>
-                        <td class="px-3 py-2 text-muted-foreground">{{ $line->memo ?? $line->journalEntry->memo }}</td>
+                        <td class="px-3 py-2 text-muted-foreground">{{ \App\Support\Locales::memo($line->memo ?? $line->journalEntry->memo) }}</td>
                         @if ($foreignCurrency)
                             @foreach (['payments', 'deposits'] as $side)
                                 <td class="px-3 py-2 text-right font-mono whitespace-nowrap">

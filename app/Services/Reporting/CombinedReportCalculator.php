@@ -168,7 +168,7 @@ class CombinedReportCalculator
             [$current, $byCompany] = $this->sumLine(
                 $line,
                 $accounts,
-                fn (Account $a) => $this->calc->rawPeriodChange($a, $start, $end),
+                fn (Account $a) => $this->calc->rawPeriodChange($a, $start, $end, excludeClosing: true),
             );
 
             $prior = 0;
@@ -176,7 +176,7 @@ class CombinedReportCalculator
                 [$prior] = $this->sumLine(
                     $line,
                     $accounts,
-                    fn (Account $a) => $this->calc->rawPeriodChange($a, $priorStart, $priorEnd),
+                    fn (Account $a) => $this->calc->rawPeriodChange($a, $priorStart, $priorEnd, excludeClosing: true),
                 );
             }
 
@@ -300,7 +300,7 @@ class CombinedReportCalculator
             [$current, $byCompany] = $this->sumLineRawNegated(
                 $line,
                 $accounts,
-                fn (Account $a) => $this->calc->rawPeriodChange($a, $start, $end),
+                fn (Account $a) => $this->calc->rawPeriodChange($a, $start, $end, excludeClosing: true),
             );
 
             if ($current === 0 && array_sum($byCompany) === 0) {
@@ -505,11 +505,10 @@ class CombinedReportCalculator
     }
 
     /**
-     * Prior fiscal years' net income per member company, summed. LineLedger posts
-     * no closing entries, so — like the single-company balance sheet — the combined
-     * report must add this to equity dynamically or it goes out of balance by
-     * exactly this amount. Each company is measured against its OWN fiscal-year
-     * start. Returns [total, byCompany].
+     * Prior fiscal years' net income per member company, summed. Unclosed years
+     * still roll forward here. A posted close is included, so a closed year
+     * contributes zero and the combined equity does not count that profit twice.
+     * Each company is measured against its OWN fiscal-year start. Returns [total, byCompany].
      *
      * @return array{0: int, 1: array<int, int>}
      */

@@ -205,7 +205,7 @@ new #[Title('Vendor Activity')] class extends Component {
 <section class="w-full">
     <x-reports.control-bar
         :title="$this->effectiveTitle(__('Vendor Activity'))"
-        :subtitle="($this->vendor?->display_name ?? $company->name).' · '.$startDate.' '.__('to').' '.$endDate"
+        :subtitle="($this->vendor?->display_name ?? $company->name).' · '.\App\Support\Locales::displayDate($startDate).' '.__('to').' '.\App\Support\Locales::displayDate($endDate)"
         mode="range"
         :exports="['csv', 'xlsx', 'pdf']"
         :exports-disabled="$this->entries->total() === 0"
@@ -256,7 +256,7 @@ new #[Title('Vendor Activity')] class extends Component {
                     @endif
 
                     <tr data-test="vendor-activity-row" wire:key="va-{{ $row['contact_id'] }}-{{ $row['entry_id'] }}" @class(['text-muted-foreground' => $row['is_void']])>
-                        <td class="px-4 py-2 whitespace-nowrap">{{ $row['date'] }}</td>
+                        <td class="px-4 py-2 whitespace-nowrap">{{ \App\Support\Locales::displayDate($row['date']) }}</td>
                         <td class="px-4 py-2 whitespace-nowrap">
                             {{ $row['type'] }}
                             @if ($row['is_void'])
@@ -264,7 +264,7 @@ new #[Title('Vendor Activity')] class extends Component {
                             @endif
                         </td>
                         <td class="px-4 py-2 font-mono">{{ $row['doc_no'] }}</td>
-                        <td class="px-4 py-2 text-muted-foreground">{{ $row['memo'] }}</td>
+                        <td class="px-4 py-2 text-muted-foreground">{{ \App\Support\Locales::memo($row['memo']) }}</td>
                         <td class="px-4 py-2">{{ $row['account'] }}</td>
                         <td class="px-4 py-2">
                             @if (count($row['split']) > 0)

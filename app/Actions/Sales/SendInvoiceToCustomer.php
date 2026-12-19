@@ -34,6 +34,12 @@ final class SendInvoiceToCustomer
     {
         $contact = $invoice->contact;
 
+        if (! \App\Services\Zatca\ZatcaDeliveryGate::invoiceMayBeDelivered($invoice)) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'invoice' => \App\Services\Zatca\ZatcaDeliveryGate::denialMessage(),
+            ]);
+        }
+
         // Gate before minting a portal token, so a suppressed send costs nothing.
         if (! $bypassOptIn && ! $contact?->invoice_emails_enabled) {
             return false;

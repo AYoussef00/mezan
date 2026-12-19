@@ -502,8 +502,8 @@ new #[Title('Invoice')] class extends Component {
             <flux:heading size="xl" level="1">{{ __('Invoice') }} {{ $invoice->invoice_no }}</flux:heading>
             <flux:subheading>
                 {{ $invoice->contact->display_name }} &middot;
-                {{ $invoice->invoice_date->toDateString() }} &middot;
-                {{ __('Due') }} {{ $invoice->due_date->toDateString() }}
+                {{ \App\Support\Locales::displayDate($invoice->invoice_date) }} &middot;
+                {{ __('Due') }} {{ \App\Support\Locales::displayDate($invoice->due_date) }}
             </flux:subheading>
             <div class="mt-2 hidden items-center gap-2 lg:flex">
                 @switch($invoice->status->value)
@@ -539,7 +539,7 @@ new #[Title('Invoice')] class extends Component {
                 <div class="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-sm text-muted-foreground" data-test="invoice-meta">
                     @if ($invoice->salesRep)<div>{{ __('Sales rep') }}: {{ $invoice->salesRep->display_name }}</div>@endif
                     @if ($invoice->customer_po)<div>{{ __('PO #') }}: {{ $invoice->customer_po }}</div>@endif
-                    @if ($invoice->ship_date)<div>{{ __('Ship date') }}: {{ $invoice->ship_date->toDateString() }}</div>@endif
+                    @if ($invoice->ship_date)<div>{{ __('Ship date') }}: {{ \App\Support\Locales::displayDate($invoice->ship_date) }}</div>@endif
                     @if ($invoice->ship_via)<div>{{ __('Ship via') }}: {{ $invoice->ship_via }}</div>@endif
                     @if ($invoice->fob)<div>{{ __('FOB') }}: {{ $invoice->fob }}</div>@endif
                     @if ($invoice->tracking_no)<div>{{ __('Tracking #') }}: {{ $invoice->tracking_no }}</div>@endif
@@ -587,12 +587,12 @@ new #[Title('Invoice')] class extends Component {
                             {{ __('Refund to client') }}
                         </flux:menu.item>
                     @endif
-                    @if ($invoice->status !== InvoiceStatus::Draft)
+                    @if ($invoice->status !== InvoiceStatus::Draft && \App\Services\Zatca\ZatcaDeliveryGate::invoiceMayBeDelivered($invoice))
                         <flux:menu.item icon="printer" :href="route('invoices.print', ['company' => $company->slug, 'invoice' => $invoice->id])" target="_blank" data-test="print-invoice-button">
                             {{ __('Print') }}
                         </flux:menu.item>
                     @endif
-                    @if ($invoice->status !== InvoiceStatus::Draft && $invoice->status !== InvoiceStatus::Void)
+                    @if ($invoice->status !== InvoiceStatus::Draft && $invoice->status !== InvoiceStatus::Void && \App\Services\Zatca\ZatcaDeliveryGate::invoiceMayBeDelivered($invoice))
                         <flux:modal.trigger name="send-invoice">
                             <flux:menu.item icon="paper-airplane" data-test="send-invoice-button">
                                 {{ $invoice->member_id ? __('Send to member') : __('Send to client') }}
@@ -662,11 +662,11 @@ new #[Title('Invoice')] class extends Component {
                         <td class="px-4 py-2">
                             {!! \App\Support\Text\LineDescription::toHtml($line->description) !!}
                             @if ($fieldVisibility['service_date_column'] && $line->service_date)
-                                <div class="text-xs text-muted-foreground">{{ __('Service date') }}: {{ $line->service_date->toDateString() }}</div>
+                                <div class="text-xs text-muted-foreground">{{ __('Service date') }}: {{ \App\Support\Locales::displayDate($line->service_date) }}</div>
                             @endif
                         </td>
                         @if ($fieldVisibility['account_column'])
-                            <td class="px-4 py-2 text-muted-foreground">{{ optional($line->account)->code }} — {{ optional($line->account)->name }}</td>
+                            <td class="px-4 py-2 text-muted-foreground">{{ optional($line->account)->code }} — {{ optional($line->account)->displayName() }}</td>
                         @endif
                         @if ($fieldVisibility['qty_column'])
                             <td class="px-4 py-2 text-right">{{ rtrim(rtrim((string) $line->quantity, '0'), '.') }}</td>
@@ -751,7 +751,7 @@ new #[Title('Invoice')] class extends Component {
                 <div class="flex items-center justify-between rounded-md border border-border px-3 py-2 text-sm" wire:key="cm-{{ $linkedMemo->id }}">
                     <a href="{{ route('credit-memos.show', ['company' => $company->slug, 'credit_memo' => $linkedMemo->id]) }}" wire:navigate class="hover:underline">
                         {{ $linkedMemo->credit_memo_no }}
-                        <span class="text-muted-foreground">· {{ $linkedMemo->credit_memo_date?->toDateString() }}</span>
+                        <span class="text-muted-foreground">· {{ \App\Support\Locales::displayDate($linkedMemo->credit_memo_date) }}</span>
                     </a>
                     <span class="font-mono">{{ number_format(((int) $linkedMemo->total_cents) / 100, 2) }}</span>
                 </div>
@@ -770,7 +770,7 @@ new #[Title('Invoice')] class extends Component {
                             <a href="{{ route('receipts.show', ['company' => $company->slug, 'receipt' => $application->receipt->id]) }}" wire:navigate class="flex flex-wrap items-center gap-2 hover:underline">
                                 <flux:icon name="banknotes" class="size-4 text-muted-foreground" />
                                 <span>{{ $application->receipt->receipt_no }}</span>
-                                <span class="text-muted-foreground">{{ $application->receipt->receipt_date->toDateString() }}</span>
+                                <span class="text-muted-foreground">{{ \App\Support\Locales::displayDate($application->receipt->receipt_date) }}</span>
                                 @if ($application->receipt->paymentMethod)
                                     <span class="text-muted-foreground">· {{ $application->receipt->paymentMethod->displayName() }}</span>
                                 @endif
@@ -800,7 +800,7 @@ new #[Title('Invoice')] class extends Component {
                                 <a href="{{ route('receipts.show', ['company' => $company->slug, 'receipt' => $payment->id]) }}" wire:navigate class="flex flex-wrap items-center gap-2 hover:underline">
                                     <flux:icon name="banknotes" class="size-4 text-muted-foreground" />
                                     <span>{{ $payment->receipt_no }}</span>
-                                    <span class="text-muted-foreground">{{ $payment->receipt_date->toDateString() }}</span>
+                                    <span class="text-muted-foreground">{{ \App\Support\Locales::displayDate($payment->receipt_date) }}</span>
                                     @if ($payment->paymentMethod)
                                         <span class="text-muted-foreground">· {{ $payment->paymentMethod->displayName() }}</span>
                                     @endif
@@ -848,7 +848,7 @@ new #[Title('Invoice')] class extends Component {
                             @foreach ($this->paymentSchedule as $row)
                                 <tr data-test="schedule-row">
                                     <td class="px-4 py-2">{{ $row['request']->label }}</td>
-                                    <td class="px-4 py-2 text-muted-foreground">{{ $row['request']->due_date?->toDateString() }}</td>
+                                    <td class="px-4 py-2 text-muted-foreground">{{ \App\Support\Locales::displayDate($row['request']->due_date) }}</td>
                                     <td class="px-4 py-2 text-right font-mono">{{ number_format($row['request']->amount_cents / 100, 2) }}</td>
                                     <td class="px-4 py-2 text-right">
                                         <flux:badge size="sm" :color="$row['status'] === \App\Enums\PaymentRequestStatus::Paid ? 'green' : ($row['status'] === \App\Enums\PaymentRequestStatus::Cancelled ? 'zinc' : 'amber')">{{ $row['status']->label() }}</flux:badge>

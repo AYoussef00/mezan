@@ -579,6 +579,32 @@ final class RowTransformer
             'bank_account_id' => 'accounts',
             'journal_entry_id' => 'journal_entries',
         ],
+        'fiscal_year_closes' => [
+            'journal_entry_id' => 'journal_entries',
+        ],
+        'hr_departments' => [],
+        'hr_positions' => [
+            'department_id' => 'hr_departments',
+        ],
+        'hr_employee_profiles' => [
+            'contact_id' => 'contacts',
+            'department_id' => 'hr_departments',
+            'position_id' => 'hr_positions',
+            'manager_contact_id' => 'contacts',
+        ],
+        'hr_contracts' => [
+            'employee_profile_id' => 'hr_employee_profiles',
+        ],
+        'hr_pay_runs' => [
+            'bank_account_id' => 'accounts',
+            'journal_entry_id' => 'journal_entries',
+            'payment_journal_entry_id' => 'journal_entries',
+        ],
+        'hr_pay_run_lines' => [
+            'pay_run_id' => 'hr_pay_runs',
+            'employee_profile_id' => 'hr_employee_profiles',
+            'contract_id' => 'hr_contracts',
+        ],
         'pay_run_lines' => [
             'pay_run_id' => 'pay_runs',
             'contact_id' => 'contacts',

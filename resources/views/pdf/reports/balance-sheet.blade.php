@@ -16,8 +16,8 @@
 @endphp
 
 @foreach ([
-    $section('assets', 'Assets', $report['assets'], $report['total_assets'], $report['prior_total_assets'] ?? 0),
-    $section('liabilities', 'Liabilities', $report['liabilities'], $report['total_liabilities'], $report['prior_total_liabilities'] ?? 0),
+    $section('assets', __('Assets'), $report['assets'], $report['total_assets'], $report['prior_total_assets'] ?? 0),
+    $section('liabilities', __('Liabilities'), $report['liabilities'], $report['total_liabilities'], $report['prior_total_liabilities'] ?? 0),
     $section('equity', $labels->equityHeading(), $report['equity'], $report['total_equity'], $report['prior_total_equity'] ?? 0),
 ] as $sec)
     <table class="data" style="margin-bottom: 18px;">
@@ -25,8 +25,8 @@
             <tr>
                 <th>{{ $sec['title'] }}</th>
                 @if ($showComparison)
-                    <th class="num">Current</th>
-                    <th class="num">Prior</th>
+                    <th class="num">{{ __('Current') }}</th>
+                    <th class="num">{{ __('Prior') }}</th>
                 @else
                     <th class="num"></th>
                 @endif
@@ -37,11 +37,11 @@
                 <tr class="italic"><td colspan="{{ $cols }}">{{ $group['label'] }}</td></tr>
                 @foreach ($group['blocks'] as $block)
                     @if ($block['type'] === 'section')
-                        <tr class="subsection"><td colspan="{{ $cols }}" style="padding-left: 16px;">{{ $block['name'] }}</td></tr>
+                        <tr class="subsection"><td colspan="{{ $cols }}" style="padding-inline-start: 16px;">{{ $block['name'] }}</td></tr>
                     @endif
                     @foreach ($block['rows'] as $a)
                         <tr>
-                            <td style="padding-left: {{ $block['type'] === 'section' ? '32px' : '16px' }};">{{ $a['code'] }} — {{ $a['name'] }}</td>
+                            <td style="padding-inline-start: {{ $block['type'] === 'section' ? '32px' : '16px' }};">{{ $a['code'] }} — {{ $a['name'] }}</td>
                             <td class="num {{ $fmt->pdfClass($a['balance']) }}">{{ $fmt->format($a['balance']) }}</td>
                             @if ($showComparison)
                                 <td class="num" style="color:#6b7280;">{{ $fmt->format($a['prior']) }}</td>
@@ -50,7 +50,7 @@
                     @endforeach
                     @if ($block['type'] === 'section')
                         <tr class="subtotal">
-                            <td style="padding-left: 24px;">Total {{ $block['name'] }}</td>
+                            <td style="padding-inline-start: 24px;">{{ __('Total :name', ['name' => $block['name']]) }}</td>
                             <td class="num">{{ $fmt->format($block['subtotal']) }}</td>
                             @if ($showComparison)
                                 <td class="num" style="color:#6b7280;">{{ $fmt->format($block['prior_subtotal']) }}</td>
@@ -59,12 +59,12 @@
                     @endif
                 @endforeach
             @empty
-                <tr><td colspan="{{ $cols }}" style="color:#6b7280;">No accounts.</td></tr>
+                <tr><td colspan="{{ $cols }}" style="color:#6b7280;">{{ __('No accounts.') }}</td></tr>
             @endforelse
 
             @if ($sec['key'] === 'equity' && ($report['net_income_ytd'] !== 0 || ($report['prior_net_income_ytd'] ?? 0) !== 0))
                 <tr class="italic">
-                    <td style="padding-left: 16px;">{{ $labels->netIncomeYtd() }}</td>
+                    <td style="padding-inline-start: 16px;">{{ $labels->netIncomeYtd() }}</td>
                     <td class="num">{{ $fmt->format($report['net_income_ytd']) }}</td>
                     @if ($showComparison)
                         <td class="num" style="color:#6b7280;">{{ $fmt->format($report['prior_net_income_ytd'] ?? 0) }}</td>
@@ -74,7 +74,7 @@
         </tbody>
         <tfoot>
             <tr>
-                <td style="text-align:right;">Total {{ $sec['title'] }}</td>
+                <td style="text-align:right;">{{ __('Total :name', ['name' => $sec['title']]) }}</td>
                 <td class="num">
                     @if ($sec['key'] === 'equity')
                         {{ $fmt->format($sec['total'] + $report['net_income_ytd']) }}
@@ -107,6 +107,6 @@
 </table>
 
 @if ($report['total_assets'] !== $report['total_le'])
-    <div class="footer neg">Balance sheet is out of balance — difference {{ $fmt->format(abs($report['total_assets'] - $report['total_le'])) }}.</div>
+    <div class="footer neg">{{ __('Balance sheet is out of balance — difference :amount.', ['amount' => $fmt->format(abs($report['total_assets'] - $report['total_le']))]) }}</div>
 @endif
 @endsection

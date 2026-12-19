@@ -196,14 +196,14 @@ it('suppresses the logo when the style hides it even though settings show it', f
 
     $html = renderInvoiceHtml($this->company, $invoice);
 
-    expect($html)->not->toContain('<img src="data:image');
+    expect($html)->not->toContain('class="logo"');
 
     // Sanity check: without the style the logo renders.
     $invoice->update(['form_style_id' => null]);
     $style->delete();
 
     $html = renderInvoiceHtml($this->company, $invoice->fresh());
-    expect($html)->toContain('<img src="data:image');
+    expect($html)->toContain('class="logo"');
 });
 
 it('falls back to the company default style when the invoice has none', function () {

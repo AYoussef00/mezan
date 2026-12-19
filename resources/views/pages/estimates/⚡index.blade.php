@@ -89,7 +89,7 @@ new #[Title('Estimates')] class extends Component {
                 </div>
                 <div class="mt-1 text-sm text-muted-foreground">{{ optional($est->contact)->display_name }}</div>
                 <div class="mt-3 flex items-end justify-between gap-2">
-                    <div class="text-xs text-muted-foreground">{{ $est->estimate_date->toDateString() }} &middot; {{ __('Expires') }} {{ optional($est->expires_on)->toDateString() ?? '—' }}</div>
+                    <div class="text-xs text-muted-foreground">{{ \App\Support\Locales::displayDate($est->estimate_date) }} &middot; {{ __('Expires') }} {{ \App\Support\Locales::displayDate($est->expires_on) ?? '—' }}</div>
                     <div class="text-right">
                         <div class="font-mono font-semibold">{{ number_format($est->total_cents / 100, 2) }}</div>
                     </div>
@@ -116,10 +116,10 @@ new #[Title('Estimates')] class extends Component {
             <tbody class="divide-y divide-border">
                 @forelse ($this->estimates as $est)
                     <tr data-test="estimate-row" class="cursor-pointer hover:bg-muted" wire:navigate.hover>
-                        <td class="px-4 py-2 whitespace-nowrap">{{ $est->estimate_date->toDateString() }}</td>
+                        <td class="px-4 py-2 whitespace-nowrap">{{ \App\Support\Locales::displayDate($est->estimate_date) }}</td>
                         <td class="px-4 py-2 font-mono"><a href="{{ route('estimates.show', ['company' => $company->slug, 'estimate' => $est->id]) }}" wire:navigate class="underline">{{ $est->estimate_no }}</a></td>
                         <td class="px-4 py-2">{{ optional($est->contact)->display_name }}</td>
-                        <td class="px-4 py-2 whitespace-nowrap">{{ optional($est->expires_on)->toDateString() ?? '—' }}</td>
+                        <td class="px-4 py-2 whitespace-nowrap">{{ \App\Support\Locales::displayDate($est->expires_on) ?? '—' }}</td>
                         <td class="px-4 py-2 text-right font-mono">{{ number_format($est->total_cents / 100, 2) }}</td>
                         <td class="px-4 py-2">
                             @switch($est->effectiveStatus()->value)

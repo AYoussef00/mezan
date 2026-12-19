@@ -124,7 +124,7 @@ new #[Title('Receipt')] class extends Component {
             <flux:heading size="xl" level="1">{{ __('Receipt') }} {{ $receipt->receipt_no }}</flux:heading>
             <flux:subheading>
                 {{ $receipt->contact->display_name }} &middot;
-                {{ $receipt->receipt_date->toDateString() }} &middot;
+                {{ \App\Support\Locales::displayDate($receipt->receipt_date) }} &middot;
                 {{ __('Deposited to') }} {{ $receipt->depositToAccount->displayName() }}
             </flux:subheading>
             <div class="mt-2 hidden items-center gap-2 lg:flex">

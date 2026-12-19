@@ -72,7 +72,8 @@ final class JurisdictionProfile
             JurisdictionCapability::UkStatutoryAccounts => $this->company->jurisdiction === Country::UnitedKingdom,
 
             // pure country — Saudi Arabia
-            JurisdictionCapability::ZatcaEInvoicing => $this->company->jurisdiction === Country::SaudiArabia,
+            JurisdictionCapability::ZatcaEInvoicing,
+            JurisdictionCapability::SaudiVatReturn => $this->company->jurisdiction === Country::SaudiArabia,
         };
     }
 }

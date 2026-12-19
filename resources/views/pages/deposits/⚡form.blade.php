@@ -358,7 +358,7 @@ new #[Title('Make deposit')] class extends Component
         $bank = $this->bankAccounts->firstWhere('id', (int) $this->bank_account_id);
 
         return array_values(array_filter([
-            $bank ? __('Deposit to: :account', ['account' => $bank->code.' — '.$bank->name]) : null,
+            $bank ? __('Deposit to: :account', ['account' => $bank->code.' — '.$bank->displayName()]) : null,
             __(':selected of :total selected · :amount', [
                 'selected' => $selected->count(),
                 'total' => $rows->count(),

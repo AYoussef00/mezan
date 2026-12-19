@@ -252,7 +252,7 @@ new #[Title('Account Statement')] class extends Component
                 </tr>
                 @forelse ($this->report['lines'] as $line)
                     <tr data-test="statement-row">
-                        <td class="px-4 py-2 whitespace-nowrap">{{ $line['date'] }}</td>
+                        <td class="px-4 py-2 whitespace-nowrap">{{ \App\Support\Locales::displayDate($line['date']) }}</td>
                         <td class="px-4 py-2">{{ $line['type'] }}</td>
                         <td class="px-4 py-2 font-mono">
                             <a
@@ -263,7 +263,7 @@ new #[Title('Account Statement')] class extends Component
                         @if ($this->isAr())
                             <td class="px-4 py-2" data-test="statement-rep">{{ $line['sales_rep'] }}</td>
                         @endif
-                        <td class="px-4 py-2 text-muted-foreground">{{ $line['memo'] }}</td>
+                        <td class="px-4 py-2 text-muted-foreground">{{ \App\Support\Locales::memo($line['memo']) }}</td>
                         <td class="px-4 py-2 text-right font-mono">{{ $line['debit'] ? number_format($line['debit'] / 100, 2) : '' }}</td>
                         <td class="px-4 py-2 text-right font-mono">{{ $line['credit'] ? number_format($line['credit'] / 100, 2) : '' }}</td>
                         <td class="px-4 py-2 text-right font-mono">{{ number_format($line['running'] / 100, 2) }}</td>

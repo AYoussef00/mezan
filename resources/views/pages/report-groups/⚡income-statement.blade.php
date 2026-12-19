@@ -135,7 +135,7 @@ new #[Title('Combined Income Statement')] #[AuthorizesReportGroup] class extends
     <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
             <flux:heading size="xl" level="1">{{ __('Combined Income Statement') }}</flux:heading>
-            <flux:subheading>{{ $reportGroup->name }} &middot; {{ $reportGroup->currency_code }} &middot; {{ $startDate }} {{ __('to') }} {{ $endDate }}</flux:subheading>
+            <flux:subheading>{{ $reportGroup->name }} &middot; {{ $reportGroup->currency_code }} &middot; {{ \App\Support\Locales::displayDate($startDate) }} {{ __('to') }} {{ \App\Support\Locales::displayDate($endDate) }}</flux:subheading>
         </div>
         <div class="flex items-end gap-2">
             <flux:input type="date" wire:model.live="startDate" :label="__('Start')" class="max-w-[180px]" />

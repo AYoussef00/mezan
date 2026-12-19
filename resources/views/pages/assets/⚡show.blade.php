@@ -143,7 +143,7 @@ new #[Title('Asset')] class extends Component {
             <flux:heading size="xl" level="1">{{ $asset->name }} <span class="text-muted-foreground font-mono text-base">{{ $asset->asset_no }}</span></flux:heading>
             <flux:subheading>
                 {{ optional($asset->category)->name ?? __('Uncategorized') }} &middot;
-                {{ __('Acquired') }} {{ $asset->acquired_date->toDateString() }}
+                {{ __('Acquired') }} {{ \App\Support\Locales::displayDate($asset->acquired_date) }}
             </flux:subheading>
             <div class="mt-2 hidden items-center gap-2 lg:flex">
                 @switch($asset->status->value)
@@ -202,10 +202,10 @@ new #[Title('Asset')] class extends Component {
             <flux:heading size="sm" class="mb-3">{{ __('Acquisition') }}</flux:heading>
             <dl class="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
                 <dt class="text-muted-foreground">{{ __('Acquired') }}</dt>
-                <dd>{{ $asset->acquired_date->toDateString() }}</dd>
+                <dd>{{ \App\Support\Locales::displayDate($asset->acquired_date) }}</dd>
                 @if ($asset->in_service_date)
                     <dt class="text-muted-foreground">{{ __('In service') }}</dt>
-                    <dd>{{ $asset->in_service_date->toDateString() }}</dd>
+                    <dd>{{ \App\Support\Locales::displayDate($asset->in_service_date) }}</dd>
                 @endif
                 <dt class="text-muted-foreground">{{ __('Cost') }}</dt>
                 <dd class="font-mono">{{ number_format($asset->cost_cents / 100, 2) }}</dd>
@@ -317,7 +317,7 @@ new #[Title('Asset')] class extends Component {
                 <flux:heading size="sm" class="mb-3">{{ __('Disposal') }}</flux:heading>
                 <dl class="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
                     <dt class="text-muted-foreground">{{ __('Disposed at') }}</dt>
-                    <dd>{{ optional($asset->disposed_at)->toDateString() ?? '—' }}</dd>
+                    <dd>{{ \App\Support\Locales::displayDate($asset->disposed_at) ?? '—' }}</dd>
                     @if ($asset->disposal_notes)
                         <dt class="text-muted-foreground">{{ __('Notes') }}</dt>
                         <dd>{{ $asset->disposal_notes }}</dd>

@@ -134,7 +134,7 @@ new #[Title('Attendance')] class extends Component {
                                 </a>
                             @endif
                         </td>
-                        <td class="px-4 py-2 tabular-nums">{{ $record->worked_on->toDateString() }}</td>
+                        <td class="px-4 py-2 tabular-nums">{{ \App\Support\Locales::formatDate($record->worked_on, $company->jurisdiction->shortDateFormat()) }}</td>
                         <td class="px-4 py-2 tabular-nums font-mono">{{ $record->checkInLabel() }}</td>
                         <td class="px-4 py-2 tabular-nums font-mono">{{ $record->checkOutLabel() }}</td>
                         <td class="px-4 py-2 tabular-nums">{{ $record->worked_hours ?? '—' }}</td>

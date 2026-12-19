@@ -315,11 +315,11 @@ new #[Title('General Ledger')] class extends Component
                 <tbody class="divide-y divide-border">
                     @forelse ($this->report['entries'] as $entry)
                         <tr class="bg-muted font-medium" data-test="gl-entry-header">
-                            <td class="px-4 py-2 whitespace-nowrap">{{ $entry['date'] }}</td>
+                            <td class="px-4 py-2 whitespace-nowrap">{{ \App\Support\Locales::displayDate($entry['date']) }}</td>
                             <td class="px-4 py-2 font-mono">
                                 <a href="{{ route('journal.show', ['company' => $company->slug, 'entry' => $entry['entry_no']]) }}" class="underline">{{ $entry['entry_no'] }}</a>
                             </td>
-                            <td class="px-4 py-2" colspan="3">{{ $entry['memo'] }}</td>
+                            <td class="px-4 py-2" colspan="3">{{ \App\Support\Locales::memo($entry['memo']) }}</td>
                             <td class="px-4 py-2"></td>
                             <td class="px-4 py-2"></td>
                         </tr>
@@ -329,7 +329,7 @@ new #[Title('General Ledger')] class extends Component
                                 <td class="px-4 py-2"></td>
                                 <td class="px-4 py-2 font-mono">{{ $line['account_code'] }}</td>
                                 <td class="px-4 py-2">{{ $line['account_name'] }}</td>
-                                <td class="px-4 py-2 text-muted-foreground">{{ $line['memo'] }}</td>
+                                <td class="px-4 py-2 text-muted-foreground">{{ \App\Support\Locales::memo($line['memo']) }}</td>
                                 <td class="px-4 py-2 text-right font-mono">{{ $line['debit'] ? number_format($line['debit'] / 100, 2) : '' }}</td>
                                 <td class="px-4 py-2 text-right font-mono">{{ $line['credit'] ? number_format($line['credit'] / 100, 2) : '' }}</td>
                             </tr>
@@ -388,13 +388,13 @@ new #[Title('General Ledger')] class extends Component
                     @endif
                     @forelse ($this->report['lines'] as $line)
                         <tr data-test="gl-row">
-                            <td class="px-4 py-2 whitespace-nowrap">{{ $line['date'] }}</td>
+                            <td class="px-4 py-2 whitespace-nowrap">{{ \App\Support\Locales::displayDate($line['date']) }}</td>
                             <td class="px-4 py-2 font-mono">
                                 <a href="{{ route('journal.show', ['company' => $company->slug, 'entry' => $line['entry_no']]) }}" class="underline">{{ $line['entry_no'] }}</a>
                             </td>
-                            <td class="px-4 py-2 text-muted-foreground">{{ $line['memo'] }}</td>
+                            <td class="px-4 py-2 text-muted-foreground">{{ \App\Support\Locales::memo($line['memo']) }}</td>
                             @if ($this->columnVisible('split'))
-                                <td class="px-4 py-2 text-muted-foreground" data-test="gl-split">{{ $line['split'] }}</td>
+                                <td class="px-4 py-2 text-muted-foreground" data-test="gl-split">{{ \App\Support\Locales::name($line['split']) }}</td>
                             @endif
                             <td class="px-4 py-2 text-right font-mono">{{ $line['debit'] ? number_format($line['debit'] / 100, 2) : '' }}</td>
                             <td class="px-4 py-2 text-right font-mono">{{ $line['credit'] ? number_format($line['credit'] / 100, 2) : '' }}</td>

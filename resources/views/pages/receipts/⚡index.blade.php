@@ -63,7 +63,7 @@ new #[Title('Receipts')] class extends Component {
                 </div>
                 <div class="mt-1 text-sm text-muted-foreground">{{ optional($r->contact)->display_name }}</div>
                 <div class="mt-3 flex items-end justify-between gap-2">
-                    <div class="text-xs text-muted-foreground">{{ $r->receipt_date->toDateString() }}</div>
+                    <div class="text-xs text-muted-foreground">{{ \App\Support\Locales::displayDate($r->receipt_date) }}</div>
                     <div class="text-right">
                         <div class="font-mono font-semibold">{{ number_format($r->amount_cents / 100, 2) }}</div>
                     </div>
@@ -90,7 +90,7 @@ new #[Title('Receipts')] class extends Component {
             <tbody class="divide-y divide-border">
                 @forelse ($this->receipts as $r)
                     <tr data-test="receipt-row">
-                        <td class="px-4 py-2 whitespace-nowrap">{{ $r->receipt_date->toDateString() }}</td>
+                        <td class="px-4 py-2 whitespace-nowrap">{{ \App\Support\Locales::displayDate($r->receipt_date) }}</td>
                         <td class="px-4 py-2 font-mono">
                             <a href="{{ route('receipts.show', ['company' => $company->slug, 'receipt' => $r->id]) }}" wire:navigate class="underline">{{ $r->receipt_no }}</a>
                         </td>

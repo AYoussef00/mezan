@@ -168,8 +168,8 @@ new #[Title('Statement of Operations')] class extends Component
         }
 
         return ' · '.__('compared to :start to :end (:basis)', [
-            'start' => $prior[0]->toDateString(),
-            'end' => $prior[1]->toDateString(),
+            'start' => \App\Support\Locales::displayDate($prior[0]),
+            'end' => \App\Support\Locales::displayDate($prior[1]),
             'basis' => __(ComparisonPeriod::label($this->comparisonBasis)),
         ]);
     }
@@ -219,8 +219,8 @@ new #[Title('Statement of Operations')] class extends Component
         $priorTotals = ['income' => 0, 'cogs' => 0, 'expense' => 0];
 
         foreach ($accounts as $account) {
-            $current = $calc->periodChange($account, $start, $end, $classId, $locationId, $fundId);
-            $prior = $priorRange !== null ? $calc->periodChange($account, $priorRange[0], $priorRange[1], $classId, $locationId, $fundId) : 0;
+            $current = $calc->periodChange($account, $start, $end, $classId, $locationId, $fundId, excludeClosing: true);
+            $prior = $priorRange !== null ? $calc->periodChange($account, $priorRange[0], $priorRange[1], $classId, $locationId, $fundId, excludeClosing: true) : 0;
 
             if ($current === 0 && $prior === 0) {
                 continue;
@@ -381,7 +381,7 @@ new #[Title('Statement of Operations')] class extends Component
 <section class="w-full">
     <x-reports.control-bar
         :title="$this->effectiveTitle(__('Statement of Operations'))"
-        :subtitle="$company->name.' · '.$startDate.' '.__('to').' '.$endDate.$this->comparisonNote"
+        :subtitle="$company->name.' · '.\App\Support\Locales::displayDate($startDate).' '.__('to').' '.\App\Support\Locales::displayDate($endDate).$this->comparisonNote"
         mode="range"
         :comparison="true"
         :tracks-classes="$this->tracksClasses"

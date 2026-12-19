@@ -38,7 +38,7 @@ final class T3010Calculator
             ->whereBetween('gift_date', [$start->toDateString(), $end->toDateString()])
             ->sum('eligible_amount_cents');
 
-        $totalRevenue = $this->calculator->totalForType($company, AccountType::Income, $start, $end);
+        $totalRevenue = $this->calculator->totalForType($company, AccountType::Income, $start, $end, excludeClosing: true);
 
         $program = $admin = $fundraising = 0;
         $expenseAccounts = Account::withoutGlobalScopes()
@@ -47,7 +47,7 @@ final class T3010Calculator
             ->get();
 
         foreach ($expenseAccounts as $account) {
-            $amount = $this->calculator->periodChange($account, $start, $end);
+            $amount = $this->calculator->periodChange($account, $start, $end, excludeClosing: true);
 
             match ($this->bucketFor($account)) {
                 'program' => $program += $amount,

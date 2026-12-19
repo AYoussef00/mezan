@@ -425,7 +425,7 @@ new #[Title('Tax return')] class extends Component {
                                     data-test="include-line-{{ $line['journal_line_id'] }}"
                                 />
                             </td>
-                            <td class="px-4 py-2 whitespace-nowrap">{{ $line['entry_date']->toDateString() }}</td>
+                            <td class="px-4 py-2 whitespace-nowrap">{{ \App\Support\Locales::displayDate($line['entry_date']) }}</td>
                             <td class="px-4 py-2 font-mono">{{ $line['entry_no'] }}</td>
                             <td class="px-4 py-2">{{ $line['doc_label'] }}</td>
                             <td class="px-4 py-2"><x-tax-return.bucket-badge :bucket="$line['bucket']" /></td>

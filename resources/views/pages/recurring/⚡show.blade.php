@@ -149,7 +149,7 @@ new #[Title('Recurring schedule')] class extends Component {
         </div>
         <div>
             <flux:text size="sm" class="text-muted-foreground">{{ __('Next run') }}</flux:text>
-            <flux:heading>{{ $recurring->next_run_date?->toDateString() ?? '—' }}</flux:heading>
+            <flux:heading>{{ \App\Support\Locales::displayDate($recurring->next_run_date) ?? '—' }}</flux:heading>
         </div>
         <div>
             <flux:text size="sm" class="text-muted-foreground">{{ __('Generated') }}</flux:text>
@@ -188,7 +188,7 @@ new #[Title('Recurring schedule')] class extends Component {
                 @foreach ($recurring->lines as $line)
                     <tr>
                         <td class="px-4 py-2">{{ $line->description }}</td>
-                        <td class="px-4 py-2">{{ optional($line->account)->code }} — {{ optional($line->account)->name }}</td>
+                        <td class="px-4 py-2">{{ optional($line->account)->code }} — {{ optional($line->account)->displayName() }}</td>
                         <td class="px-4 py-2 text-right font-mono">{{ rtrim(rtrim((string) $line->quantity, '0'), '.') ?: '0' }}</td>
                         <td class="px-4 py-2 text-right font-mono">{{ number_format($line->unit_price_cents / 100, 2) }}</td>
                         <td class="px-4 py-2">{{ optional($line->taxCode)->label() ?? '—' }}</td>
@@ -213,7 +213,7 @@ new #[Title('Recurring schedule')] class extends Component {
             <tbody class="divide-y divide-border">
                 @forelse ($this->generated as $doc)
                     <tr class="hover:bg-muted">
-                        <td class="px-4 py-2 whitespace-nowrap">{{ ($recurring->isInvoice() ? $doc->invoice_date : $doc->bill_date)->toDateString() }}</td>
+                        <td class="px-4 py-2 whitespace-nowrap">{{ \App\Support\Locales::displayDate($recurring->isInvoice() ? $doc->invoice_date : $doc->bill_date) }}</td>
                         <td class="px-4 py-2 font-mono">
                             <a href="{{ $recurring->isInvoice()
                                 ? route('invoices.show', ['company' => $company->slug, 'invoice' => $doc->id])

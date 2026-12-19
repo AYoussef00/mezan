@@ -49,26 +49,9 @@ trait HandlesPeriodLockOverride
      */
     protected function offerPeriodLockOverride(PeriodLockedException $e, string $retryAction): bool
     {
-        // Already overriding: whatever failed now isn't something a second
-        // confirmation would fix.
-        if (PeriodLockOverride::isActive()) {
-            return false;
-        }
-
-        $company = $this->periodLockCompany();
-
-        if ($company->lockMode() === PeriodLockMode::Block && ! Gate::allows('update', $company)) {
-            return false;
-        }
-
-        $this->periodLockRetryAction = $retryAction;
-        $this->periodLockMessage = $e->getMessage();
-        $this->periodLockPassword = '';
-        $this->resetErrorBag('periodLockPassword');
-
-        Flux::modal('period-lock-override')->show();
-
-        return true;
+        // A locked date stays closed. Confirmation and a password no longer
+        // open one document; the period or the fiscal year has to be reopened.
+        return false;
     }
 
     public function confirmPeriodLockOverride(): void

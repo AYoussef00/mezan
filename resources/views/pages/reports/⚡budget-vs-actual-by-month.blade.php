@@ -116,7 +116,7 @@ new #[Title('Budget vs. Actual by Month')] class extends Component {
 
             for ($index = 1; $index <= 12; $index++) {
                 $monthStart = $budget->monthStart($index);
-                $actual = $calc->periodChange($account, $monthStart, $monthStart->endOfMonth(), $classId, $locationId);
+                $actual = $calc->periodChange($account, $monthStart, $monthStart->endOfMonth(), $classId, $locationId, excludeClosing: true);
                 $budgetCents = $line !== null ? (int) $line->{"month_{$index}_cents"} : 0;
 
                 $value = match ($this->metric) {

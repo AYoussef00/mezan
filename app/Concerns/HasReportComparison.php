@@ -56,8 +56,8 @@ trait HasReportComparison
         }
 
         return ' · '.__('compared to :start to :end (:basis)', [
-            'start' => $prior[0]->toDateString(),
-            'end' => $prior[1]->toDateString(),
+            'start' => \App\Support\Locales::displayDate($prior[0]),
+            'end' => \App\Support\Locales::displayDate($prior[1]),
             'basis' => __(ComparisonPeriod::label($this->comparisonBasis)),
         ]);
     }

@@ -73,20 +73,30 @@ it('walks grandchildren at increasing depth', function () {
         ->and($depths[$grandchild->id])->toBe(2);
 });
 
+it('refuses to post a journal line to a parent account', function () {
+    $income = Account::query()->where('subtype', AccountSubtype::Income->value)->first();
+    $parent = makeAccount('1050', 'Cash Floats', AccountSubtype::Bank);
+    makeAccount('1060', 'Register Float', AccountSubtype::Bank, ['parent_id' => $parent->id]);
+
+    expect(fn () => postHierarchyEntry($this->company, [
+        [$parent->id, 2000, 0],
+        [$income->id, 0, 2000],
+    ]))->toThrow(\App\Exceptions\Posting\PostingValidationException::class);
+});
+
 it('rolls up a parent balance including posted activity on visible descendants', function () {
     $income = Account::query()->where('subtype', AccountSubtype::Income->value)->first();
     $parent = makeAccount('1050', 'Cash Floats', AccountSubtype::Bank);
     $child = makeAccount('1060', 'Register Float', AccountSubtype::Bank, ['parent_id' => $parent->id]);
 
     postHierarchyEntry($this->company, [
-        [$parent->id, 2000, 0],
-        [$child->id, 5000, 0],
+        [$child->id, 7000, 0],
         [$income->id, 0, 7000],
     ]);
 
     $component = Livewire::test('pages::accounts.index', ['company' => $this->company]);
 
-    // Own balance + visible descendants: 20.00 + 50.00.
+    // Parent roll-up is the posted descendant activity.
     expect($component->instance()->rollups[$parent->id])->toBe(7000);
     // Leaf accounts get no roll-up entry.
     expect($component->instance()->rollups)->not->toHaveKey($child->id);

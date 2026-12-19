@@ -146,6 +146,7 @@ final class AccountReferenceRegistry
             ['table' => 'pay_run_line_accruals', 'column' => 'liability_account_id'],
             ['table' => 'payroll_cheques', 'column' => 'bank_account_id'],
             ['table' => 'payroll_remittances', 'column' => 'bank_account_id'],
+            ['table' => 'hr_pay_runs', 'column' => 'bank_account_id'],
 
             // Recurring templates.
             ['table' => 'recurring_document_lines', 'column' => 'account_id'],

@@ -1,13 +1,13 @@
 @extends('pdf.reports._combined-layout', [
-    'title' => 'Combined Balance Sheet',
+    'title' => __('Combined Balance Sheet'),
     'period' => 'as of '.$asOf,
 ])
 
 @section('content')
 @php $labels ??= \App\Support\Reporting\StatementLabels::forType(null); @endphp
 @foreach ([
-    ['title' => 'Assets', 'key' => 'assets', 'total' => $report['total_assets']],
-    ['title' => 'Liabilities', 'key' => 'liabilities', 'total' => $report['total_liabilities']],
+    ['title' => __('Assets'), 'key' => 'assets', 'total' => $report['total_assets']],
+    ['title' => __('Liabilities'), 'key' => 'liabilities', 'total' => $report['total_liabilities']],
     ['title' => $labels->equityShort(), 'key' => 'equity', 'total' => $report['total_equity']],
 ] as $sec)
     <table class="data" style="margin-bottom: 18px;">
@@ -19,48 +19,48 @@
                 <tr class="italic"><td colspan="2">{{ $bsGroup['label'] }}</td></tr>
                 @foreach ($bsGroup['blocks'] as $block)
                     @if ($block['type'] === 'section')
-                        <tr class="subsection"><td colspan="2" style="padding-left: 16px;">{{ $block['name'] }}</td></tr>
+                        <tr class="subsection"><td colspan="2" style="padding-inline-start: 16px;">{{ $block['name'] }}</td></tr>
                     @endif
                     @foreach ($block['rows'] as $line)
                         <tr>
-                            <td style="padding-left: {{ $block['type'] === 'section' ? '32px' : '16px' }};">{{ $line['name'] }}</td>
+                            <td style="padding-inline-start: {{ $block['type'] === 'section' ? '32px' : '16px' }};">{{ $line['name'] }}</td>
                             <td class="num">{{ number_format($line['balance'] / 100, 2) }}</td>
                         </tr>
                     @endforeach
                     @if ($block['type'] === 'section')
                         <tr class="subtotal">
-                            <td style="text-align:right;">Total {{ $block['name'] }}</td>
+                            <td style="text-align:right;">{{ __('Total :name', ['name' => $block['name']]) }}</td>
                             <td class="num">{{ number_format($block['subtotal'] / 100, 2) }}</td>
                         </tr>
                     @endif
                 @endforeach
                 @if ($bsGroup['has_section'])
                     <tr class="subtotal">
-                        <td style="text-align:right;">Total {{ $bsGroup['label'] }}</td>
+                        <td style="text-align:right;">{{ __('Total :name', ['name' => $bsGroup['label']]) }}</td>
                         <td class="num">{{ number_format($bsGroup['subtotal'] / 100, 2) }}</td>
                     </tr>
                 @endif
             @empty
-                <tr><td colspan="2" style="color:#6b7280;">No accounts.</td></tr>
+                <tr><td colspan="2" style="color:#6b7280;">{{ __('No accounts.') }}</td></tr>
             @endforelse
 
             @if ($sec['key'] === 'equity' && ($report['retained_earnings_prior'] ?? 0) !== 0)
                 <tr class="italic">
-                    <td style="padding-left: 16px;">{{ $labels->retainedEarningsPriorRow() }}</td>
+                    <td style="padding-inline-start: 16px;">{{ $labels->retainedEarningsPriorRow() }}</td>
                     <td class="num">{{ number_format($report['retained_earnings_prior'] / 100, 2) }}</td>
                 </tr>
             @endif
 
             @if ($sec['key'] === 'equity' && $report['net_income_ytd'] !== 0)
                 <tr class="italic">
-                    <td style="padding-left: 16px;">{{ $labels->netIncomeYtd() }}</td>
+                    <td style="padding-inline-start: 16px;">{{ $labels->netIncomeYtd() }}</td>
                     <td class="num">{{ number_format($report['net_income_ytd'] / 100, 2) }}</td>
                 </tr>
             @endif
         </tbody>
         <tfoot>
             <tr>
-                <td style="text-align:right;">Total {{ $sec['title'] }}</td>
+                <td style="text-align:right;">{{ __('Total :name', ['name' => $sec['title']]) }}</td>
                 <td class="num">
                     @if ($sec['key'] === 'equity')
                         {{ number_format(($sec['total'] + ($report['retained_earnings_prior'] ?? 0) + $report['net_income_ytd']) / 100, 2) }}
@@ -81,6 +81,6 @@
 </table>
 
 @if ($report['total_assets'] !== $report['total_le'])
-    <div class="footer neg">Out of balance — difference {{ number_format(abs($report['total_assets'] - $report['total_le']) / 100, 2) }}.</div>
+    <div class="footer neg">{{ __('Out of balance — difference :amount.', ['amount' => number_format(abs($report['total_assets'] - $report['total_le']) / 100, 2)]) }}</div>
 @endif
 @endsection

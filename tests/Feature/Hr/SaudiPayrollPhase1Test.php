@@ -140,8 +140,11 @@ it('calculates a pay run from active contracts and prints a payslip', function (
         ->and($payRun->lines)->toHaveCount(1);
 
     $line = $payRun->lines->first();
+    // Hired 2026-01-01, paid 2026-03-31: new-law annuity 9.5% plus SANED 0.75%
+    // on basic 5,000 + housing 1,250 = 6,250. Employee share 640.63.
     expect($line->gross_cents)->toBe(675_000)
-        ->and($line->net_cents)->toBe(675_000)
+        ->and($line->employee_gosi_cents)->toBe(64_063)
+        ->and($line->net_cents)->toBe(610_937)
         ->and($line->employee_profile_id)->toBe($profile->id);
 
     $this->get(route('hr.payslips.print', ['company' => $this->company, 'hrPayRunLine' => $line]))
@@ -151,7 +154,8 @@ it('calculates a pay run from active contracts and prints a payslip', function (
         ->assertSee('6,750.00', false);
 
     $payRun = app(FinalizePayRun::class)->handle($payRun);
-    expect($payRun->status)->toBe(PayRunStatus::Finalized);
+    expect($payRun->status)->toBe(PayRunStatus::Finalized)
+        ->and($payRun->journal_entry_id)->not->toBeNull();
 
     expect(fn () => app(CalculatePayRun::class)->handle($payRun))
         ->toThrow(ValidationException::class);
@@ -162,6 +166,7 @@ it('scopes pay run lines to the current company in the UI', function () {
         'contact_id' => $this->employee->id,
         'employee_number' => 'EMP-UI-1',
         'employment_status' => EmploymentStatus::Active->value,
+        'id_document_type' => IdDocumentType::NationalId->value,
         'hired_on' => '2026-01-01',
     ]);
 

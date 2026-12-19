@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html>
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" dir="{{ \App\Support\Locales::dir() }}">
 <head>
     <meta charset="utf-8">
     <title>{{ __('Table of Contents') }} — {{ $company->name }}</title>
@@ -13,6 +13,7 @@
         table.toc td.num { width: 28px; color: #6b7280; }
         table.toc td.page { width: 60px; text-align: right; font-family: DejaVu Sans Mono, monospace; }
     </style>
+    @include('pdf.partials.rtl')
 </head>
 <body>
     <h1>{{ __('Table of Contents') }}</h1>
@@ -22,7 +23,7 @@
         @foreach ($entries as $entry)
             <tr>
                 <td class="num">{{ $loop->iteration }}.</td>
-                <td>{{ $entry['label'] }}</td>
+                <td>{{ \App\Support\Locales::name($entry['label']) }}</td>
                 <td class="page">{{ $entry['page'] }}</td>
             </tr>
         @endforeach

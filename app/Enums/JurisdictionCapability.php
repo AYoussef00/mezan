@@ -54,4 +54,5 @@ enum JurisdictionCapability: string
 
     // Pure-country Saudi Arabia features.
     case ZatcaEInvoicing = 'zatca_e_invoicing';     // Fatoora simplified reporting + TLV QR
+    case SaudiVatReturn = 'saudi_vat_return';       // Saudi VAT return from posted documents
 }

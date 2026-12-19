@@ -82,7 +82,7 @@ new #[Title('Bills')] class extends Component
                 </div>
                 <div class="mt-1 text-sm text-muted-foreground">{{ optional($bill->contact)->display_name }}</div>
                 <div class="mt-3 flex items-end justify-between gap-2">
-                    <div class="text-xs text-muted-foreground">{{ $bill->bill_date->toDateString() }} &middot; {{ __('Due') }} {{ $bill->due_date->toDateString() }}</div>
+                    <div class="text-xs text-muted-foreground">{{ \App\Support\Locales::displayDate($bill->bill_date) }} &middot; {{ __('Due') }} {{ \App\Support\Locales::displayDate($bill->due_date) }}</div>
                     <div class="text-right">
                         <div class="font-mono font-semibold">{{ number_format($bill->total_cents / 100, 2) }}</div>
                         <div class="text-xs text-muted-foreground">{{ __('Bal') }} {{ number_format($bill->balanceCents() / 100, 2) }}</div>
@@ -112,11 +112,11 @@ new #[Title('Bills')] class extends Component
             <tbody class="divide-y divide-border">
                 @forelse ($this->bills as $bill)
                     <tr data-test="bill-row" class="cursor-pointer hover:bg-muted">
-                        <td class="px-4 py-2 whitespace-nowrap">{{ $bill->bill_date->toDateString() }}</td>
+                        <td class="px-4 py-2 whitespace-nowrap">{{ \App\Support\Locales::displayDate($bill->bill_date) }}</td>
                         <td class="px-4 py-2 font-mono"><a href="{{ route('bills.show', ['company' => $company->slug, 'bill' => $bill->id]) }}" wire:navigate class="underline">{{ $bill->bill_no }}</a></td>
                         <td class="px-4 py-2">{{ optional($bill->contact)->display_name }}</td>
                         <td class="px-4 py-2 text-muted-foreground">{{ $bill->vendor_reference }}</td>
-                        <td class="px-4 py-2 whitespace-nowrap">{{ $bill->due_date->toDateString() }}</td>
+                        <td class="px-4 py-2 whitespace-nowrap">{{ \App\Support\Locales::displayDate($bill->due_date) }}</td>
                         <td class="px-4 py-2 text-right font-mono">{{ number_format($bill->total_cents / 100, 2) }}</td>
                         <td class="px-4 py-2 text-right font-mono">{{ number_format($bill->balanceCents() / 100, 2) }}</td>
                         <td class="px-4 py-2">

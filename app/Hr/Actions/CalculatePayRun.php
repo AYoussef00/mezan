@@ -8,11 +8,14 @@ use App\Hr\Models\Contract;
 use App\Hr\Models\EmployeeProfile;
 use App\Hr\Models\PayRun;
 use App\Hr\Models\PayRunLine;
+use App\Hr\Services\GosiCalculator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 final class CalculatePayRun
 {
+    public function __construct(private readonly GosiCalculator $gosi) {}
+
     public function handle(PayRun $payRun): PayRun
     {
         return DB::transaction(function () use ($payRun): PayRun {
@@ -57,6 +60,8 @@ final class CalculatePayRun
                 $transport = (int) ($contract->transport_allowance_cents ?? 0);
                 $other = (int) ($contract->other_allowance_cents ?? 0);
                 $gross = $basic + $housing + $transport + $other;
+                $gosi = $this->gosi->forEmployee($profile, $basic, $housing, $payRun->pay_date);
+                $net = $gross - $gosi['employee_cents'];
                 $currency = $contract->currency ?: (app()->bound('current_company') ? app('current_company')->currency_code : 'SAR');
 
                 PayRunLine::query()->create([
@@ -68,7 +73,9 @@ final class CalculatePayRun
                     'transport_allowance_cents' => $transport,
                     'other_allowance_cents' => $other,
                     'gross_cents' => $gross,
-                    'net_cents' => $gross,
+                    'employee_gosi_cents' => $gosi['employee_cents'],
+                    'employer_gosi_cents' => $gosi['employer_cents'],
+                    'net_cents' => $net,
                     'currency' => $currency,
                     'snapshot' => [
                         'employee_name' => $profile->contact?->display_name,
@@ -81,13 +88,20 @@ final class CalculatePayRun
                         'period_start' => $periodStart,
                         'period_end' => $periodEnd,
                         'pay_date' => $payRun->pay_date->toDateString(),
+                        'gosi_scheme' => $gosi['scheme'],
+                        'gosi_contributory_cents' => $gosi['contributory_cents'],
                         'earnings' => [
                             ['code' => 'basic', 'label' => 'Basic salary', 'cents' => $basic],
                             ['code' => 'housing', 'label' => 'Housing allowance', 'cents' => $housing],
                             ['code' => 'transport', 'label' => 'Transport allowance', 'cents' => $transport],
                             ['code' => 'other', 'label' => 'Other allowance', 'cents' => $other],
                         ],
-                        'deductions' => [],
+                        'deductions' => [
+                            ['code' => 'gosi_employee', 'label' => 'GOSI employee share', 'cents' => $gosi['employee_cents']],
+                        ],
+                        'employer_contributions' => [
+                            ['code' => 'gosi_employer', 'label' => 'GOSI employer share', 'cents' => $gosi['employer_cents']],
+                        ],
                     ],
                 ]);
             }

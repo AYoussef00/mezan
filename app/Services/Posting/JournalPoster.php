@@ -9,11 +9,13 @@ use App\Exceptions\Posting\PostedRecordLockedException;
 use App\Exceptions\Posting\PostingValidationException;
 use App\Exceptions\Posting\UnbalancedJournalException;
 use App\Models\Account;
+use App\Models\FiscalYearClose;
 use App\Models\JournalEntry;
 use App\Models\JournalLine;
 use App\Services\Audit\AccountingAuditRecorder;
 use App\Services\Audit\AuditMute;
 use App\Services\Reconciliation\BankReconciliationLockGuard;
+use App\Services\Tax\TaxPeriodLockGuard;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\Auth;
@@ -30,6 +32,7 @@ class JournalPoster
     public function __construct(
         protected AccountingAuditRecorder $auditRecorder,
         protected BankReconciliationLockGuard $reconciliationLockGuard,
+        protected TaxPeriodLockGuard $taxLockGuard,
     ) {}
 
     /**
@@ -41,7 +44,34 @@ class JournalPoster
      */
     public function post(JournalEntry $entry, bool $recompute = true): JournalEntry
     {
-        return DB::transaction(function () use ($entry, $recompute) {
+        return $this->commit($entry, $recompute, allowLockedYearEndClose: false);
+    }
+
+    /**
+     * Post a year-end close on the fiscal year-end date even when that date is
+     * already inside the company lock. Ordinary postings stay blocked.
+     */
+    public function postYearEndClose(JournalEntry $entry): JournalEntry
+    {
+        $this->assertYearEndCloseEntry($entry);
+
+        return $this->commit($entry, recompute: true, allowLockedYearEndClose: true);
+    }
+
+    /**
+     * Void a year-end close on its locked year-end date. The reversal keeps the
+     * close source so income reports continue to ignore both halves of the pair.
+     */
+    public function voidYearEndClose(JournalEntry $entry, CarbonImmutable $voidDate, ?string $memo = null): JournalEntry
+    {
+        $this->assertYearEndCloseEntry($entry);
+
+        return $this->reverse($entry, $voidDate, $memo, allowLockedYearEndClose: true);
+    }
+
+    private function commit(JournalEntry $entry, bool $recompute, bool $allowLockedYearEndClose): JournalEntry
+    {
+        return DB::transaction(function () use ($entry, $recompute, $allowLockedYearEndClose) {
             PostingGuard::lock($entry);
             $entry->load('lines', 'company');
 
@@ -55,9 +85,15 @@ class JournalPoster
 
             $entryDate = CarbonImmutable::parse($entry->entry_date);
 
-            if ($entry->company->isLockedFor($entryDate)) {
+            if ($entry->company->isLockedFor($entryDate) && ! ($allowLockedYearEndClose && $this->isYearEndCloseEntry($entry))) {
                 throw PeriodLockedException::for($entryDate, CarbonImmutable::parse($entry->company->lock_date));
             }
+
+            $this->taxLockGuard->ensureNotFiled(
+                (int) $entry->company_id,
+                $entry->lines->pluck('tax_code_id')->all(),
+                $entryDate,
+            );
 
             $this->ensureLineAccountsInCompany($entry);
 
@@ -110,7 +146,12 @@ class JournalPoster
      */
     public function void(JournalEntry $entry, ?CarbonImmutable $voidDate = null, ?string $memo = null): JournalEntry
     {
-        return DB::transaction(function () use ($entry, $voidDate, $memo) {
+        return $this->reverse($entry, $voidDate, $memo, allowLockedYearEndClose: false);
+    }
+
+    private function reverse(JournalEntry $entry, ?CarbonImmutable $voidDate, ?string $memo, bool $allowLockedYearEndClose): JournalEntry
+    {
+        return DB::transaction(function () use ($entry, $voidDate, $memo, $allowLockedYearEndClose) {
             $entry->loadMissing('lines', 'company');
 
             if (! $entry->isPosted()) {
@@ -123,7 +164,7 @@ class JournalPoster
 
             $voidDate ??= $entry->company->currentDateTime();
 
-            if ($entry->company->isLockedFor($voidDate)) {
+            if ($entry->company->isLockedFor($voidDate) && ! ($allowLockedYearEndClose && $this->isYearEndCloseEntry($entry))) {
                 throw PeriodLockedException::for($voidDate, CarbonImmutable::parse($entry->company->lock_date));
             }
 
@@ -138,6 +179,8 @@ class JournalPoster
                 'entry_no' => $this->nextEntryNo($entry),
                 'entry_date' => $voidDate->toDateString(),
                 'memo' => $memo ?? "Reversal of {$entry->entry_no}",
+                'source_type' => $allowLockedYearEndClose ? FiscalYearClose::class : null,
+                'source_id' => $allowLockedYearEndClose ? $entry->source_id : null,
                 'reverses_entry_id' => $entry->id,
             ]));
 
@@ -149,7 +192,11 @@ class JournalPoster
 
             $reversal->refresh();
 
-            $this->post($reversal);
+            if ($allowLockedYearEndClose) {
+                $this->postYearEndClose($reversal);
+            } else {
+                $this->post($reversal);
+            }
 
             AuditMute::silence(fn () => $entry->forceFill([
                 'voided_at' => now(),
@@ -230,6 +277,22 @@ class JournalPoster
         if ($foreign) {
             throw new PostingValidationException(__('A line uses an account that belongs to another organization.'));
         }
+
+        // Reversals may repeat a historical parent-account line so an old entry can still be voided.
+        if ($entry->reverses_entry_id !== null) {
+            return;
+        }
+
+        $parent = JournalLine::query()
+            ->where('journal_entry_id', $entry->id)
+            ->whereExists(fn (QueryBuilder $children) => $children->select('accounts.id')
+                ->from('accounts')
+                ->whereColumn('accounts.parent_id', 'journal_lines.account_id'))
+            ->exists();
+
+        if ($parent) {
+            throw new PostingValidationException(__('A line uses a parent account. Post to a sub-account instead.'));
+        }
     }
 
     /**
@@ -248,5 +311,17 @@ class JournalPoster
     protected function nextEntryNo(JournalEntry $original): string
     {
         return 'REV-'.$original->entry_no.'-'.now()->format('YmdHis');
+    }
+
+    private function assertYearEndCloseEntry(JournalEntry $entry): void
+    {
+        if (! $this->isYearEndCloseEntry($entry)) {
+            throw new \RuntimeException('Only a year-end close entry can post through the locked year-end path.');
+        }
+    }
+
+    private function isYearEndCloseEntry(JournalEntry $entry): bool
+    {
+        return $entry->source_type === FiscalYearClose::class;
     }
 }

@@ -119,9 +119,9 @@ new #[Title('Purchase Order')] class extends Component {
             <flux:heading size="xl" level="1">{{ __('Purchase Order') }} {{ $purchaseOrder->po_no }}</flux:heading>
             <flux:subheading>
                 {{ $purchaseOrder->contact->display_name }} &middot;
-                {{ $purchaseOrder->po_date->toDateString() }}
+                {{ \App\Support\Locales::displayDate($purchaseOrder->po_date) }}
                 @if ($purchaseOrder->expected_date)
-                    &middot; {{ __('Expected') }} {{ $purchaseOrder->expected_date->toDateString() }}
+                    &middot; {{ __('Expected') }} {{ \App\Support\Locales::displayDate($purchaseOrder->expected_date) }}
                 @endif
             </flux:subheading>
             <div class="mt-2 hidden items-center gap-2 lg:flex">
@@ -231,7 +231,7 @@ new #[Title('Purchase Order')] class extends Component {
                 @foreach ($purchaseOrder->lines as $line)
                     <tr data-test="purchase-order-line">
                         <td class="px-4 py-2">{{ $line->description }}</td>
-                        <td class="px-4 py-2 text-muted-foreground">{{ optional($line->account)->code }} — {{ optional($line->account)->name }}</td>
+                        <td class="px-4 py-2 text-muted-foreground">{{ optional($line->account)->code }} — {{ optional($line->account)->displayName() }}</td>
                         <td class="px-4 py-2 text-right font-mono">{{ rtrim(rtrim((string) $line->quantity, '0'), '.') }}</td>
                         <td class="px-4 py-2 text-right font-mono">{{ rtrim(rtrim(number_format($line->qtyBilled(), 4, '.', ''), '0'), '.') }}</td>
                         <td class="px-4 py-2 text-right font-mono" data-test="line-backordered">{{ rtrim(rtrim(number_format($line->qtyBackordered(), 4, '.', ''), '0'), '.') }}</td>
@@ -295,7 +295,7 @@ new #[Title('Purchase Order')] class extends Component {
                         @foreach ($purchaseOrder->bills as $bill)
                             <tr data-test="linked-bill-row">
                                 <td class="px-4 py-2 font-mono"><a href="{{ route('bills.show', ['company' => $company->slug, 'bill' => $bill->id]) }}" wire:navigate class="underline">{{ $bill->bill_no }}</a></td>
-                                <td class="px-4 py-2 whitespace-nowrap">{{ $bill->bill_date->toDateString() }}</td>
+                                <td class="px-4 py-2 whitespace-nowrap">{{ \App\Support\Locales::displayDate($bill->bill_date) }}</td>
                                 <td class="px-4 py-2 text-right font-mono">{{ number_format($bill->total_cents / 100, 2) }}</td>
                                 <td class="px-4 py-2"><flux:badge>{{ $bill->status->label() }}</flux:badge></td>
                             </tr>

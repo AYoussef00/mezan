@@ -172,7 +172,7 @@ new #[Title('Sales by Rep')] class extends Component {
 <section class="w-full">
     <x-reports.control-bar
         :title="$this->effectiveTitle(__('Sales by Rep'))"
-        :subtitle="$company->name.' · '.$startDate.' '.__('to').' '.$endDate.$this->comparisonNote()"
+        :subtitle="$company->name.' · '.\App\Support\Locales::displayDate($startDate).' '.__('to').' '.\App\Support\Locales::displayDate($endDate).$this->comparisonNote()"
         mode="range"
         :comparison="true"
         :tracks-classes="$this->tracksClasses"

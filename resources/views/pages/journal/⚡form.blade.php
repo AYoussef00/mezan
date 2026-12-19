@@ -4,6 +4,8 @@ use App\Actions\Accounting\SaveJournalEntry;
 use App\Actions\Accounting\SaveJournalEntryTemplate;
 use App\Exceptions\Posting\LinkedJournalEntryException;
 use App\Exceptions\Posting\PeriodLockedException;
+use App\Exceptions\Posting\TaxPeriodFiledException;
+use App\Exceptions\Posting\PostingValidationException;
 use App\Exceptions\Posting\PostedRecordLockedException;
 use App\Exceptions\Posting\ReconciliationLockedException;
 use App\Exceptions\Posting\UnbalancedJournalException;
@@ -580,6 +582,7 @@ new #[Title('Journal entry')] class extends Component
 
         return Account::query()
             ->where('company_id', $this->company->id)
+            ->whereDoesntHave('children')
             ->where(function ($q) use ($lineAccountIds) {
                 $q->where('is_active', true);
 
@@ -924,7 +927,11 @@ new #[Title('Journal entry')] class extends Component
             }
 
             return;
-        } catch (UnbalancedJournalException|ReconciliationLockedException $e) {
+        } catch (TaxPeriodFiledException $e) {
+            $this->addError('lines', $e->getMessage());
+
+            return;
+        } catch (UnbalancedJournalException|ReconciliationLockedException|PostingValidationException $e) {
             $this->addError('lines', $e->getMessage());
 
             return;

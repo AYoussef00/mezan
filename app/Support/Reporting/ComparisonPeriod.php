@@ -27,9 +27,9 @@ class ComparisonPeriod
     public static function options(): array
     {
         return [
-            self::Off => 'Off',
-            self::PriorPeriod => 'Prior period',
-            self::PriorYear => 'Prior year',
+            self::Off => __('Off'),
+            self::PriorPeriod => __('Prior period'),
+            self::PriorYear => __('Prior year'),
         ];
     }
 

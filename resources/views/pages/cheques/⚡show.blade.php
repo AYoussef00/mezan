@@ -145,7 +145,7 @@ new #[Title('Cheque')] class extends Component {
                     {{ $cheque->payee_name }}
                 @endif
                 &middot;
-                {{ $cheque->cheque_date->toDateString() }} &middot;
+                {{ \App\Support\Locales::displayDate($cheque->cheque_date) }} &middot;
                 {{ $cheque->bankAccount->displayName() }}
             </flux:subheading>
 
@@ -224,7 +224,7 @@ new #[Title('Cheque')] class extends Component {
                 @foreach ($cheque->lines as $line)
                     <tr>
                         <td class="px-4 py-2">
-                            {{ optional($line->account)->code }} — {{ optional($line->account)->name }}
+                            {{ optional($line->account)->code }} — {{ optional($line->account)->displayName() }}
                             @if ($line->contact)
                                 {{-- Whose receivable / payable this line moves, which is not
                                      necessarily who the cheque was made out to. --}}

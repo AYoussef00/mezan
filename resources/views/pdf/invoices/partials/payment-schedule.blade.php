@@ -17,7 +17,7 @@
             @foreach ($schedule as $row)
                 <tr>
                     <td>{{ $row['request']->label }}</td>
-                    <td>{{ $row['request']->due_date?->toDateString() }}</td>
+                    <td>{{ $row['request']->due_date ? (app()->getLocale() === 'en' ? \App\Support\Locales::displayDate($row['request']->due_date) : \App\Support\Locales::formatDate($row['request']->due_date, $dateFormat ?? 'd/m/Y')) : '—' }}</td>
                     <td class="num">{{ number_format($row['request']->amount_cents / 100, 2) }}</td>
                     <td class="num">{{ $row['status']->label() }}</td>
                 </tr>

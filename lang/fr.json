@@ -9293,5 +9293,22 @@
     "“Committed balance” starts from today's book cash — cheques written but not yet cleared are already deducted — and adds open invoices, open bills, and post-dated entries already in the ledger (a post-dated cheque, a future-dated bank charge). Invoices land when they are realistically expected: overdue balances are counted now, and the rest are pushed out by how late your customers typically pay (:delay). Receivables overdue by more than :days days are left out. “With run-rate” adds an estimate of ongoing operations from your recent net operating cash, so it already reflects recurring activity.": "Le « solde engagé » part de l’encaisse comptable d’aujourd’hui — les chèques émis mais non encore compensés sont déjà déduits — et ajoute les factures ouvertes, les factures fournisseurs ouvertes et les écritures postdatées déjà au grand livre (chèque postdaté, frais bancaires à date future). Les factures sont placées selon l’encaissement réaliste : les soldes en retard sont comptés maintenant, et le reste est décalé selon le retard de paiement habituel de vos clients (:delay). Les créances en retard de plus de :days jours sont exclues. « Avec rythme d’exploitation » ajoute une estimation des opérations courantes à partir de votre encaisse d’exploitation nette récente, ce qui reflète déjà l’activité récurrente.",
     "“Opening balance” means three different things in LineLedger, and it pays to land on the right one. The first is the Opening balance (optional) field on the New account dialog — a one-off starting figure for a single bank, loan, or equipment account, described under": "« Solde d'ouverture » désigne trois choses différentes dans LineLedger, et il vaut mieux viser la bonne. La première est le champ Solde d'ouverture (facultatif) du dialogue Nouveau compte — un montant de départ ponctuel pour un seul compte bancaire, prêt ou équipement, décrit sous",
     "“Prior period” compares to the immediately preceding period of the same length — last month, last quarter, last year. “Prior year” compares to the same dates one calendar year earlier. The exact dates are shown in the report subtitle.": "« Période précédente » compare à la période immédiatement antérieure de même durée — le mois dernier, le trimestre dernier, l’année dernière. « Année précédente » compare aux mêmes dates un an plus tôt. Les dates exactes figurent dans le sous-titre du rapport.",
-    "…": "…"
+    "…": "…",
+    "Close fiscal year": "Clôturer l'exercice",
+    "Fiscal year settings": "Paramètres de l'exercice",
+    "Year-end dates follow this setting.": "Les dates de fin d'exercice suivent ce paramètre.",
+    "Books lock": "Verrouillage des livres",
+    "Closing account": "Compte de clôture",
+    "The year's profit or loss posts to this account.": "Le bénéfice ou la perte de l'exercice est reporté sur ce compte.",
+    "Missing": "Manquant",
+    "This fiscal year is still in progress.": "Cet exercice est encore en cours.",
+    "Closed on :date": "Clôturé le :date",
+    "Review drafts": "Voir les brouillons",
+    "Reopen": "Rouvrir",
+    "Reopen fiscal year": "Rouvrir l'exercice",
+    "In progress": "En cours",
+    "Fiscal year closed.": "Exercice clôturé.",
+    "Fiscal year reopened.": "Exercice rouvert.",
+    "Year-end close uses this month to decide each fiscal year's dates.": "La clôture d'exercice utilise ce mois pour fixer les dates de chaque exercice.",
+    "Year-end close posts the year's result to equity and then locks the books through the year-end date.": "La clôture d'exercice reporte le résultat en capitaux propres, puis verrouille les livres jusqu'à la date de fin d'exercice."
 }

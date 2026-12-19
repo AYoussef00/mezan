@@ -296,7 +296,7 @@ new #[Title('AP Aging')] class extends Component
                                         <a href="{{ route('reports.contact-statement', ['company' => $company->slug, 'contact' => $row['contact_id'], 'kind' => 'ap']) }}" class="underline">{{ $row['name'] }}</a>
                                     </td>
                                     <td class="px-4 py-2">{{ $row['doc_date'] }}</td>
-                                    <td class="px-4 py-2">{{ $row['due_date'] }}</td>
+                                    <td class="px-4 py-2">{{ \App\Support\Locales::displayDate($row['due_date']) }}</td>
                                     <td class="px-4 py-2 text-right font-mono">{{ $row['days_overdue'] }}</td>
                                     <td class="px-4 py-2 text-right font-mono">{{ number_format($row['balance'] / 100, 2) }}</td>
                                 </tr>

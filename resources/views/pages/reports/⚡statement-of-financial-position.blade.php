@@ -83,7 +83,7 @@ new #[Title('Statement of Financial Position')] class extends Component {
         }
 
         return ' · '.__('compared to :date (:basis)', [
-            'date' => $priorAsOf->toDateString(),
+            'date' => \App\Support\Locales::displayDate($priorAsOf),
             'basis' => __(ComparisonPeriod::label($this->comparisonBasis)),
         ]);
     }
@@ -132,7 +132,8 @@ new #[Title('Statement of Financial Position')] class extends Component {
         $priorTotals = ['assets' => 0, 'liabilities' => 0, 'equity' => 0];
 
         // Prior fiscal years' net income rolls into Retained Earnings (QuickBooks
-        // behaviour). MEZAN posts no closing entries, so add it here.
+        // behaviour). Unclosed prior years are added here. A posted close is
+        // included in that sum, so a closed year contributes zero.
         $priorEarnings = $calc->priorRetainedEarnings($this->company, $asOf);
         $priorEarningsCompare = $this->showComparison ? $calc->priorRetainedEarnings($this->company, $priorAsOf) : 0;
         $reAccountId = $accounts->first(fn ($a) => $a->subtype === AccountSubtype::RetainedEarnings)?->id;
@@ -346,7 +347,7 @@ new #[Title('Statement of Financial Position')] class extends Component {
 <section class="w-full">
     <x-reports.control-bar
         :title="$this->effectiveTitle(__('Statement of Financial Position'))"
-        :subtitle="$company->name.' · '.__('as of').' '.$asOf.$this->comparisonNote"
+        :subtitle="$company->name.' · '.__('as of').' '.\App\Support\Locales::displayDate($asOf).$this->comparisonNote"
         mode="single"
         :comparison="true"
         :sections-route="route('reports.balance-sheet.sections', ['company' => $company->slug])"

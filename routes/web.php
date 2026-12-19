@@ -184,6 +184,9 @@ Route::prefix('{company}')
         Route::livewire('journal/create', 'pages::journal.form')->name('journal.create');
         Route::livewire('journal/{entry}', 'pages::journal.show')->name('journal.show');
         Route::livewire('journal/{entry}/edit', 'pages::journal.form')->name('journal.edit');
+        Route::livewire('fiscal-year-close', 'pages::fiscal-year-close.index')
+            ->middleware(EnsureCompanyMembership::class.':admin')
+            ->name('fiscal-year-close.index');
 
         // Journal entry templates
         Route::livewire('journal-entry-templates', 'pages::journal-entry-templates.index')->name('journal-entry-templates.index');
@@ -390,6 +393,7 @@ Route::prefix('{company}')
         Route::livewire('budgets/{budget}/edit', 'pages::budgets.form')->name('budgets.edit');
         Route::livewire('reports/sales-tax', 'pages::reports.sales-tax')->name('reports.sales-tax');
         Route::livewire('reports/vat-return', 'pages::reports.vat-return')->name('reports.vat-return');
+        Route::livewire('reports/saudi-vat-return', 'pages::reports.saudi-vat-return')->name('reports.saudi-vat-return');
         Route::livewire('reports/statutory-accounts', 'pages::reports.statutory-accounts')->name('reports.statutory-accounts');
         Route::get('reports/statutory-accounts/pdf', StatutoryAccountsPdfController::class)->name('reports.statutory-accounts.pdf');
 

@@ -125,7 +125,7 @@ new #[Title('Donation')] class extends Component {
             </div>
             <div>
                 <div class="text-muted-foreground">{{ __('Date') }}</div>
-                <div>{{ $donation->donation_date?->format('M j, Y') }}</div>
+                <div>{{ \App\Support\Locales::displayDate($donation->donation_date) }}</div>
             </div>
             <div>
                 <div class="text-muted-foreground">{{ __('Amount') }}</div>

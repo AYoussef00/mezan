@@ -55,6 +55,7 @@ const GB_ONLY = [
 /** Capabilities that must be false for any non-Saudi company (SA-locked). */
 const SA_ONLY = [
     JurisdictionCapability::ZatcaEInvoicing,
+    JurisdictionCapability::SaudiVatReturn,
 ];
 
 /*

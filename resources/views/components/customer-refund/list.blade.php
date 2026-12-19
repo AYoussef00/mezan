@@ -14,7 +14,7 @@
         <a href="{{ route($cheque->journal_entry_id ? 'cheques.show' : 'cheques.edit', ['company' => $company->slug, 'cheque' => $cheque->id]) }}" wire:navigate class="flex items-center gap-2 hover:underline">
             <flux:icon name="banknotes" class="size-4 text-muted-foreground" />
             <span>{{ __('Cheque') }} {{ $cheque->cheque_no }}</span>
-            <span class="text-muted-foreground">{{ $cheque->cheque_date?->toDateString() }}</span>
+            <span class="text-muted-foreground">{{ \App\Support\Locales::displayDate($cheque->cheque_date) }}</span>
             <flux:badge size="sm" :color="$cheque->journal_entry_id ? 'blue' : 'amber'">
                 {{ $cheque->journal_entry_id ? __('Posted') : __('Draft') }}
             </flux:badge>
@@ -36,7 +36,7 @@
         <a href="{{ route('receipts.show', ['company' => $company->slug, 'receipt' => $receipt->id]) }}" wire:navigate class="flex items-center gap-2 hover:underline">
             <flux:icon name="credit-card" class="size-4 text-muted-foreground" />
             <span>{{ __('Card refund') }} {{ $receipt->receipt_no }}</span>
-            <span class="text-muted-foreground">{{ $receipt->receipt_date?->toDateString() }}</span>
+            <span class="text-muted-foreground">{{ \App\Support\Locales::displayDate($receipt->receipt_date) }}</span>
         </a>
         <div class="flex items-center gap-2">
             <span class="font-mono">{{ number_format(abs($receipt->amount_cents) / 100, 2) }}</span>

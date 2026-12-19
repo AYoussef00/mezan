@@ -75,7 +75,7 @@ new #[Title('Vendor credits')] class extends Component {
                 </div>
                 <div class="mt-1 text-sm text-muted-foreground">{{ optional($credit->contact)->display_name }}</div>
                 <div class="mt-3 flex items-end justify-between gap-2">
-                    <div class="text-xs text-muted-foreground">{{ $credit->vendor_credit_date->toDateString() }}</div>
+                    <div class="text-xs text-muted-foreground">{{ \App\Support\Locales::displayDate($credit->vendor_credit_date) }}</div>
                     <div class="text-right">
                         <div class="font-mono font-semibold">{{ number_format($credit->total_cents / 100, 2) }}</div>
                     </div>
@@ -100,7 +100,7 @@ new #[Title('Vendor credits')] class extends Component {
             <tbody class="divide-y divide-border">
                 @forelse ($this->vendorCredits as $credit)
                     <tr data-test="vendor-credit-row" class="cursor-pointer hover:bg-muted" wire:navigate.hover>
-                        <td class="px-4 py-2 whitespace-nowrap">{{ $credit->vendor_credit_date->toDateString() }}</td>
+                        <td class="px-4 py-2 whitespace-nowrap">{{ \App\Support\Locales::displayDate($credit->vendor_credit_date) }}</td>
                         <td class="px-4 py-2 font-mono"><a href="{{ route('vendor-credits.show', ['company' => $company->slug, 'vendor_credit' => $credit->id]) }}" wire:navigate class="underline">{{ $credit->vendor_credit_no }}</a></td>
                         <td class="px-4 py-2">{{ optional($credit->contact)->display_name }}</td>
                         <td class="px-4 py-2 text-right font-mono">{{ number_format($credit->total_cents / 100, 2) }}</td>

@@ -188,7 +188,7 @@ new #[Title('Fixed assets')] class extends Component {
                         </td>
                         <td class="px-4 py-2">{{ $asset->name }}</td>
                         <td class="px-4 py-2 text-muted-foreground">{{ optional($asset->category)->name }}</td>
-                        <td class="px-4 py-2 whitespace-nowrap">{{ $asset->acquired_date->toDateString() }}</td>
+                        <td class="px-4 py-2 whitespace-nowrap">{{ \App\Support\Locales::displayDate($asset->acquired_date) }}</td>
                         <td class="px-4 py-2 text-right font-mono">{{ number_format($asset->cost_cents / 100, 2) }}</td>
                         <td class="px-4 py-2">
                             @switch($asset->status->value)

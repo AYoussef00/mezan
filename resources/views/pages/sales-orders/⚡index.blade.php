@@ -97,7 +97,7 @@ new #[Title('Sales Orders')] class extends Component {
                 </div>
                 <div class="mt-1 text-sm text-muted-foreground">{{ optional($order->contact)->display_name }}</div>
                 <div class="mt-3 flex items-end justify-between gap-2">
-                    <div class="text-xs text-muted-foreground">{{ $order->order_date->toDateString() }}</div>
+                    <div class="text-xs text-muted-foreground">{{ \App\Support\Locales::displayDate($order->order_date) }}</div>
                     <div class="text-right">
                         <div class="font-mono font-semibold">{{ number_format($order->total_cents / 100, 2) }}</div>
                     </div>
@@ -123,10 +123,10 @@ new #[Title('Sales Orders')] class extends Component {
             <tbody class="divide-y divide-border">
                 @forelse ($this->salesOrders as $order)
                     <tr data-test="sales-order-row" class="cursor-pointer hover:bg-muted" wire:navigate.hover>
-                        <td class="px-4 py-2 whitespace-nowrap">{{ $order->order_date->toDateString() }}</td>
+                        <td class="px-4 py-2 whitespace-nowrap">{{ \App\Support\Locales::displayDate($order->order_date) }}</td>
                         <td class="px-4 py-2 font-mono"><a href="{{ route('sales-orders.show', ['company' => $company->slug, 'salesOrder' => $order->id]) }}" wire:navigate class="underline">{{ $order->order_no }}</a></td>
                         <td class="px-4 py-2">{{ optional($order->contact)->display_name }}</td>
-                        <td class="px-4 py-2 whitespace-nowrap">{{ optional($order->expected_date)->toDateString() ?? '—' }}</td>
+                        <td class="px-4 py-2 whitespace-nowrap">{{ \App\Support\Locales::displayDate($order->expected_date) ?? '—' }}</td>
                         <td class="px-4 py-2 text-right font-mono">{{ number_format($order->total_cents / 100, 2) }}</td>
                         <td class="px-4 py-2">
                             @php($status = $order->effectiveStatus())

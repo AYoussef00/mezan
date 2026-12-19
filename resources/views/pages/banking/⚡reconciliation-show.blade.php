@@ -363,11 +363,11 @@ new #[Title('Reconciliation detail')] class extends Component {
                     <tbody class="divide-y divide-border">
                         @forelse ($pane['lines'] as $line)
                             <tr>
-                                <td class="px-3 py-2 whitespace-nowrap">{{ $line->journalEntry->entry_date->toDateString() }}</td>
+                                <td class="px-3 py-2 whitespace-nowrap">{{ \App\Support\Locales::displayDate($line->journalEntry->entry_date) }}</td>
                                 <td class="px-3 py-2 font-mono text-xs">
                                     <a href="{{ route('journal.show', ['company' => $company->slug, 'entry' => $line->journalEntry->id]) }}" wire:navigate class="underline">{{ $line->journalEntry->entry_no }}</a>
                                 </td>
-                                <td class="px-3 py-2 text-muted-foreground">{{ $line->memo ?? $line->journalEntry->memo }}</td>
+                                <td class="px-3 py-2 text-muted-foreground">{{ \App\Support\Locales::memo($line->memo ?? $line->journalEntry->memo) }}</td>
                                 <td class="px-3 py-2 text-right font-mono whitespace-nowrap">
                                     @if ($line->reconcile_amount_missing)
                                         <flux:icon name="exclamation-triangle" variant="micro" class="inline size-4 text-amber-600" title="{{ __('No :currency amount was recorded for this transaction, so it counts as 0.00 here. Its home value is :amount.', ['currency' => $foreignCurrency, 'amount' => number_format(abs((int) $line->debit_cents - (int) $line->credit_cents) / 100, 2).' '.$company->currency_code]) }}" data-test="missing-account-amount" />

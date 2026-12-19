@@ -139,8 +139,8 @@ it('blocks posting an edited draft cheque into a locked period and leaves the le
     Livewire::test('pages::cheques.form', ['company' => $this->company->fresh(), 'cheque' => $cheque])
         ->set('lines', editChequeFormLine($this->expense->id, '999.00'))
         ->call('postCheque')
-        // An owner is offered the Block-mode password override instead.
-        ->assertSet('periodLockRetryAction', 'postCheque')
+        ->assertHasErrors('lines')
+        ->assertSet('periodLockRetryAction', null)
         ->assertNoRedirect();
 
     // The rewrite rolled back with the failed post.

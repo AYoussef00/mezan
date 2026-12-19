@@ -84,7 +84,7 @@ new #[Title('Invoices')] class extends Component {
                 </div>
                 <div class="mt-1 text-sm text-muted-foreground">{{ optional($inv->contact)->display_name }}</div>
                 <div class="mt-3 flex items-end justify-between gap-2">
-                    <div class="text-xs text-muted-foreground">{{ $inv->invoice_date->toDateString() }} &middot; {{ __('Due') }} {{ $inv->due_date->toDateString() }}</div>
+                    <div class="text-xs text-muted-foreground">{{ \App\Support\Locales::displayDate($inv->invoice_date) }} &middot; {{ __('Due') }} {{ \App\Support\Locales::displayDate($inv->due_date) }}</div>
                     <div class="text-right">
                         <div class="font-mono font-semibold">{{ number_format($inv->total_cents / 100, 2) }}</div>
                         <div class="text-xs text-muted-foreground">{{ __('Bal') }} {{ number_format($inv->balanceCents() / 100, 2) }}</div>
@@ -113,10 +113,10 @@ new #[Title('Invoices')] class extends Component {
             <tbody class="divide-y divide-border">
                 @forelse ($this->invoices as $inv)
                     <tr data-test="invoice-row" class="cursor-pointer hover:bg-muted" wire:navigate.hover>
-                        <td class="px-4 py-2 whitespace-nowrap">{{ $inv->invoice_date->toDateString() }}</td>
+                        <td class="px-4 py-2 whitespace-nowrap">{{ \App\Support\Locales::displayDate($inv->invoice_date) }}</td>
                         <td class="px-4 py-2 font-mono"><a href="{{ route('invoices.show', ['company' => $company->slug, 'invoice' => $inv->id]) }}" wire:navigate class="underline">{{ $inv->invoice_no }}</a></td>
                         <td class="px-4 py-2">{{ optional($inv->contact)->display_name }}</td>
-                        <td class="px-4 py-2 whitespace-nowrap">{{ $inv->due_date->toDateString() }}</td>
+                        <td class="px-4 py-2 whitespace-nowrap">{{ \App\Support\Locales::displayDate($inv->due_date) }}</td>
                         <td class="px-4 py-2 text-right font-mono">{{ number_format($inv->total_cents / 100, 2) }}</td>
                         <td class="px-4 py-2 text-right font-mono">{{ number_format($inv->balanceCents() / 100, 2) }}</td>
                         <td class="px-4 py-2">

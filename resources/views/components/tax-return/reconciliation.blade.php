@@ -107,7 +107,7 @@
                 <tbody class="divide-y divide-border">
                     @foreach ($ledgerLines as $line)
                         <tr wire:key="ledger-line-{{ $line['journal_line_id'] }}">
-                            <td class="py-1 pr-4 whitespace-nowrap">{{ $line['entry_date']->toDateString() }}</td>
+                            <td class="py-1 pr-4 whitespace-nowrap">{{ \App\Support\Locales::displayDate($line['entry_date']) }}</td>
                             <td class="py-1 pr-4 font-mono">{{ $line['entry_no'] }}</td>
                             <td class="py-1 pr-4">{{ $line['doc_label'] }}</td>
                             <td class="py-1 pr-4"><x-tax-return.bucket-badge :bucket="$line['bucket']" /></td>

@@ -15,6 +15,7 @@ class PrintCreditMemoController extends Controller
     public function __invoke(Company $company, CreditMemo $credit_memo, PdfExporter $pdf): Response
     {
         abort_unless($credit_memo->company_id === $company->id, 404);
+        abort_unless(\App\Services\Zatca\ZatcaDeliveryGate::creditMemoMayBeDelivered($credit_memo), 403, \App\Services\Zatca\ZatcaDeliveryGate::denialMessage());
 
         $credit_memo->loadMissing('lines.taxCode', 'lines.item', 'contact', 'salesRep');
 

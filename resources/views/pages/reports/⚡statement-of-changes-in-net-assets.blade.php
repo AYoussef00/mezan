@@ -95,7 +95,7 @@ new #[Title('Statement of Changes in Net Assets')] class extends Component
 <section class="w-full">
     <x-reports.control-bar
         :title="$this->effectiveTitle(__('Statement of Changes in Net Assets'))"
-        :subtitle="$company->name.' · '.$startDate.' '.__('to').' '.$endDate"
+        :subtitle="$company->name.' · '.\App\Support\Locales::displayDate($startDate).' '.__('to').' '.\App\Support\Locales::displayDate($endDate)"
         mode="range"
         :comparison="false"
         :exports="['csv', 'pdf']"

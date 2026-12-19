@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html>
+<html lang="{{ $documentLocale ?? 'en' }}" dir="{{ ($documentLocale ?? 'en') === 'ar' ? 'rtl' : 'ltr' }}">
 <head>
     <meta charset="utf-8">
     @php use App\Support\Tax\LineTaxBreakdown; @endphp
@@ -37,7 +37,7 @@
         {{-- DejaVu Sans, like every other document: dompdf's built-in Helvetica
              only covers Windows-1252, so ₹, ₩, Polish or Cyrillic names would
              print as "?". --}}
-        body { font-family: DejaVu Sans, sans-serif; font-size: 12px; color: #111827; line-height: 1.3; }
+        body { font-family: DejaVu Sans, sans-serif; font-size: 12px; color: #111827; line-height: 1.3;@if (($documentLocale ?? 'en') === 'ar') direction: rtl; @endif }
         table { border-collapse: collapse; }
         .full { width: 100%; }
         .top td { vertical-align: top; padding: 0; }
@@ -75,6 +75,16 @@
         table.data .num { text-align: right; white-space: nowrap; }
         .regs { font-size: 9.5px; margin-top: 10px; }
         .footer { position: fixed; bottom: -{{ $footerHeight + 6 }}px; left: 0; right: 0; height: {{ $footerHeight }}px; text-align: center; font-size: 10px; line-height: 13px; white-space: pre-line; }
+        @if (($documentLocale ?? 'en') === 'ar')
+        table { direction: rtl; }
+        table.meta { margin-left: 0; margin-right: auto; }
+        table.meta td.k { text-align: left; padding-right: 0; padding-left: 6px; }
+        table.shipping td { padding: 0 0 1px 24px; }
+        table.lines thead th, table.data th { text-align: right; }
+        table.lines .num, table.data .num, table.totals td.v { text-align: left; direction: ltr; unicode-bidi: isolate; }
+        table.totals td.k { padding-right: 0; padding-left: 12px; }
+        h1.title { margin: 14px 2px 12px 0; }
+        @endif
     </style>
 </head>
 <body>
@@ -146,7 +156,7 @@
                     'logoMaxHeight' => 0,
                 ])
             </td>
-            <td style="width: 40%; text-align: right;">
+            <td style="width: 40%; text-align: {{ ($documentLocale ?? 'en') === 'ar' ? 'left' : 'right' }};">
                 @if ($logo)
                     <img src="{{ $logo }}" class="logo" style="max-height: {{ $company->documentLogoMaxHeight() }}px;" alt="{{ $company->name }}">
                 @endif
@@ -165,7 +175,7 @@
                 @endforeach
             </td>
             @if ($shipLines->isNotEmpty())
-                <td class="party" style="width: 28%; padding-right: 12px;">
+                <td class="party" style="width: 28%; padding-{{ ($documentLocale ?? 'en') === 'ar' ? 'left' : 'right' }}: 12px;">
                     <div class="label">{{ __('Ship To') }}</div>
                     @foreach ($shipLines as $line)
                         <div>{{ $line }}</div>
@@ -175,9 +185,9 @@
             <td style="width: {{ $shipLines->isNotEmpty() ? '40%' : '45%' }};">
                 <table class="meta">
                     <tr><td class="k label">{{ __('Invoice no.') }}</td><td>{{ $invoice->invoice_no }}</td></tr>
-                    <tr><td class="k label">{{ __('Date') }}</td><td>{{ \App\Support\Locales::formatDate($invoice->invoice_date, $dateFormat) }}</td></tr>
+                    <tr><td class="k label">{{ __('Date') }}</td><td>{{ \App\Support\Locales::documentDate($invoice->invoice_date, $dateFormat, $company) }}</td></tr>
                     @if ($invoice->due_date)
-                        <tr><td class="k label">{{ __('Due date') }}</td><td>{{ \App\Support\Locales::formatDate($invoice->due_date, $dateFormat) }}</td></tr>
+                        <tr><td class="k label">{{ __('Due date') }}</td><td>{{ \App\Support\Locales::documentDate($invoice->due_date, $dateFormat, $company) }}</td></tr>
                     @endif
                     @if ($invoice->terms)
                         <tr><td class="k label">{{ __('Terms') }}</td><td>{{ $invoice->terms->name }}</td></tr>
@@ -257,7 +267,7 @@
 
     <table class="full bottom">
         <tr>
-            <td style="width: 50%; padding-right: 20px;">
+            <td style="width: 50%; padding-{{ ($documentLocale ?? 'en') === 'ar' ? 'left' : 'right' }}: 20px;">
                 @if (filled($invoice->customer_message))
                     <div class="message">{{ $invoice->customer_message }}</div>
                 @endif

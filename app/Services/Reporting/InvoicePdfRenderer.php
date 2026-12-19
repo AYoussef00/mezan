@@ -125,6 +125,7 @@ class InvoicePdfRenderer
             'taxSummary' => $this->taxSummary($invoice),
             'zatcaQrDataUri' => $zatcaQrDataUri,
             'publicQrDataUri' => $publicQrDataUri,
+            'documentLocale' => $this->locale($company, $invoice),
         ];
     }
 
@@ -142,10 +143,6 @@ class InvoicePdfRenderer
     {
         $invoice->loadMissing('contact');
 
-        $locale = Locales::forDocument($invoice->contact, $company);
-
-        // Arabic invoice chrome is not shipped yet — print English until a
-        // dedicated Arabic invoice option is added. French / English keep working.
-        return $locale === 'ar' ? 'en' : $locale;
+        return Locales::forDocument($invoice->contact, $company);
     }
 }

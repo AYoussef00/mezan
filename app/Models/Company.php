@@ -16,7 +16,6 @@ use App\Enums\OrganizationType;
 use App\Enums\PeriodLockMode;
 use App\Enums\RemittanceFrequency;
 use App\Enums\Section;
-use App\Services\Posting\PeriodLockOverride;
 use App\Support\Currency;
 use App\Support\Jurisdiction\JurisdictionProfile;
 use App\Support\Locales;
@@ -87,6 +86,10 @@ use Illuminate\Support\Facades\Storage;
     'email',
     'address_line1',
     'address_line2',
+    'address_building_number',
+    'address_street_name',
+    'address_district',
+    'address_additional_number',
     'address_city',
     'address_region',
     'address_postal_code',
@@ -359,13 +362,45 @@ class Company extends Model
 
     /**
      * Determine if posting on the given date is blocked by the company lock date.
-     * A date inside the closed period counts as open while the user's confirmed
-     * override is running ({@see PeriodLockOverride}).
+     * A locked date stays closed for every posting path, including a password
+     * confirmation. Reopening the period or the fiscal year is the way back in.
      */
     public function isLockedFor(CarbonInterface $date): bool
     {
-        return $this->isInClosedPeriod($date)
-            && ! PeriodLockOverride::allows($this, $date);
+        return $this->isInClosedPeriod($date);
+    }
+
+    /**
+     * Latest date covered by a closed accounting period or a closed fiscal year.
+     * The lock date cannot move earlier than this, and the lock cannot be cleared,
+     * until that close is reopened.
+     */
+    public function hardLockThrough(?string $exceptPeriodStart = null, ?string $exceptFiscalYearStart = null): ?CarbonImmutable
+    {
+        $periodEnd = AccountingPeriodClose::withoutGlobalScopes()
+            ->where('company_id', $this->id)
+            ->whereNull('reopened_at')
+            ->whereNotNull('closed_at')
+            ->when($exceptPeriodStart, fn ($query) => $query->whereDate('period_start', '!=', $exceptPeriodStart))
+            ->max('period_end');
+
+        $yearEnd = FiscalYearClose::withoutGlobalScopes()
+            ->where('company_id', $this->id)
+            ->whereNull('reopened_at')
+            ->whereNotNull('closed_at')
+            ->when($exceptFiscalYearStart, fn ($query) => $query->whereDate('fiscal_year_start', '!=', $exceptFiscalYearStart))
+            ->max('fiscal_year_end');
+
+        $dates = array_values(array_filter([
+            $periodEnd ? CarbonImmutable::parse($periodEnd)->startOfDay() : null,
+            $yearEnd ? CarbonImmutable::parse($yearEnd)->startOfDay() : null,
+        ]));
+
+        if ($dates === []) {
+            return null;
+        }
+
+        return collect($dates)->sortBy(fn (CarbonImmutable $date) => $date->toDateString())->last();
     }
 
     /**

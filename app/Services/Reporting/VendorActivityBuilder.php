@@ -219,7 +219,7 @@ class VendorActivityBuilder
 
     private function accountLabel(\stdClass $line): string
     {
-        return trim(($line->code ?? '').' — '.$line->name, ' —');
+        return trim(($line->code ?? '').' — '.\App\Support\Locales::name($line->name ?? ''), ' —');
     }
 
     /**

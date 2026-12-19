@@ -3,6 +3,7 @@
 namespace App\Support\Reporting;
 
 use App\Models\Company;
+use App\Support\Locales;
 use Carbon\CarbonImmutable;
 
 /**
@@ -27,9 +28,21 @@ final class GeneratedAt
             : CarbonImmutable::now();
     }
 
-    /** The stamp as printed on a report: 'Y-m-d H:i', company-local. */
+    /**
+     * The stamp as printed on a report. English stays 'Y-m-d H:i' so existing
+     * exports and tests keep a stable shape; other languages print the
+     * company's short date plus 24-hour time, company-local.
+     */
     public static function label(?Company $company = null): string
     {
-        return self::for($company)->format('Y-m-d H:i');
+        $stamp = self::for($company);
+        $company ??= app()->bound('current_company') ? app('current_company') : null;
+        $resolved = $company instanceof Company ? $company : null;
+
+        if (app()->getLocale() === 'en' && $resolved?->jurisdiction !== \App\Enums\Country::SaudiArabia) {
+            return $stamp->format('Y-m-d H:i');
+        }
+
+        return Locales::displayDate($stamp->toDateString(), $resolved).' '.$stamp->format('H:i');
     }
 }

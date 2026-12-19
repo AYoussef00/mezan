@@ -89,8 +89,8 @@ new #[Title('Profit Insights')] class extends Component {
         $expenseMovers = [];
 
         foreach ($accounts as $account) {
-            $cur = $calc->periodChange($account, $start, $end, $classId, $locationId);
-            $pri = $calc->periodChange($account, $priorStart, $priorEnd, $classId, $locationId);
+            $cur = $calc->periodChange($account, $start, $end, $classId, $locationId, excludeClosing: true);
+            $pri = $calc->periodChange($account, $priorStart, $priorEnd, $classId, $locationId, excludeClosing: true);
 
             if ($account->type === AccountType::Income) {
                 $incomeCur += $cur;
@@ -148,7 +148,7 @@ new #[Title('Profit Insights')] class extends Component {
 <section class="w-full">
     <x-reports.control-bar
         :title="$this->effectiveTitle(__('Profit Insights'))"
-        :subtitle="$company->name.' · '.$startDate.' '.__('to').' '.$endDate.' · '.__('vs :start to :end', ['start' => $this->insights['prior_start'], 'end' => $this->insights['prior_end']])"
+        :subtitle="$company->name.' · '.\App\Support\Locales::displayDate($startDate).' '.__('to').' '.\App\Support\Locales::displayDate($endDate).' · '.__('vs :start to :end', ['start' => \App\Support\Locales::displayDate($this->insights['prior_start']), 'end' => \App\Support\Locales::displayDate($this->insights['prior_end'])])"
         mode="range"
         :comparison="true"
         :tracks-classes="$this->tracksClasses"

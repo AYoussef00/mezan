@@ -94,6 +94,24 @@ it('has an Arabic catalog with the System language strings', function () {
         ->and($catalog)->toHaveKey('Dashboard');
 });
 
+it('has an Arabic catalog entry for every static translation key', function () {
+    $catalog = json_decode((string) file_get_contents(lang_path('ar.json')), true, flags: JSON_THROW_ON_ERROR);
+    $identity = array_fill_keys(KeyExtractor::identityKeys(), true);
+    $missing = [];
+
+    foreach (KeyExtractor::keys() as $key) {
+        if (array_key_exists($key, $catalog) || isset($identity[$key])) {
+            continue;
+        }
+        if ($key === '' || str_starts_with($key, 'marketing.') || preg_match('/^[\d\s$%#.,;:\/\\\\+\-—–•·°×÷=<>]+$/u', $key) === 1) {
+            continue;
+        }
+        $missing[] = $key;
+    }
+
+    expect($missing)->toBeEmpty('Missing Arabic translations ('.count($missing).'): '.implode(' | ', array_slice($missing, 0, 40)));
+});
+
 it('preserves placeholders in French catalog entries', function () {
     $catalog = json_decode((string) file_get_contents(lang_path('fr.json')), true, flags: JSON_THROW_ON_ERROR);
 

@@ -23,6 +23,7 @@ class PortalDocumentController extends Controller
     public function invoice(Company $company, Invoice $invoice, InvoicePdfRenderer $renderer): Response
     {
         $this->authorizeInvoice($company, $invoice);
+        abort_unless(\App\Services\Zatca\ZatcaDeliveryGate::invoiceMayBeDelivered($invoice), 403, \App\Services\Zatca\ZatcaDeliveryGate::denialMessage());
 
         return $renderer->inline($company, $invoice);
     }

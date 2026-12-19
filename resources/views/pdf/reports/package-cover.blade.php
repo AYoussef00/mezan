@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<html>
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" dir="{{ \App\Support\Locales::dir() }}">
 <head>
     <meta charset="utf-8">
-    <title>{{ $title }} — {{ $company->name }}</title>
+    <title>{{ \App\Support\Locales::name($title) }} — {{ $company->name }}</title>
     <style>
         @page { margin: 28px 32px; }
         body { font-family: DejaVu Sans, sans-serif; color: #1f2937; }
@@ -15,6 +15,7 @@
         .period { font-size: 13px; color: #374151; }
         .comparison { font-size: 12px; color: #6b7280; margin-top: 6px; }
     </style>
+    @include('pdf.partials.rtl')
 </head>
 <body>
     <div class="cover">
@@ -22,12 +23,12 @@
             <div><img src="{{ $logoData }}" class="logo" alt=""></div>
         @endif
         <div class="company">{{ $company->name }}</div>
-        <h1>{{ $title }}</h1>
+        <h1>{{ \App\Support\Locales::name($title) }}</h1>
         @if (! empty($subtitle))
-            <div class="subtitle">{{ $subtitle }}</div>
+            <div class="subtitle">{{ \App\Support\Locales::name($subtitle) }}</div>
         @endif
         <div class="rule"></div>
-        <div class="period">{{ $period }}</div>
+        <div class="period">{{ \App\Support\Reporting\ReportPeriod::display($period, $company) }}</div>
         @if (! empty($comparison))
             <div class="comparison">{{ __('Compared to :basis', ['basis' => __($comparison)]) }}</div>
         @endif

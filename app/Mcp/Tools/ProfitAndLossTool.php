@@ -72,7 +72,7 @@ class ProfitAndLossTool extends Tool
             ->get()
             ->map(fn (Account $account): array => [
                 'name' => $account->name,
-                'amount' => $calculator->periodChange($account, $start, $end),
+                'amount' => $calculator->periodChange($account, $start, $end, excludeClosing: true),
             ])
             ->reject(fn (array $line): bool => $line['amount'] === 0)
             ->values();

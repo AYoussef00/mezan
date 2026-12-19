@@ -21,15 +21,12 @@ use Illuminate\Support\Facades\File;
 use Livewire\Livewire;
 
 /**
- * The lock date's two modes: Warn lets anyone who can use the form continue
- * after confirming; Block refuses, except for an Owner or Admin who re-enters
- * their password. Either way the crossing is written to the audit log, and the
- * API never overrides.
+ * A lock date refuses posting. Warn mode and an Owner password no longer open
+ * one document inside the closed period.
  */
 beforeEach(function () {
     $this->travelTo(Carbon::parse('2026-10-15 12:00:00'));
 
-    // The default User factory hashes the literal password "password".
     $this->owner = User::factory()->create();
     $this->accountant = User::factory()->create();
     $this->company = Company::factory()->create(['fiscal_year_start_month' => 8, 'lock_date' => '2026-07-31']);
@@ -58,15 +55,7 @@ function yearEndEntryForm(Company $company, User $user)
         ->set('lines.1.credit', '1200.00');
 }
 
-function lockOverrideLogs(Company $company)
-{
-    return AccountingAuditLog::withoutGlobalScopes()
-        ->where('company_id', $company->id)
-        ->where('action', AuditAction::PeriodLockOverridden->value)
-        ->get();
-}
-
-it('saves the lock mode with the lock date and records both in the audit log', function () {
+it('saves a lock date as a hard block and records the change', function () {
     Livewire::actingAs($this->owner)
         ->test('pages::companies.edit', ['company' => $this->company])
         ->set('lockDate', '2026-07-31')
@@ -75,7 +64,7 @@ it('saves the lock mode with the lock date and records both in the audit log', f
         ->call('confirmLockDate')
         ->assertHasNoErrors();
 
-    expect($this->company->fresh()->lockMode())->toBe(PeriodLockMode::Warn);
+    expect($this->company->fresh()->lockMode())->toBe(PeriodLockMode::Block);
 
     $log = AccountingAuditLog::withoutGlobalScopes()
         ->where('company_id', $this->company->id)
@@ -83,35 +72,23 @@ it('saves the lock mode with the lock date and records both in the audit log', f
         ->latest('sequence')
         ->first();
 
-    expect($log->payload['mode_from'])->toBe('block')
-        ->and($log->payload['mode_to'])->toBe('warn');
+    expect($log->payload['mode_to'])->toBe('block');
 });
 
 it('defaults existing companies to Block', function () {
     expect($this->company->fresh()->lockMode())->toBe(PeriodLockMode::Block);
 });
 
-it('lets any member continue after confirming in Warn mode, and audits it', function () {
+it('refuses a locked date even when the company was saved in Warn mode', function () {
     $this->company->update(['lock_mode' => PeriodLockMode::Warn]);
 
-    $form = yearEndEntryForm($this->company->fresh(), $this->accountant)
+    yearEndEntryForm($this->company->fresh(), $this->accountant)
         ->call('postEntry')
-        ->assertHasNoErrors()
-        ->assertSet('periodLockRetryAction', 'postEntry')
+        ->assertHasErrors('lines')
+        ->assertSet('periodLockRetryAction', null)
         ->assertNoRedirect();
 
     expect(JournalEntry::query()->where('is_posted', true)->count())->toBe(0);
-
-    $form->call('confirmPeriodLockOverride')->assertHasNoErrors()->assertRedirect();
-
-    $entry = JournalEntry::query()->where('is_posted', true)->sole();
-    $log = lockOverrideLogs($this->company)->sole();
-
-    expect($entry->entry_date->toDateString())->toBe('2026-07-31')
-        ->and($log->actor_user_id)->toBe($this->accountant->id)
-        ->and($log->payload['mode'])->toBe('warn')
-        ->and($log->payload['dates'])->toBe(['2026-07-31'])
-        ->and($log->payload['action'])->toBe('postEntry');
 });
 
 it('blocks a member who is not an Owner or Admin in Block mode', function () {
@@ -123,33 +100,21 @@ it('blocks a member who is not an Owner or Admin in Block mode', function () {
     expect(JournalEntry::query()->where('is_posted', true)->count())->toBe(0);
 });
 
-it('lets an Owner override Block mode with their password', function () {
-    $form = yearEndEntryForm($this->company, $this->owner)
+it('does not let an Owner override a locked date with a password', function () {
+    yearEndEntryForm($this->company, $this->owner)
         ->call('postEntry')
-        ->assertHasNoErrors()
-        ->assertSet('periodLockRetryAction', 'postEntry');
-
-    $form->set('periodLockPassword', 'wrong-password')
-        ->call('confirmPeriodLockOverride')
-        ->assertHasErrors('periodLockPassword')
+        ->assertHasErrors('lines')
+        ->assertSet('periodLockRetryAction', null)
         ->assertNoRedirect();
 
     expect(JournalEntry::query()->where('is_posted', true)->count())->toBe(0)
-        ->and(lockOverrideLogs($this->company))->toHaveCount(0);
-
-    $form->set('periodLockPassword', 'password')
-        ->call('confirmPeriodLockOverride')
-        ->assertHasNoErrors()
-        ->assertRedirect();
-
-    $log = lockOverrideLogs($this->company)->sole();
-
-    expect(JournalEntry::query()->where('is_posted', true)->count())->toBe(1)
-        ->and($log->payload['mode'])->toBe('block')
-        ->and($log->actor_user_id)->toBe($this->owner->id);
+        ->and(AccountingAuditLog::withoutGlobalScopes()
+            ->where('company_id', $this->company->id)
+            ->where('action', AuditAction::PeriodLockOverridden->value)
+            ->count())->toBe(0);
 });
 
-it('keeps a posted entry immutable even during an Owner’s period lock override', function () {
+it('keeps a posted entry immutable inside a locked period', function () {
     $entry = JournalEntry::create(['entry_no' => 'JE-CLOSED', 'entry_date' => '2026-07-20', 'memo' => 'Posted']);
     $entry->lines()->createMany([
         ['account_id' => $this->prepaid->id, 'debit_cents' => 5000, 'credit_cents' => 0, 'line_order' => 0],
@@ -174,9 +139,7 @@ it('keeps a posted entry immutable even during an Owner’s period lock override
     ], $entry->fresh())))->toThrow(PostedRecordLockedException::class);
 
     expect($entry->fresh()->lines->map->getRawOriginal()->all())->toBe($before)
-        ->and($entry->fresh()->memo)->toBe('Posted')
-        ->and(PeriodLockOverride::isActive())->toBeFalse()
-        ->and(lockOverrideLogs($this->company))->toBeEmpty();
+        ->and($entry->fresh()->memo)->toBe('Posted');
 });
 
 it('never overrides the lock for the API, even in Warn mode', function () {
@@ -194,22 +157,21 @@ it('never overrides the lock for the API, even in Warn mode', function () {
     ], ['Authorization' => "Bearer {$plain}"])->assertStatus(422);
 });
 
-it('scopes an override to the one company it was granted for', function () {
+it('keeps a locked date closed even while an override scope is open', function () {
     $other = Company::factory()->create(['lock_date' => '2026-07-31']);
     $date = Carbon::parse('2026-07-15');
 
-    [$result, $crossed] = PeriodLockOverride::run($this->company, fn () => [
+    [$result] = PeriodLockOverride::run($this->company, fn () => [
         $this->company->isLockedFor($date),
         $other->isLockedFor($date),
     ]);
 
-    expect($result)->toBe([false, true])
-        ->and($crossed)->toBe(['2026-07-15'])
+    expect($result)->toBe([true, true])
         ->and($this->company->isLockedFor($date))->toBeTrue()
         ->and(PeriodLockOverride::isActive())->toBeFalse();
 });
 
-it('leaves the poster refusing a closed-period date outside an override', function () {
+it('leaves the poster refusing a closed-period date', function () {
     $entry = JournalEntry::create(['entry_no' => 'JE-X', 'entry_date' => '2026-07-31']);
     $entry->lines()->createMany([
         ['account_id' => $this->prepaid->id, 'debit_cents' => 100, 'credit_cents' => 0, 'line_order' => 0],
@@ -219,7 +181,7 @@ it('leaves the poster refusing a closed-period date outside an override', functi
     expect(fn () => app(JournalPoster::class)->post($entry))->toThrow(PeriodLockedException::class);
 });
 
-it('offers the override on the document forms too, e.g. a transfer', function () {
+it('refuses a locked transfer instead of offering an override', function () {
     $this->company->update(['lock_mode' => PeriodLockMode::Warn]);
 
     $chequing = Account::query()->where('subtype', AccountSubtype::Bank->value)->orderBy('code')->first();
@@ -235,15 +197,13 @@ it('offers the override on the document forms too, e.g. a transfer', function ()
         ->set('from_amount', '500.00')
         ->set('to_amount', '500.00')
         ->call('postTransfer')
-        ->assertSet('periodLockRetryAction', 'postTransfer')
-        ->call('confirmPeriodLockOverride')
-        ->assertHasNoErrors()
-        ->assertRedirect();
+        ->assertHasErrors()
+        ->assertSet('periodLockRetryAction', null);
 
-    expect(lockOverrideLogs($this->company)->sole()->payload['form'])->toContain('transfers');
+    expect(JournalEntry::query()->where('is_posted', true)->count())->toBe(0);
 });
 
-it('renders the override dialog on every page that can offer it', function () {
+it('keeps the closed-period dialog on every form that used to offer an override', function () {
     $pages = collect(File::allFiles(resource_path('views/pages')))
         ->filter(fn ($file) => str_contains($file->getContents(), 'use HandlesPeriodLockOverride;'));
 

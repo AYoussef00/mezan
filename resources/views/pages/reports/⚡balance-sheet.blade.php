@@ -99,7 +99,7 @@ new #[Title('Balance Sheet')] class extends Component {
         }
 
         return ' · '.__('compared to :date (:basis)', [
-            'date' => $priorAsOf->toDateString(),
+            'date' => \App\Support\Locales::displayDate($priorAsOf),
             'basis' => __(ComparisonPeriod::label($this->comparisonBasis)),
         ]);
     }
@@ -147,8 +147,9 @@ new #[Title('Balance Sheet')] class extends Component {
         $totals = ['assets' => 0, 'liabilities' => 0, 'equity' => 0];
         $priorTotals = ['assets' => 0, 'liabilities' => 0, 'equity' => 0];
 
-        // Prior fiscal years' net income rolls into Retained Earnings (QuickBooks
-        // behaviour). MEZAN posts no closing entries, so add it here.
+        // Prior fiscal years' net income rolls into Retained Earnings until that
+        // year is closed. A posted close is included in the roll-in, so the closed
+        // year contributes zero and the equity account already holds the profit.
         $priorEarnings = $calc->priorRetainedEarnings($this->company, $asOf);
         $priorEarningsCompare = $this->showComparison ? $calc->priorRetainedEarnings($this->company, $priorAsOf) : 0;
         $reAccountId = $accounts->first(fn ($a) => $a->subtype === AccountSubtype::RetainedEarnings)?->id;
@@ -376,7 +377,7 @@ new #[Title('Balance Sheet')] class extends Component {
 <section class="w-full">
     <x-reports.control-bar
         :title="$this->effectiveTitle(__('Balance Sheet'))"
-        :subtitle="$company->name.' · '.__('as of').' '.$asOf.$this->comparisonNote.($this->numberFormat->unitsSuffix() ?? '')"
+        :subtitle="$company->name.' · '.__('as of').' '.\App\Support\Locales::displayDate($asOf).$this->comparisonNote.($this->numberFormat->unitsSuffix() ?? '')"
         mode="single"
         :comparison="true"
         :number-format="true"

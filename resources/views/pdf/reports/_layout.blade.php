@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<html>
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" dir="{{ \App\Support\Locales::dir() }}">
 <head>
     <meta charset="utf-8">
-    <title>{{ $title ?? 'Report' }} — {{ $company->name }}</title>
+    <title>{{ \App\Support\Locales::name($title ?? 'Report') }} — {{ $company->name }}</title>
     <style>
         @page { margin: 28px 32px; }
         body { font-family: DejaVu Sans, sans-serif; font-size: 11px; color: #1f2937; }
@@ -25,13 +25,14 @@
         .notes { margin-top: 16px; color: #6b7280; font-size: 9px; white-space: pre-line; border-top: 1px solid #e5e7eb; padding-top: 6px; }
         .neg { color: #b91c1c; }
     </style>
+    @include('pdf.partials.rtl')
 </head>
 <body>
     <table class="header">
         <tr>
             <td>
-                <h1>{{ $title }}</h1>
-                <div class="subtitle">{{ $company->name }}{{ isset($period) ? ' · '.$period : '' }}</div>
+                <h1>{{ \App\Support\Locales::name($title ?? 'Report') }}</h1>
+                <div class="subtitle">{{ $company->name }}@if (filled($period ?? null)) · {{ \App\Support\Reporting\ReportPeriod::display($period, $company) }}@endif</div>
                 @isset($metaLines)
                     @foreach ($metaLines as $line)
                         <div class="meta">{{ $line }}</div>
@@ -39,7 +40,7 @@
                 @endisset
             </td>
             <td class="generated" style="width: 30%;">
-                Generated<br>{{ \App\Support\Reporting\GeneratedAt::label($company) }}
+                {{ __('Generated') }}<br>{{ \App\Support\Reporting\GeneratedAt::label($company) }}
             </td>
         </tr>
     </table>

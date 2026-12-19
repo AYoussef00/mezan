@@ -120,9 +120,9 @@ new #[Title('Sales Order')] class extends Component {
             <flux:heading size="xl" level="1">{{ __('Sales Order') }} {{ $salesOrder->order_no }}</flux:heading>
             <flux:subheading>
                 {{ $salesOrder->contact->display_name }} &middot;
-                {{ $salesOrder->order_date->toDateString() }}
+                {{ \App\Support\Locales::displayDate($salesOrder->order_date) }}
                 @if ($salesOrder->expected_date)
-                    &middot; {{ __('Expected') }} {{ $salesOrder->expected_date->toDateString() }}
+                    &middot; {{ __('Expected') }} {{ \App\Support\Locales::displayDate($salesOrder->expected_date) }}
                 @endif
             </flux:subheading>
             <div class="mt-2 hidden items-center gap-2 lg:flex">
@@ -133,7 +133,7 @@ new #[Title('Sales Order')] class extends Component {
                 <div class="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-sm text-muted-foreground" data-test="sales-order-meta">
                     @if ($salesOrder->salesRep)<div>{{ __('Sales rep') }}: {{ $salesOrder->salesRep->display_name }}</div>@endif
                     @if ($salesOrder->customer_po)<div>{{ __('PO #') }}: {{ $salesOrder->customer_po }}</div>@endif
-                    @if ($salesOrder->ship_date)<div>{{ __('Ship date') }}: {{ $salesOrder->ship_date->toDateString() }}</div>@endif
+                    @if ($salesOrder->ship_date)<div>{{ __('Ship date') }}: {{ \App\Support\Locales::displayDate($salesOrder->ship_date) }}</div>@endif
                     @if ($salesOrder->ship_via)<div>{{ __('Ship via') }}: {{ $salesOrder->ship_via }}</div>@endif
                     @if ($salesOrder->fob)<div>{{ __('FOB') }}: {{ $salesOrder->fob }}</div>@endif
                     @if ($salesOrder->tracking_no)<div>{{ __('Tracking #') }}: {{ $salesOrder->tracking_no }}</div>@endif
@@ -239,10 +239,10 @@ new #[Title('Sales Order')] class extends Component {
                         <td class="px-4 py-2">
                             {{ $line->description }}
                             @if ($line->service_date)
-                                <div class="text-xs text-muted-foreground">{{ __('Service date') }}: {{ $line->service_date->toDateString() }}</div>
+                                <div class="text-xs text-muted-foreground">{{ __('Service date') }}: {{ \App\Support\Locales::displayDate($line->service_date) }}</div>
                             @endif
                         </td>
-                        <td class="px-4 py-2 text-muted-foreground">{{ optional($line->account)->code }} — {{ optional($line->account)->name }}</td>
+                        <td class="px-4 py-2 text-muted-foreground">{{ optional($line->account)->code }} — {{ optional($line->account)->displayName() }}</td>
                         <td class="px-4 py-2 text-right font-mono">{{ rtrim(rtrim((string) $line->quantity, '0'), '.') }}</td>
                         <td class="px-4 py-2 text-right font-mono">{{ rtrim(rtrim(number_format($line->qtyInvoiced(), 4, '.', ''), '0'), '.') }}</td>
                         <td class="px-4 py-2 text-right font-mono" data-test="line-backordered">{{ rtrim(rtrim(number_format($line->qtyBackordered(), 4, '.', ''), '0'), '.') }}</td>
@@ -306,7 +306,7 @@ new #[Title('Sales Order')] class extends Component {
                         @foreach ($salesOrder->invoices as $invoice)
                             <tr data-test="linked-invoice-row">
                                 <td class="px-4 py-2 font-mono"><a href="{{ route('invoices.show', ['company' => $company->slug, 'invoice' => $invoice->id]) }}" wire:navigate class="underline">{{ $invoice->invoice_no }}</a></td>
-                                <td class="px-4 py-2 whitespace-nowrap">{{ $invoice->invoice_date->toDateString() }}</td>
+                                <td class="px-4 py-2 whitespace-nowrap">{{ \App\Support\Locales::displayDate($invoice->invoice_date) }}</td>
                                 <td class="px-4 py-2 text-right font-mono">{{ number_format($invoice->total_cents / 100, 2) }}</td>
                                 <td class="px-4 py-2"><flux:badge>{{ $invoice->status->label() }}</flux:badge></td>
                             </tr>

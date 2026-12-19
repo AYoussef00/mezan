@@ -97,7 +97,7 @@ new #[Title('Expenses')] class extends Component {
                 </div>
                 <div class="mt-1 text-xs text-muted-foreground">{{ optional($expense->paymentAccount)->displayName() }}@if ($expense->paymentMethod) &middot; {{ $expense->paymentMethod->displayName() }} @endif</div>
                 <div class="mt-3 flex items-end justify-between gap-2">
-                    <div class="text-xs text-muted-foreground">{{ $expense->expense_date->toDateString() }}</div>
+                    <div class="text-xs text-muted-foreground">{{ \App\Support\Locales::displayDate($expense->expense_date) }}</div>
                     <div class="text-right"><div class="font-mono font-semibold">{{ number_format($expense->amount_cents / 100, 2) }}</div></div>
                 </div>
             </a>
@@ -122,7 +122,7 @@ new #[Title('Expenses')] class extends Component {
             <tbody class="divide-y divide-border">
                 @forelse ($this->expenses as $expense)
                     <tr data-test="expense-row">
-                        <td class="px-4 py-2 whitespace-nowrap">{{ $expense->expense_date->toDateString() }}</td>
+                        <td class="px-4 py-2 whitespace-nowrap">{{ \App\Support\Locales::displayDate($expense->expense_date) }}</td>
                         <td class="px-4 py-2 font-mono"><a href="{{ route('expenses.show', ['company' => $company->slug, 'expense' => $expense->id]) }}" wire:navigate class="underline">{{ $expense->reference ?: '—' }}</a></td>
                         <td class="px-4 py-2">
                             @php($payeeUrl = $this->payeeUrl($expense))

@@ -57,7 +57,7 @@ new #[Title('Transfer')] class extends Component {
         <div>
             <flux:heading size="xl" level="1">{{ __('Transfer') }} {{ $transfer->transfer_no }}</flux:heading>
             <flux:subheading>
-                {{ $transfer->transfer_date->toDateString() }} &middot;
+                {{ \App\Support\Locales::displayDate($transfer->transfer_date) }} &middot;
                 {{ optional($transfer->fromAccount)->name }} → {{ optional($transfer->toAccount)->name }}
             </flux:subheading>
             <div class="mt-2 flex items-center gap-2">

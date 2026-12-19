@@ -11,12 +11,14 @@ use App\Models\CreditMemo;
 use App\Models\CustomerReceipt;
 use App\Models\Deposit;
 use App\Models\Expense;
+use App\Models\FiscalYearClose;
 use App\Models\Invoice;
 use App\Models\JournalEntry;
 use App\Models\OpeningBalanceState;
 use App\Models\TaxReturn;
 use App\Models\TaxReturnPayment;
 use App\Models\Transfer;
+use App\Hr\Models\PayRun as HrPayRun;
 use App\Models\VendorCredit;
 use Illuminate\Support\Facades\Route;
 
@@ -86,6 +88,16 @@ class SourceLinkResolver
                 : null;
         }
 
+        if ($entry->source_type === FiscalYearClose::class) {
+            return Route::has('fiscal-year-close.index')
+                ? route('fiscal-year-close.index', [$company->slug])
+                : null;
+        }
+
+        if ($entry->source_type === HrPayRun::class && $entry->source_id !== null && Route::has('hr.payroll.show')) {
+            return route('hr.payroll.show', [$company->slug, $entry->source_id]);
+        }
+
         // A reconciliation still in progress is worked on from the reconcile
         // screen (where its service charge / interest can be edited); only a
         // completed one has a read-only detail page.
@@ -110,6 +122,14 @@ class SourceLinkResolver
     {
         if ($entry->source_type === OpeningBalanceState::class) {
             return __('Opening balances');
+        }
+
+        if ($entry->source_type === FiscalYearClose::class) {
+            return __('Fiscal year close');
+        }
+
+        if ($entry->source_type === HrPayRun::class) {
+            return __('Pay run');
         }
 
         if ($entry->source_type === BankReconciliation::class) {

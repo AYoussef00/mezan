@@ -8,6 +8,7 @@ use App\Enums\NormalBalance;
 use App\Enums\ReceiptStatus;
 use App\Models\Account;
 use App\Models\Bill;
+use App\Models\FiscalYearClose;
 use App\Models\BillPaymentApplication;
 use App\Models\Company;
 use App\Models\Invoice;
@@ -104,6 +105,7 @@ class CashBasisCalculator
             ->whereRaw("NOT (a.type = ? AND COALESCE(je.source_type, rev.source_type, '') = ?)", [
                 AccountType::Expense->value, Bill::class,
             ])
+            ->whereRaw("COALESCE(je.source_type, rev.source_type, '') <> ?", [FiscalYearClose::class])
             ->when($classId !== null, fn ($q) => $q->where('jl.class_id', $classId))
             ->when($locationId !== null, fn ($q) => $q->where('jl.location_id', $locationId))
             ->when($fundId !== null, fn ($q) => $q->where('jl.fund_id', $fundId))

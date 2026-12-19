@@ -93,7 +93,7 @@ new #[Title('Budget vs. Actual')] class extends Component {
                 continue;
             }
 
-            $actual = $calc->periodChange($account, $start, $end, $classId, $locationId);
+            $actual = $calc->periodChange($account, $start, $end, $classId, $locationId, excludeClosing: true);
             $budgetCents = (int) ($budgeted[$account->id] ?? 0);
 
             if ($actual === 0 && $budgetCents === 0) {
@@ -175,7 +175,7 @@ new #[Title('Budget vs. Actual')] class extends Component {
 <div class="space-y-6">
     <x-reports.control-bar
         :title="$this->effectiveTitle(__('Budget vs. Actual'))"
-        :subtitle="$company->name.' · '.$startDate.' '.__('to').' '.$endDate"
+        :subtitle="$company->name.' · '.\App\Support\Locales::displayDate($startDate).' '.__('to').' '.\App\Support\Locales::displayDate($endDate)"
         mode="range"
         :tracks-classes="$this->tracksClasses"
         :tracks-locations="$this->tracksLocations"

@@ -350,14 +350,10 @@ new #[Title('Documentation — Accounting')] class extends Component {}; ?>
         {{-- ───────────────────────── Period locking ───────────────────────── --}}
         <flux:heading size="lg" class="mt-8">{{ __('Period locking') }}</flux:heading>
         <flux:text>
-            {{ __('Once a period is finished — books reviewed, taxes filed — lock it so the numbers cannot shift underneath you. A lock date guards every transaction dated on or before it, across every workflow: invoices, bills, payments, cheques, transfers, and journal entries. You choose how strict it is:') }}
+            {{ __('Once a period is finished — books reviewed, taxes filed — lock it so the numbers cannot shift underneath you. A lock date guards every transaction dated on or before it, across every workflow: invoices, bills, payments, cheques, transfers, and journal entries. Posting into a locked date is refused. A confirmation or a password does not open one document.') }}
         </flux:text>
-        <ul class="list-disc ps-6 space-y-1">
-            <li><strong>{{ __('Block') }}</strong> — {{ __('the default. The app refuses the change. An Owner or Admin who tries it is offered an override: enter your account password and that one transaction goes through.') }}</li>
-            <li><strong>{{ __('Warn and confirm') }}</strong> — {{ __('the app shows a warning that the date is in a closed period, and anyone who can use the form may continue after confirming.') }}</li>
-        </ul>
         <flux:text>
-            {{ __('Either way, every transaction let through is recorded in the audit log with who confirmed it and the dates it touched. The API, the AI assistant, and scheduled jobs such as recurring transactions never override the lock in either mode.') }}
+            {{ __('Close each completed accounting period in order from Close fiscal year. Closing a month locks the books through its last day. The fiscal year closes only after those months are closed. Reopen the latest closed month, or the latest closed year, to post into it again.') }}
         </flux:text>
 
         <p><strong>{{ __('To lock a period (Owners and Admins):') }}</strong></p>
@@ -365,21 +361,21 @@ new #[Title('Documentation — Accounting')] class extends Component {}; ?>
             <li>{{ __('Open Settings → Organizations and select Edit organization next to your organization.') }}</li>
             <li>{{ __('Scroll to the Close the books card. It reads “The books are open. No closing date is set.” or “Books locked through” the current lock date.') }}</li>
             <li>{{ __('Select Close the books (or Change lock date if a lock already exists).') }}</li>
-            <li>{{ __('Enter the Lock date — the last day of the period you are closing — choose Block or Warn and confirm, enter Your account password, then select Confirm.') }}</li>
+            <li>{{ __('Enter the Lock date — the last day of the period you are closing — enter Your account password, then select Confirm. A date covered by a closed period or a closed fiscal year cannot be unlocked here.') }}</li>
         </ol>
 
         <x-docs.figure
             src="{{ asset('docs/screenshots/accounting/close-the-books.png') }}"
-            alt="{{ __('The Close the books dialog in organization settings with a Lock date field, the Block and Warn and confirm choices, a Your account password field, and a Confirm button') }}"
-            caption="{{ __('The Close the books dialog. Leave the Lock date blank to remove the lock and reopen the books; either way, your password is required.') }}"
+            alt="{{ __('The Close the books dialog in organization settings with a Lock date field, a Your account password field, and a Confirm button') }}"
+            caption="{{ __('The Close the books dialog. Leave the Lock date blank to remove the lock only when no accounting period or fiscal year is closed; either way, your password is required.') }}"
         />
 
         <x-docs.callout type="warning">
-            {{ __('In Block mode, without an override, the app will not post anything dated on or before the lock date, and it refuses to edit a posted invoice, bill, payment, or manual journal entry when either its original date or its new date falls on or before it. Voiding is the one action checked only against a new date: it is checked against the void date, which is today, so a posted entry or document dated inside the locked period can still be voided and its reversing entry lands today. To reopen the books, choose Change lock date, leave the Lock date blank, and confirm with your password. Every change to the lock date is recorded in the audit log. Finishing the Opening Balances workspace with Finalize & lock sets the same lock date through your conversion date.') }}
+            {{ __('The app will not post anything dated on or before the lock date, and it refuses to edit a posted invoice, bill, payment, or manual journal entry when either its original date or its new date falls on or before it. Voiding is checked against the void date, which is today, so a posted entry or document dated inside the locked period can still be voided and its reversing entry lands today. To reopen a closed month or fiscal year, use Close fiscal year. A lock that only came from the lock date can be moved or cleared with Change lock date and your password. Every change is recorded in the audit log. Finishing the Opening Balances workspace with Finalize & lock sets the same lock date through your conversion date.') }}
         </x-docs.callout>
 
         <x-docs.callout type="tip" heading="{{ __('Year-end adjusting entries from your accountant') }}">
-            {{ __('A common rhythm: keep working in the new year while your accountant finishes the old one, post their adjusting entries on the year-end date when they arrive, then lock the books through that date. The journal entry form asks you to confirm whenever an entry lands in a prior fiscal year or inside a completed bank reconciliation. If a late adjustment turns up after you have locked, an Owner or Admin can override Block mode for that one entry, or switch to Warn and confirm while the year is being finalized.') }}
+            {{ __('A common rhythm: keep working in the new year while your accountant finishes the old one, post their adjusting entries on the year-end date when they arrive, then close each month and the fiscal year. If a late adjustment turns up after a period is closed, reopen that period or the fiscal year, post the adjustment, and close again.') }}
         </x-docs.callout>
 
         {{-- ───────────────────────── Related reports ───────────────────────── --}}

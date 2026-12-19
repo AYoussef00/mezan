@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html>
+<html lang="{{ $documentLocale ?? 'en' }}" dir="{{ ($documentLocale ?? 'en') === 'ar' ? 'rtl' : 'ltr' }}">
 <head>
     <meta charset="utf-8">
     @php use App\Support\Tax\LineTaxBreakdown; @endphp
@@ -21,6 +21,7 @@
             font-size: 10.5px;
             color: #111111;
             line-height: 1.45;
+            @if (($documentLocale ?? 'en') === 'ar') direction: rtl; @endif
         }
         table { border-collapse: collapse; width: 100%; }
         .full { width: 100%; }
@@ -102,6 +103,18 @@
         }
         .extras { margin-top: 16px; font-size: 9.5px; color: #444444; }
         .extras .k { color: #8a8a8a; letter-spacing: 0.1em; padding-right: 10px; }
+        @if (($documentLocale ?? 'en') === 'ar')
+        table { direction: rtl; }
+        .meta-grid td { padding: 0 0 0 16px; }
+        .meta-grid td:last-child { padding-left: 0; padding-right: 0; }
+        table.lines thead th { text-align: right; padding: 10px 0 8px 6px; }
+        table.lines td { padding: 10px 0 8px 6px; }
+        table.lines thead th.num,
+        table.lines td.num,
+        table.totals td.num { text-align: left; direction: ltr; unicode-bidi: isolate; }
+        table.totals { margin-left: 0; margin-right: 58%; }
+        .extras .k { padding-right: 0; padding-left: 10px; }
+        @endif
         .bank {
             margin-top: 36px;
             max-width: 70%;
@@ -223,7 +236,7 @@
             <td style="width: 28%;">
                 <div class="bracket">[ {{ __('Invoice') }} ]</div>
                 <div class="meta-value">{{ $invoice->invoice_no }}</div>
-                <div class="meta-value">{{ \App\Support\Locales::formatDate($invoice->invoice_date, $dateFormat) }}</div>
+                <div class="meta-value">{{ \App\Support\Locales::documentDate($invoice->invoice_date, $dateFormat, $company) }}</div>
                 @if ($invoice->terms)
                     <div class="meta-value">{{ $invoice->terms->name }}</div>
                 @endif
@@ -252,12 +265,12 @@
             </td>
             <td style="width: 18%;">
                 <div class="bracket">[ {{ __('Issued') }} ]</div>
-                <div class="meta-value">{{ \App\Support\Locales::formatDate($invoice->invoice_date, $dateFormat) }}</div>
+                <div class="meta-value">{{ \App\Support\Locales::documentDate($invoice->invoice_date, $dateFormat, $company) }}</div>
             </td>
             <td style="width: 18%;">
                 @if ($invoice->due_date)
                     <div class="bracket">[ {{ __('Due') }} ]</div>
-                    <div class="meta-value">{{ \App\Support\Locales::formatDate($invoice->due_date, $dateFormat) }}</div>
+                    <div class="meta-value">{{ \App\Support\Locales::documentDate($invoice->due_date, $dateFormat, $company) }}</div>
                 @endif
             </td>
         </tr>

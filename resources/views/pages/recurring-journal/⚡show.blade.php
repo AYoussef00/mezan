@@ -154,7 +154,7 @@ new #[Title('Recurring journal entry')] class extends Component {
         </div>
         <div>
             <flux:text size="sm" class="text-muted-foreground">{{ __('Next run') }}</flux:text>
-            <flux:heading>{{ $recurring->next_run_date?->toDateString() ?? '—' }}</flux:heading>
+            <flux:heading>{{ \App\Support\Locales::displayDate($recurring->next_run_date) ?? '—' }}</flux:heading>
         </div>
         <div>
             <flux:text size="sm" class="text-muted-foreground">{{ __('Generated') }}</flux:text>
@@ -191,7 +191,7 @@ new #[Title('Recurring journal entry')] class extends Component {
             <tbody class="divide-y divide-border">
                 @foreach ($recurring->lines as $line)
                     <tr>
-                        <td class="px-4 py-2">{{ optional($line->account)->code }} — {{ optional($line->account)->name }}</td>
+                        <td class="px-4 py-2">{{ optional($line->account)->code }} — {{ optional($line->account)->displayName() }}</td>
                         <td class="px-4 py-2 text-muted-foreground">{{ $line->memo }}</td>
                         <td class="px-4 py-2 text-right font-mono">{{ $line->debit_cents > 0 ? number_format($line->debit_cents / 100, 2) : '' }}</td>
                         <td class="px-4 py-2 text-right font-mono">{{ $line->credit_cents > 0 ? number_format($line->credit_cents / 100, 2) : '' }}</td>
@@ -222,7 +222,7 @@ new #[Title('Recurring journal entry')] class extends Component {
             <tbody class="divide-y divide-border">
                 @forelse ($this->generated as $doc)
                     <tr class="hover:bg-muted">
-                        <td class="px-4 py-2 whitespace-nowrap">{{ $doc->entry_date->toDateString() }}</td>
+                        <td class="px-4 py-2 whitespace-nowrap">{{ \App\Support\Locales::displayDate($doc->entry_date) }}</td>
                         <td class="px-4 py-2 font-mono">
                             <a href="{{ route('journal.show', ['company' => $company->slug, 'entry' => $doc->id]) }}" wire:navigate class="underline">{{ $doc->entry_no }}</a>
                         </td>

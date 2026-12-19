@@ -60,7 +60,7 @@ new #[Title('Deposits')] class extends Component {
                 </div>
                 <div class="mt-1 text-sm text-muted-foreground">{{ optional($d->bankAccount)->name }}</div>
                 <div class="mt-3 flex items-end justify-between gap-2">
-                    <div class="text-xs text-muted-foreground">{{ $d->deposit_date->toDateString() }}</div>
+                    <div class="text-xs text-muted-foreground">{{ \App\Support\Locales::displayDate($d->deposit_date) }}</div>
                     <div class="text-right"><div class="font-mono font-semibold">{{ number_format($d->amount_cents / 100, 2) }}</div></div>
                 </div>
             </a>
@@ -84,7 +84,7 @@ new #[Title('Deposits')] class extends Component {
             <tbody class="divide-y divide-border">
                 @forelse ($this->deposits as $d)
                     <tr data-test="deposit-row">
-                        <td class="px-4 py-2 whitespace-nowrap">{{ $d->deposit_date->toDateString() }}</td>
+                        <td class="px-4 py-2 whitespace-nowrap">{{ \App\Support\Locales::displayDate($d->deposit_date) }}</td>
                         <td class="px-4 py-2 font-mono"><a href="{{ route('deposits.show', ['company' => $company->slug, 'deposit' => $d->id]) }}" wire:navigate class="underline">{{ $d->deposit_no }}</a></td>
                         <td class="px-4 py-2 text-muted-foreground">{{ optional($d->bankAccount)->name }}</td>
                         <td class="px-4 py-2 text-muted-foreground">{{ $d->memo }}</td>

@@ -17,18 +17,18 @@ class ReportDatePresets
     public static function options(): array
     {
         return [
-            'custom' => 'Custom',
-            'this_month' => 'This Month',
-            'this_month_to_date' => 'This Month-to-date',
-            'this_fiscal_quarter' => 'This Fiscal Quarter',
-            'this_fiscal_quarter_to_date' => 'This Fiscal Quarter-to-date',
-            'this_fiscal_year' => 'This Fiscal Year',
-            'this_fiscal_year_to_date' => 'This Fiscal Year-to-date',
-            'last_month' => 'Last Month',
-            'last_fiscal_quarter' => 'Last Fiscal Quarter',
-            'last_fiscal_year' => 'Last Fiscal Year',
-            'last_fiscal_year_to_date' => 'Last Fiscal Year-to-date',
-            'all' => 'All',
+            'custom' => __('Custom'),
+            'this_month' => __('This Month'),
+            'this_month_to_date' => __('This Month-to-date'),
+            'this_fiscal_quarter' => __('This Fiscal Quarter'),
+            'this_fiscal_quarter_to_date' => __('This Fiscal Quarter-to-date'),
+            'this_fiscal_year' => __('This Fiscal Year'),
+            'this_fiscal_year_to_date' => __('This Fiscal Year-to-date'),
+            'last_month' => __('Last Month'),
+            'last_fiscal_quarter' => __('Last Fiscal Quarter'),
+            'last_fiscal_year' => __('Last Fiscal Year'),
+            'last_fiscal_year_to_date' => __('Last Fiscal Year-to-date'),
+            'all' => __('All'),
         ];
     }
 

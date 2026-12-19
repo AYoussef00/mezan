@@ -74,7 +74,7 @@ new #[Title('Deposit')] class extends Component {
         <div>
             <flux:heading size="xl" level="1">{{ __('Deposit') }} {{ $deposit->deposit_no }}</flux:heading>
             <flux:subheading>
-                {{ $deposit->deposit_date->toDateString() }} &middot;
+                {{ \App\Support\Locales::displayDate($deposit->deposit_date) }} &middot;
                 {{ $deposit->bankAccount->displayName() }}
             </flux:subheading>
             <div class="mt-2 hidden items-center gap-2 lg:flex">
@@ -144,7 +144,7 @@ new #[Title('Deposit')] class extends Component {
                                     {{ optional($line->customerReceipt)->receipt_no }}
                                 </a>
                             @else
-                                {{ optional($line->account)->code }} — {{ optional($line->account)->name }}
+                                {{ optional($line->account)->code }} — {{ optional($line->account)->displayName() }}
                             @endif
                         </td>
                         <td class="px-4 py-2 text-muted-foreground">{{ $line->description }}</td>

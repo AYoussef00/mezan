@@ -103,13 +103,13 @@ new class extends Component {
     @else
         <ol class="space-y-3">
             @foreach ($entries as $entry)
-                <li class="flex items-start gap-3 border-l-2 border-zinc-200 pl-3 dark:border-zinc-700">
+                <li class="flex items-start gap-3 border-s-2 border-zinc-200 ps-3 dark:border-zinc-700">
                     <div class="min-w-0 flex-1">
                         <div class="flex flex-wrap items-baseline gap-2">
                             <flux:badge color="zinc" size="sm">#{{ $entry->sequence }}</flux:badge>
                             <span class="font-medium">{{ $entry->action->value }}</span>
                             <span class="text-xs text-zinc-500">
-                                {{ $entry->recorded_at->toDayDateTimeString() }}
+                                {{ \App\Support\Locales::displayDate($entry->recorded_at) }} {{ $entry->recorded_at->timezone($company->timezone ?: config('app.timezone'))->format('H:i') }}
                             </span>
                         </div>
                         <div class="mt-1 text-sm text-zinc-600 dark:text-zinc-400">

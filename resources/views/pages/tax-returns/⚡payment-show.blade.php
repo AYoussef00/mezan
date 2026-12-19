@@ -58,7 +58,7 @@ new #[Title('Tax payment')] class extends Component {
             <flux:subheading>
                 <a href="{{ route('tax-returns.show', ['company' => $company->slug, 'tax_return' => $taxReturn->id]) }}" wire:navigate class="underline">{{ $taxReturn->tax_return_no }}</a>
                 &middot; {{ $taxReturn->taxAgency->name }}
-                &middot; {{ $payment->payment_date->toDateString() }}
+                &middot; {{ \App\Support\Locales::displayDate($payment->payment_date) }}
             </flux:subheading>
             <div class="mt-2 flex flex-wrap items-center gap-2">
                 @switch($payment->status->value)

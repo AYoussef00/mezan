@@ -1013,7 +1013,7 @@ new #[Title('Chart of Accounts')] class extends Component {
                                     $ledgerUrl = route('reports.general-ledger', ['company' => $company->slug, 'account' => $account->id]);
                                 @endphp
                                 <tr class="@if(! $account->is_active) opacity-50 @endif" data-test="account-row">
-                                    <td class="px-4 py-2 font-mono" @if ($depth > 0) style="padding-left: {{ 1 + $depth * 1.25 }}rem" @endif>
+                                    <td class="px-4 py-2 font-mono" @if ($depth > 0) style="padding-inline-start: {{ 1 + $depth * 1.25 }}rem" @endif>
                                         <a href="{{ $ledgerUrl }}" wire:navigate class="hover:underline" title="{{ __('View ledger') }}" data-test="account-ledger-link">{{ $account->code }}</a>
                                     </td>
                                     <td class="px-4 py-2">

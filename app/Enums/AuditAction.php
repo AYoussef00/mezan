@@ -10,6 +10,10 @@ enum AuditAction: string
 
     case PeriodLockChanged = 'period.lock_changed';
     case PeriodLockOverridden = 'period.lock_overridden';
+    case PeriodClosed = 'period.closed';
+    case PeriodReopened = 'period.reopened';
+    case FiscalYearClosed = 'fiscal_year.closed';
+    case FiscalYearReopened = 'fiscal_year.reopened';
 
     case InvoiceCreated = 'invoice.created';
     case InvoiceUpdated = 'invoice.updated';

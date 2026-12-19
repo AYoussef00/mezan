@@ -122,20 +122,71 @@ new #[Title('ZATCA e-invoicing')] class extends Component {
             $secret = (string) ($result['secret'] ?? '');
             $certificate = $token !== '' ? base64_decode($token, true) : false;
 
-            $settings->merge([
+            $state = [
                 'compliance_csid' => $token !== '' ? $token : null,
                 'compliance_secret' => $secret !== '' ? $secret : null,
                 'certificate' => is_string($certificate) && $certificate !== '' ? $certificate : null,
-                // For simulation onboarding, compliance CSID is also used to report
-                // until a production CSID is issued via the compliance checks flow.
-                'csid' => $token !== '' ? $token : null,
-                'secret' => $secret !== '' ? $secret : null,
                 'compliance_request_id' => $result['request_id'] ?? null,
-            ]);
+            ];
+
+            // Simulation reports with the compliance certificate. Production
+            // keeps that certificate for compliance checks until the production CSID is issued.
+            if ($settings->environment() !== ZatcaEnvironment::Production) {
+                $state['csid'] = $token !== '' ? $token : null;
+                $state['secret'] = $secret !== '' ? $secret : null;
+            }
+
+            $settings->merge($state);
 
             $this->otp = '';
             $this->company->refresh();
             $this->lastSuccess = __('The certificate is saved. Individual invoices are reported after posting. Company invoices are cleared before they are delivered.');
+            $this->lastError = null;
+        } catch (\Throwable $e) {
+            $this->lastError = $e->getMessage();
+            $this->lastSuccess = null;
+        }
+    }
+
+    public function requestProductionCsid(FatooraClientFactory $clients): void
+    {
+        $settings = ZatcaCompanySettings::for($this->company->fresh());
+
+        if ($settings->environment() !== ZatcaEnvironment::Production) {
+            $this->lastError = __('Production certificate requests are only available in the production environment.');
+            $this->lastSuccess = null;
+
+            return;
+        }
+
+        $csid = $settings->complianceCsid();
+        $secret = $settings->complianceSecret();
+        $requestId = (string) data_get($settings->all(), 'compliance_request_id', '');
+
+        if ($csid === null || $secret === null || $requestId === '') {
+            $this->lastError = __('Issue the compliance certificate before requesting the production certificate.');
+            $this->lastSuccess = null;
+
+            return;
+        }
+
+        try {
+            $result = $clients->make($settings->environment())->requestProductionCsid($csid, $secret, $requestId);
+            $token = (string) ($result['binarySecurityToken'] ?? '');
+            $productionSecret = (string) ($result['secret'] ?? '');
+            $certificate = $token !== '' ? base64_decode($token, true) : false;
+
+            $settings->merge([
+                'csid' => $token !== '' ? $token : null,
+                'secret' => $productionSecret !== '' ? $productionSecret : null,
+                'certificate' => is_string($certificate) && $certificate !== '' ? $certificate : $settings->certificatePem(),
+                'production_request_id' => $result['request_id'] ?? null,
+                'enabled' => true,
+            ]);
+
+            $this->enabled = true;
+            $this->company->refresh();
+            $this->lastSuccess = __('The production certificate is saved. Company invoices are cleared before they are delivered.');
             $this->lastError = null;
         } catch (\Throwable $e) {
             $this->lastError = $e->getMessage();
@@ -271,6 +322,9 @@ new #[Title('ZATCA e-invoicing')] class extends Component {
                             @if ($hasCsr)
                                 <flux:input wire:model="otp" :label="__('Fatoora verification code')" autocomplete="one-time-code" data-test="zatca-otp" />
                                 <flux:button wire:click="requestComplianceCsid" variant="primary" data-test="zatca-request-csid">{{ __('Issue the certificate') }}</flux:button>
+                            @endif
+                            @if ($environment === 'production' && $settings->hasComplianceCredentials() && ! $settings->hasProductionCredentials())
+                                <flux:button wire:click="requestProductionCsid" variant="primary" data-test="zatca-request-production-csid">{{ __('Request the production certificate') }}</flux:button>
                             @endif
                         </div>
                     </li>

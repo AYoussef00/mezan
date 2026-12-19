@@ -61,7 +61,7 @@ new #[Title('Payment')] class extends Component {
             <flux:heading size="xl" level="1">{{ __('Payment') }} {{ $payment->payment_no }}</flux:heading>
             <flux:subheading>
                 {{ $payment->contact->display_name }} &middot;
-                {{ $payment->payment_date->toDateString() }} &middot;
+                {{ \App\Support\Locales::displayDate($payment->payment_date) }} &middot;
                 {{ __('From') }} {{ $payment->paidFromAccount->displayName() }}
             </flux:subheading>
             <div class="mt-2 hidden items-center gap-2 lg:flex">

@@ -148,9 +148,9 @@ new #[Title('Estimate')] class extends Component {
             <flux:heading size="xl" level="1">{{ __('Estimate') }} {{ $estimate->estimate_no }}</flux:heading>
             <flux:subheading>
                 {{ $estimate->contact->display_name }} &middot;
-                {{ $estimate->estimate_date->toDateString() }}
+                {{ \App\Support\Locales::displayDate($estimate->estimate_date) }}
                 @if ($estimate->expires_on)
-                    &middot; {{ __('Expires') }} {{ $estimate->expires_on->toDateString() }}
+                    &middot; {{ __('Expires') }} {{ \App\Support\Locales::displayDate($estimate->expires_on) }}
                 @endif
             </flux:subheading>
             <div class="mt-2 hidden items-center gap-2 lg:flex">
@@ -248,10 +248,10 @@ new #[Title('Estimate')] class extends Component {
                         <td class="px-4 py-2">
                             {{ $line->description }}
                             @if ($line->service_date)
-                                <div class="text-xs text-muted-foreground">{{ __('Service date') }}: {{ $line->service_date->toDateString() }}</div>
+                                <div class="text-xs text-muted-foreground">{{ __('Service date') }}: {{ \App\Support\Locales::displayDate($line->service_date) }}</div>
                             @endif
                         </td>
-                        <td class="px-4 py-2 text-muted-foreground">{{ optional($line->account)->code }} — {{ optional($line->account)->name }}</td>
+                        <td class="px-4 py-2 text-muted-foreground">{{ optional($line->account)->code }} — {{ optional($line->account)->displayName() }}</td>
                         <td class="px-4 py-2 text-right">{{ rtrim(rtrim((string) $line->quantity, '0'), '.') }}</td>
                         <td class="px-4 py-2 text-right font-mono">
                             {{ number_format($line->unit_price_cents / 100, 2) }}

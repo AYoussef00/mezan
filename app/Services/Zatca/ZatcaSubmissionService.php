@@ -44,11 +44,34 @@ final class ZatcaSubmissionService
             return $this->mark($invoice, ZatcaSubmissionStatus::Skipped, ['reason' => 'missing_vat_or_seller']);
         }
 
+        if (in_array($invoice->zatca_status, [ZatcaSubmissionStatus::Reported, ZatcaSubmissionStatus::Cleared], true)) {
+            return $invoice;
+        }
+
+        if ($this->canRetryStoredSubmission($invoice, $settings)) {
+            $docType = $invoice->zatca_document_type ?? $this->types->resolve($invoice);
+
+            return $docType->isStandard()
+                ? $this->clear($invoice, $settings)
+                : $this->report($invoice, $settings);
+        }
+
         $docType = $this->types->resolve($invoice);
         $uuid = (string) ($invoice->uuid ?: Str::uuid());
         $invoice->forceFill(['uuid' => $uuid])->save();
 
-        $icv = $settings->nextIcv();
+        $submitting = $settings->isReadyForReporting();
+        if ($submitting) {
+            $reserved = $settings->reserveChain('invoice:'.$invoice->id);
+            if ($reserved === null) {
+                return $this->mark($invoice, ZatcaSubmissionStatus::Queued, [
+                    'reason' => 'previous_invoice_awaiting_zatca',
+                ]);
+            }
+            $icv = $reserved;
+        } else {
+            $icv = $settings->nextIcv();
+        }
         $previousHash = $settings->previousInvoiceHash();
 
         $unsignedXml = $this->ubl->build($invoice, $settings, $docType, $icv, $previousHash);
@@ -126,11 +149,6 @@ final class ZatcaSubmissionService
             'zatca_xml_path' => $xmlPath,
         ])->save();
 
-        $settings->advanceHashChain(
-            $icv,
-            $this->hashes->previousInvoiceHashFromDigest($rawDigest),
-        );
-
         if (! $settings->isReadyForReporting() || $signatureValue === null) {
             return $this->mark($invoice->fresh(), ZatcaSubmissionStatus::LocalOnly, [
                 'reason' => $signatureValue === null ? 'unsigned_local_qr' : 'credentials_not_configured',
@@ -160,11 +178,34 @@ final class ZatcaSubmissionService
             return $this->markCreditMemo($memo, ZatcaSubmissionStatus::Skipped, ['reason' => 'missing_vat_or_seller']);
         }
 
+        if (in_array($memo->zatca_status, [ZatcaSubmissionStatus::Reported, ZatcaSubmissionStatus::Cleared], true)) {
+            return $memo;
+        }
+
+        if ($this->canRetryStoredSubmission($memo, $settings)) {
+            $docType = $memo->zatca_document_type ?? $this->types->resolveCreditMemo($memo);
+
+            return $docType->isStandard()
+                ? $this->clearCreditMemo($memo, $settings)
+                : $this->reportCreditMemo($memo, $settings);
+        }
+
         $docType = $this->types->resolveCreditMemo($memo);
         $uuid = (string) ($memo->uuid ?: Str::uuid());
         $memo->forceFill(['uuid' => $uuid])->save();
 
-        $icv = $settings->nextIcv();
+        $submitting = $settings->isReadyForReporting();
+        if ($submitting) {
+            $reserved = $settings->reserveChain('credit-memo:'.$memo->id);
+            if ($reserved === null) {
+                return $this->markCreditMemo($memo, ZatcaSubmissionStatus::Queued, [
+                    'reason' => 'previous_invoice_awaiting_zatca',
+                ]);
+            }
+            $icv = $reserved;
+        } else {
+            $icv = $settings->nextIcv();
+        }
         $previousHash = $settings->previousInvoiceHash();
 
         $unsignedXml = $this->ubl->buildCreditNote($memo, $settings, $docType, $icv, $previousHash);
@@ -242,11 +283,6 @@ final class ZatcaSubmissionService
             'zatca_xml_path' => $xmlPath,
         ])->save();
 
-        $settings->advanceHashChain(
-            $icv,
-            $this->hashes->previousInvoiceHashFromDigest($rawDigest),
-        );
-
         if (! $settings->isReadyForReporting() || $signatureValue === null) {
             return $this->markCreditMemo($memo->fresh(), ZatcaSubmissionStatus::LocalOnly, [
                 'reason' => $signatureValue === null ? 'unsigned_local_qr' : 'credentials_not_configured',
@@ -313,7 +349,7 @@ final class ZatcaSubmissionService
                 }
             }
 
-            return $this->markCreditMemo(
+            $marked = $this->markCreditMemo(
                 $memo,
                 $ok
                     ? ($clearance ? ZatcaSubmissionStatus::Cleared : ZatcaSubmissionStatus::Reported)
@@ -321,6 +357,12 @@ final class ZatcaSubmissionService
                 $result,
                 submitted: $ok,
             );
+
+            if ($ok) {
+                $this->advanceAcceptedChain($settings, (int) $memo->zatca_icv, (string) $memo->zatca_invoice_hash);
+            }
+
+            return $marked;
         } catch (Throwable $e) {
             return $this->markCreditMemo($memo, ZatcaSubmissionStatus::Failed, [
                 'reason' => 'exception',
@@ -383,7 +425,7 @@ final class ZatcaSubmissionService
                 }
             }
 
-            return $this->mark(
+            $marked = $this->mark(
                 $invoice,
                 $ok
                     ? ($clearance ? ZatcaSubmissionStatus::Cleared : ZatcaSubmissionStatus::Reported)
@@ -391,12 +433,38 @@ final class ZatcaSubmissionService
                 $result,
                 submitted: $ok,
             );
+
+            if ($ok) {
+                $this->advanceAcceptedChain($settings, (int) $invoice->zatca_icv, (string) $invoice->zatca_invoice_hash);
+            }
+
+            return $marked;
         } catch (Throwable $e) {
             return $this->mark($invoice, ZatcaSubmissionStatus::Failed, [
                 'reason' => 'exception',
                 'message' => $e->getMessage(),
             ]);
         }
+    }
+
+    private function canRetryStoredSubmission(Invoice|CreditMemo $document, ZatcaCompanySettings $settings): bool
+    {
+        return $settings->isReadyForReporting()
+            && in_array($document->zatca_status, [ZatcaSubmissionStatus::Failed, ZatcaSubmissionStatus::Queued], true)
+            && filled($document->zatca_xml_path)
+            && filled($document->zatca_invoice_hash)
+            && filled($document->uuid)
+            && (int) $document->zatca_icv > 0;
+    }
+
+    private function advanceAcceptedChain(ZatcaCompanySettings $settings, int $icv, string $invoiceHash): void
+    {
+        $raw = base64_decode($invoiceHash, true);
+        if (! is_string($raw) || $raw === '' || $icv < 1) {
+            return;
+        }
+
+        $settings->advanceHashChain($icv, $this->hashes->previousInvoiceHashFromDigest($raw));
     }
 
     /**

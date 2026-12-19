@@ -2,6 +2,7 @@
 
 namespace App\Services\Reporting;
 
+use App\Enums\CostingMethod;
 use App\Models\Company;
 use App\Models\Item;
 use Illuminate\Support\Collection;
@@ -9,8 +10,8 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Pure read service for Inventory reports. Stock status reads the cached
- * quantities on inventory items; valuation reads the remaining FIFO layers
- * (the authoritative current inventory value).
+ * quantities on inventory items. Valuation follows the company's costing
+ * method: remaining FIFO layers, or the weighted-average quantity and cost.
  *
  * Valuation is "as of now" — historical point-in-time valuation would require
  * replaying stock movements with FIFO-layer reconstruction and is deferred.
@@ -49,28 +50,37 @@ class InventoryReportBuilder
     }
 
     /**
-     * Current inventory valuation per item, from remaining FIFO layers.
+     * Current inventory valuation per item, using the company's costing method.
      *
      * @return array{rows: Collection<int, array{item_id: int, name: string, sku: ?string, qty: float, avg_cost_cents: int, value_cents: int}>, total_value_cents: int}
      */
     public function valuationSummary(Company $company): array
     {
-        $layers = DB::table('stock_layers')
-            ->where('company_id', $company->id)
-            ->groupBy('item_id')
-            ->selectRaw('item_id, SUM(qty_remaining) as qty, SUM(qty_remaining * unit_cost_cents) as value')
-            ->get()
-            ->keyBy('item_id');
+        $fifo = $company->costing_method === CostingMethod::Fifo;
+
+        $layers = $fifo
+            ? DB::table('stock_layers')
+                ->where('company_id', $company->id)
+                ->groupBy('item_id')
+                ->selectRaw('item_id, SUM(qty_remaining) as qty, SUM(qty_remaining * unit_cost_cents) as value')
+                ->get()
+                ->keyBy('item_id')
+            : collect();
 
         $rows = Item::query()
             ->where('company_id', $company->id)
             ->where('track_inventory', true)
             ->orderBy('name')
             ->get()
-            ->map(function (Item $item) use ($layers): array {
-                $layer = $layers->get($item->id);
-                $qty = (float) ($layer->qty ?? 0);
-                $value = (int) round((float) ($layer->value ?? 0));
+            ->map(function (Item $item) use ($layers, $fifo): array {
+                if ($fifo) {
+                    $layer = $layers->get($item->id);
+                    $qty = (float) ($layer->qty ?? 0);
+                    $value = (int) round((float) ($layer->value ?? 0));
+                } else {
+                    $qty = (float) $item->qty_on_hand_cached;
+                    $value = (int) round($qty * (int) $item->unit_cost_cents_cached);
+                }
 
                 return [
                     'item_id' => $item->id,

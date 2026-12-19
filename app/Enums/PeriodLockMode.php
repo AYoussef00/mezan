@@ -3,15 +3,15 @@
 namespace App\Enums;
 
 /**
- * How the company lock date treats a posting dated on or before it — the two
- * "close the books" behaviours QuickBooks offers.
+ * How a closed period treats posting. Both stored values refuse the posting.
+ * Warn remains readable for companies saved before the lock became strict.
  */
 enum PeriodLockMode: string
 {
-    /** Refuse the posting; Owners and Admins may override it with their password. */
+    /** Refuse the posting. Reopen the period or move the lock date to post again. */
     case Block = 'block';
 
-    /** Ask the user to confirm, then let the posting through. */
+    /** Legacy value. Posting is refused the same way as Block. */
     case Warn = 'warn';
 
     public function label(): string
@@ -25,8 +25,8 @@ enum PeriodLockMode: string
     public function description(): string
     {
         return match ($this) {
-            self::Block => __('Refuse changes on or before the lock date. Owners and Admins can override one transaction at a time with their password.'),
-            self::Warn => __('Show a warning and let the user continue after confirming.'),
+            self::Block => __('Refuse posting, editing, or voiding on or before the lock date. Reopen the period or the fiscal year to post again.'),
+            self::Warn => __('Refuse posting on or before the lock date. A confirmation no longer opens the period.'),
         };
     }
 }

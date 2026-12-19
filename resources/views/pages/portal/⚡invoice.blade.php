@@ -28,9 +28,9 @@ new #[Layout('layouts.portal')] #[Title('Invoice')] class extends Component
         <div>
             <flux:heading size="xl" level="1">{{ __('Invoice :no', ['no' => $invoice->invoice_no]) }}</flux:heading>
             <flux:subheading>
-                {{ __('Issued :date', ['date' => $invoice->invoice_date?->toDateString()]) }}
+                {{ __('Issued :date', ['date' => \App\Support\Locales::displayDate($invoice->invoice_date)]) }}
                 @if ($invoice->due_date)
-                    · {{ __('Due :date', ['date' => $invoice->due_date->toDateString()]) }}
+                    · {{ __('Due :date', ['date' => \App\Support\Locales::displayDate($invoice->due_date)]) }}
                 @endif
             </flux:subheading>
         </div>
@@ -100,7 +100,7 @@ new #[Layout('layouts.portal')] #[Title('Invoice')] class extends Component
                     @foreach ($schedule as $row)
                         <tr>
                             <td class="px-4 py-2">{{ $row['request']->label }}</td>
-                            <td class="px-4 py-2 text-muted-foreground">{{ $row['request']->due_date?->toDateString() }}</td>
+                            <td class="px-4 py-2 text-muted-foreground">{{ \App\Support\Locales::displayDate($row['request']->due_date) }}</td>
                             <td class="px-4 py-2 text-right font-mono">{{ number_format($row['request']->amount_cents / 100, 2) }}</td>
                             <td class="px-4 py-2 text-right text-muted-foreground">{{ $row['status']->label() }}</td>
                         </tr>

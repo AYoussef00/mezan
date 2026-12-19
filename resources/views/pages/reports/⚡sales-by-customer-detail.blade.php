@@ -107,7 +107,7 @@ new #[Title('Sales by Customer (Detail)')] class extends Component {
 <section class="w-full">
     <x-reports.control-bar
         :title="__('Sales by Customer (Detail)')"
-        :subtitle="$company->name.' · '.$startDate.' '.__('to').' '.$endDate"
+        :subtitle="$company->name.' · '.\App\Support\Locales::displayDate($startDate).' '.__('to').' '.\App\Support\Locales::displayDate($endDate)"
         mode="range"
         :exports="['csv']"
         :exports-disabled="$this->rows->isEmpty()"
@@ -130,7 +130,7 @@ new #[Title('Sales by Customer (Detail)')] class extends Component {
                     </tr>
                     @foreach ($docs as $doc)
                         <tr data-test="sales-detail-row">
-                            <td class="px-4 py-2 whitespace-nowrap">{{ $doc['date'] }}</td>
+                            <td class="px-4 py-2 whitespace-nowrap">{{ \App\Support\Locales::displayDate($doc['date']) }}</td>
                             <td class="px-4 py-2 text-muted-foreground">{{ $doc['type'] }}</td>
                             <td class="px-4 py-2 font-mono">{{ $doc['no'] }}</td>
                             <td class="px-4 py-2 text-right font-mono">{{ number_format($doc['amount_cents'] / 100, 2) }}</td>

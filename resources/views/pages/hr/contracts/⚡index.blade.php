@@ -191,7 +191,7 @@ new #[Title('Contracts')] class extends Component {
                         <td class="px-4 py-2">{{ $contract->contract_type->label() }}</td>
                         <td class="px-4 py-2 tabular-nums">{{ $this->money($contract->salary_cents) }} {{ $contract->currency }}</td>
                         <td class="px-4 py-2 tabular-nums font-medium">{{ $this->money($contract->monthlyTotalCents()) }} {{ $contract->currency }}</td>
-                        <td class="px-4 py-2">{{ $contract->starts_on->toDateString() }}</td>
+                        <td class="px-4 py-2">{{ \App\Support\Locales::formatDate($contract->starts_on, $company->jurisdiction->shortDateFormat()) }}</td>
                         <td class="px-4 py-2">{{ $contract->is_active ? __('Active') : __('Inactive') }}</td>
                     </tr>
                 @empty

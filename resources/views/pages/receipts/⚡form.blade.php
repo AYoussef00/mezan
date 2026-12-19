@@ -608,7 +608,7 @@ new #[Title('Receive payment')] class extends Component {
                 <flux:select.option value="">{{ __('Recent invoices…') }}</flux:select.option>
                 @foreach ($this->recentInvoices as $inv)
                     <flux:select.option :value="$inv->id">
-                        {{ $inv->invoice_no }} — {{ $inv->contact?->display_name }} ({{ $inv->invoice_date->toDateString() }})
+                        {{ $inv->invoice_no }} — {{ $inv->contact?->display_name }} ({{ \App\Support\Locales::displayDate($inv->invoice_date) }})
                     </flux:select.option>
                 @endforeach
             </flux:select>
@@ -709,7 +709,7 @@ new #[Title('Receive payment')] class extends Component {
                             @foreach ($applyTable as $i => $row)
                                 <tr wire:key="apply-{{ $row['invoice_id'] }}" data-test="apply-row">
                                     <td class="px-3 py-2 font-mono">{{ $row['invoice_no'] }}</td>
-                                    <td class="px-3 py-2">{{ $row['due_date'] }}</td>
+                                    <td class="px-3 py-2">{{ \App\Support\Locales::displayDate($row['due_date']) }}</td>
                                     <td class="px-3 py-2 text-right font-mono">{{ number_format($row['balance'] / 100, 2) }}</td>
                                     <td class="px-3 py-2">
                                         <x-amount-input model="applyTable.{{ $i }}.apply" class="text-right" data-test="apply-input" />

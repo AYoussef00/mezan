@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html>
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" dir="{{ \App\Support\Locales::dir() }}">
 <head>
     <meta charset="utf-8">
     @php use App\Support\Tax\LineTaxBreakdown; @endphp
@@ -125,6 +125,7 @@
         .regs { margin-top: 16px; font-size: 9px; color: #555555; }
         .logo { max-height: 48px; max-width: 180px; margin-bottom: 8px; }
     </style>
+    @include('pdf.partials.rtl')
 </head>
 <body>
     @php

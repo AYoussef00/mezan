@@ -110,7 +110,7 @@ new #[Title('Vendor credit')] class extends Component {
             <flux:heading size="xl" level="1">{{ __('Vendor credit') }} {{ $vendorCredit->vendor_credit_no }}</flux:heading>
             <flux:subheading>
                 {{ $vendorCredit->contact->display_name }} &middot;
-                {{ $vendorCredit->vendor_credit_date->toDateString() }}
+                {{ \App\Support\Locales::displayDate($vendorCredit->vendor_credit_date) }}
             </flux:subheading>
             <div class="mt-2 hidden items-center gap-2 lg:flex">
                 @switch($vendorCredit->status->value)
@@ -179,7 +179,7 @@ new #[Title('Vendor credit')] class extends Component {
                 @foreach ($vendorCredit->lines as $line)
                     <tr>
                         <td class="px-4 py-2">{{ $line->description }}</td>
-                        <td class="px-4 py-2 text-muted-foreground">{{ optional($line->account)->code }} — {{ optional($line->account)->name }}</td>
+                        <td class="px-4 py-2 text-muted-foreground">{{ optional($line->account)->code }} — {{ optional($line->account)->displayName() }}</td>
                         <td class="px-4 py-2 text-right">{{ rtrim(rtrim((string) $line->quantity, '0'), '.') }}</td>
                         <td class="px-4 py-2 text-right font-mono">{{ number_format($line->unit_price_cents / 100, 2) }}</td>
                         <td class="px-4 py-2 text-muted-foreground">

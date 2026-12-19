@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html>
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" dir="{{ \App\Support\Locales::dir() }}">
 <head>
     <meta charset="utf-8">
     <title>{{ __('Statement') }} — {{ $contact->qualifiedName() }} — {{ $company->name }}</title>
@@ -36,6 +36,7 @@
         .footer .taxno { font-size: 10px; }
         .footer .message { margin-top: 6px; color: #4b5563; white-space: pre-line; }
     </style>
+    @include('pdf.partials.rtl')
 </head>
 <body>
     @php

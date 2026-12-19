@@ -318,10 +318,10 @@ new #[Title('Unattributed AR')] class extends Component
                 @forelse ($this->lines as $line)
                     <tr data-test="unattributed-row">
                         <td class="px-4 py-2"><flux:checkbox wire:model.live="selected.{{ $line->id }}" data-test="line-check" /></td>
-                        <td class="px-4 py-2 whitespace-nowrap">{{ \Illuminate\Support\Carbon::parse($line->entry_date)->toDateString() }}</td>
+                        <td class="px-4 py-2 whitespace-nowrap">{{ \App\Support\Locales::displayDate($line->entry_date) }}</td>
                         <td class="px-4 py-2">{{ $this->sourceLabel($line->source_type) }}</td>
                         <td class="px-4 py-2 font-mono text-xs">{{ $line->entry_no }}</td>
-                        <td class="px-4 py-2 text-muted-foreground">{{ \Illuminate\Support\Str::limit($line->entry_memo ?? $line->line_memo ?? '', 60) }}</td>
+                        <td class="px-4 py-2 text-muted-foreground">{{ \Illuminate\Support\Str::limit(\App\Support\Locales::memo($line->entry_memo ?? $line->line_memo ?? ''), 60) }}</td>
                         <td class="px-4 py-2 text-right font-mono">{{ $line->debit_cents ? number_format($line->debit_cents / 100, 2) : '' }}</td>
                         <td class="px-4 py-2 text-right font-mono">{{ $line->credit_cents ? number_format($line->credit_cents / 100, 2) : '' }}</td>
                     </tr>

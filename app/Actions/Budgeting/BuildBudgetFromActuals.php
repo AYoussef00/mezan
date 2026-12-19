@@ -50,6 +50,7 @@ final class BuildBudgetFromActuals
                     $monthEnd,
                     $classId,
                     $locationId,
+                    excludeClosing: true,
                 );
             }
 

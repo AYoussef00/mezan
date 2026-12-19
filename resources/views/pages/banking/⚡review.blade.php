@@ -746,7 +746,7 @@ new #[Title('For Review')] class extends Component {
                         <tr data-test="transfer-pair" wire:key="xfer-{{ $pair['out']->id }}-{{ $pair['in']->id }}">
                             <td class="px-4 py-2">
                                 {{ $pair['out']->account?->displayName() }} → {{ $pair['in']->account?->displayName() }}
-                                <span class="text-muted-foreground">· {{ $pair['out']->txn_date?->toDateString() }}</span>
+                                <span class="text-muted-foreground">· {{ \App\Support\Locales::displayDate($pair['out']->txn_date) }}</span>
                             </td>
                             <td class="px-4 py-2 text-right font-mono">{{ number_format(abs($pair['out']->amount_cents) / 100, 2) }}</td>
                             <td class="px-4 py-2 text-right">
@@ -825,7 +825,7 @@ new #[Title('For Review')] class extends Component {
                     @endphp
                     <tr data-test="review-row" wire:key="line-{{ $line->id }}" data-state="{{ $suggested ? 'suggested' : 'unmatched' }}">
                         <td class="px-3 py-2"><flux:checkbox wire:model.live="selected" value="{{ $line->id }}" data-test="review-select" /></td>
-                        <td class="px-3 py-2 whitespace-nowrap">{{ $line->txn_date?->toDateString() }}</td>
+                        <td class="px-3 py-2 whitespace-nowrap">{{ \App\Support\Locales::displayDate($line->txn_date) }}</td>
                         <td class="px-3 py-2 text-muted-foreground">{{ $line->account?->code }}</td>
                         <td class="px-3 py-2">{{ $line->description }}</td>
                         <td class="px-3 py-2 text-right font-mono {{ $line->amount_cents < 0 ? 'text-red-600 dark:text-red-500' : 'text-green-600 dark:text-green-500' }}">
@@ -1009,7 +1009,7 @@ new #[Title('For Review')] class extends Component {
                                         <span class="text-muted-foreground">{{ __('Bill') }}</span>
                                     @endif
                                 </td>
-                                <td class="px-3 py-2 whitespace-nowrap text-muted-foreground">{{ $row['due_date'] }}</td>
+                                <td class="px-3 py-2 whitespace-nowrap text-muted-foreground">{{ \App\Support\Locales::displayDate($row['due_date']) }}</td>
                                 <td class="px-3 py-2 text-right font-mono">{{ number_format($row['balance'] / 100, 2) }}</td>
                                 <td class="px-3 py-2 text-right">
                                     <x-amount-input model="payBillsRows.{{ $i }}.apply" modifiers=".live.debounce.300ms" size="sm" placeholder="0.00" class="ml-auto w-32 text-right" data-test="pay-bills-apply" />

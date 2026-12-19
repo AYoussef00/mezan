@@ -219,7 +219,9 @@ new #[Title('Vendor credit')] class extends Component
             $item = Item::find($value);
 
             if ($item) {
-                $this->lines[$i]['account_id'] = $item->expense_account_id ?? $item->income_account_id;
+                $this->lines[$i]['account_id'] = $item->track_inventory
+                    ? ($item->inventory_asset_account_id ?? $item->expense_account_id ?? $item->income_account_id)
+                    : ($item->expense_account_id ?? $item->income_account_id);
                 $this->lines[$i]['description'] = $item->description ?? $item->name;
                 $this->lines[$i]['unit_price'] = Money::fromCents((int) $item->default_price_cents)->toDecimalString();
                 [$this->lines[$i]['tax_code_id'], $this->lines[$i]['secondary_tax_code_id']] = TaxCode::defaultsForPurchases($item->default_tax_code_id, $item->default_secondary_tax_code_id);

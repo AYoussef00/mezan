@@ -220,7 +220,7 @@ new #[Title('Donation receipt')] class extends Component {
                 </div>
                 <div>
                     <div class="text-muted-foreground">{{ __('Gift date') }}</div>
-                    <div>{{ $donation->donation_date?->format('M j, Y') }}</div>
+                    <div>{{ \App\Support\Locales::displayDate($donation->donation_date) }}</div>
                 </div>
                 <div>
                     <div class="text-muted-foreground">{{ __('Fair market value') }}</div>

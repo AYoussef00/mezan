@@ -28,6 +28,8 @@ class SaudiDefaults implements CompanyDefaults
             ['code' => '2100', 'name' => 'Credit Card', 'subtype' => AccountSubtype::CreditCard],
             ['code' => '2200', 'name' => 'VAT Payable', 'subtype' => AccountSubtype::TaxPayable, 'is_system' => true],
             ['code' => '2300', 'name' => 'Employee Reimbursements Payable', 'subtype' => AccountSubtype::CurrentLiability, 'is_system' => true],
+            ['code' => '2310', 'name' => 'GOSI Payable', 'subtype' => AccountSubtype::CurrentLiability],
+            ['code' => '2320', 'name' => 'Net Pay Payable', 'subtype' => AccountSubtype::CurrentLiability],
             ['code' => '2700', 'name' => 'Bank Loan', 'subtype' => AccountSubtype::LongTermLiability, 'description' => 'Principal owing on bank loans. For loan payments, split principal to this account and interest to an interest expense account.'],
 
             // Equity
@@ -54,6 +56,8 @@ class SaudiDefaults implements CompanyDefaults
             ['code' => '6080', 'name' => 'Telephone & Internet', 'subtype' => AccountSubtype::Expense],
             ['code' => '6090', 'name' => 'Travel', 'subtype' => AccountSubtype::Expense],
             ['code' => '6100', 'name' => 'Utilities', 'subtype' => AccountSubtype::Expense],
+            ['code' => '6350', 'name' => 'Salaries and Wages', 'subtype' => AccountSubtype::Expense],
+            ['code' => '6360', 'name' => 'Employer GOSI Expense', 'subtype' => AccountSubtype::Expense],
             ['code' => '6900', 'name' => 'Miscellaneous Expense', 'subtype' => AccountSubtype::OtherExpense],
         ];
     }
@@ -68,7 +72,11 @@ class SaudiDefaults implements CompanyDefaults
             ['code' => '2000', 'name' => 'Accounts Payable', 'subtype' => AccountSubtype::AccountsPayable, 'is_system' => true],
             ['code' => '2200', 'name' => 'VAT Payable', 'subtype' => AccountSubtype::TaxPayable, 'is_system' => true],
             ['code' => '2300', 'name' => 'Employee Reimbursements Payable', 'subtype' => AccountSubtype::CurrentLiability, 'is_system' => true],
+            ['code' => '2310', 'name' => 'GOSI Payable', 'subtype' => AccountSubtype::CurrentLiability],
+            ['code' => '2320', 'name' => 'Net Pay Payable', 'subtype' => AccountSubtype::CurrentLiability],
             ['code' => '3000', 'name' => 'Opening Balance Equity', 'subtype' => AccountSubtype::Equity],
+            ['code' => '6350', 'name' => 'Salaries and Wages', 'subtype' => AccountSubtype::Expense],
+            ['code' => '6360', 'name' => 'Employer GOSI Expense', 'subtype' => AccountSubtype::Expense],
             ['code' => '3900', 'name' => 'Retained Earnings', 'subtype' => AccountSubtype::RetainedEarnings, 'is_system' => true],
             ['code' => '5000', 'name' => 'Cost of Goods Sold', 'subtype' => AccountSubtype::CostOfGoodsSold, 'is_system' => true],
         ];

@@ -658,13 +658,13 @@ new #[Title('Users')] class extends Component {
                         </td>
                         <td class="px-4 py-3 align-top text-muted-foreground">
                             <div>{{ $user->subscriptionPlan?->name ?? '—' }}</div>
-                            <div class="text-xs">{{ $user->subscription_ends_at?->format('Y-m-d') ?? '—' }}</div>
+                            <div class="text-xs">{{ \App\Support\Locales::displayDate($user->subscription_ends_at) }}</div>
                             @if ($user->subscriptionInvoice)
                                 <div class="text-xs">{{ $user->subscriptionInvoice->invoice_no }}</div>
                             @endif
                         </td>
                         <td class="px-4 py-3 align-top text-muted-foreground">
-                            {{ $user->created_at?->timezone(config('app.timezone'))->format('Y-m-d') }}
+                            {{ \App\Support\Locales::displayDate($user->created_at?->timezone(config('app.timezone'))) }}
                         </td>
                         <td class="px-4 py-3 align-top" data-test="user-chat-toggle">
                             @include('pages.admin.partials.user-assistant')

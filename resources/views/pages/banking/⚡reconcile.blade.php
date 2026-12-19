@@ -1032,7 +1032,7 @@ new #[Title('Reconcile')] class extends Component {
                         >
                             <td class="px-3 py-2 whitespace-nowrap">
                                 <a href="{{ route('banking.reconciliations.show', ['company' => $company->slug, 'reconciliation' => $rec->id]) }}" wire:navigate class="underline">
-                                    {{ $rec->statement_date->toDateString() }}
+                                    {{ \App\Support\Locales::displayDate($rec->statement_date) }}
                                 </a>
                             </td>
                             <td class="px-3 py-2 text-right font-mono">{{ number_format($rec->beginning_balance_cents / 100, 2) }}</td>
@@ -1143,7 +1143,7 @@ new #[Title('Reconcile')] class extends Component {
         <div class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted p-3">
             <div class="text-sm">
                 <span class="font-semibold">{{ $rec->account?->code }} — {{ $rec->account?->displayName() }}</span>
-                <span class="ml-3 text-muted-foreground">{{ __('Statement') }} {{ $rec->statement_date->toDateString() }}</span>
+                <span class="ml-3 text-muted-foreground">{{ __('Statement') }} {{ \App\Support\Locales::displayDate($rec->statement_date) }}</span>
                 <span class="ml-3 text-muted-foreground">{{ __('Ending') }} <span class="font-mono">{{ number_format($rec->ending_balance_cents / 100, 2) }}</span></span>
             </div>
             <div class="flex gap-2">
@@ -1209,11 +1209,11 @@ new #[Title('Reconcile')] class extends Component {
                                         @endif
                                     </button>
                                 </td>
-                                <td class="px-3 py-2 whitespace-nowrap">{{ $line->journalEntry->entry_date->toDateString() }}</td>
+                                <td class="px-3 py-2 whitespace-nowrap">{{ \App\Support\Locales::displayDate($line->journalEntry->entry_date) }}</td>
                                 <td class="px-3 py-2 font-mono text-xs">
                                     <a href="{{ route('journal.show', ['company' => $company->slug, 'entry' => $line->journalEntry->id]) }}" wire:navigate class="underline">{{ $line->journalEntry->entry_no }}</a>
                                 </td>
-                                <td class="px-3 py-2 text-muted-foreground">{{ $line->memo ?? $line->journalEntry->memo }}</td>
+                                <td class="px-3 py-2 text-muted-foreground">{{ \App\Support\Locales::memo($line->memo ?? $line->journalEntry->memo) }}</td>
                                 <td class="px-3 py-2 text-muted-foreground">{{ $line->getAttribute('payment_method_label') ?? '—' }}</td>
                                 <td class="px-3 py-2 text-right font-mono whitespace-nowrap">
                                     @if ($line->reconcile_amount_missing)
@@ -1261,11 +1261,11 @@ new #[Title('Reconcile')] class extends Component {
                                         @endif
                                     </button>
                                 </td>
-                                <td class="px-3 py-2 whitespace-nowrap">{{ $line->journalEntry->entry_date->toDateString() }}</td>
+                                <td class="px-3 py-2 whitespace-nowrap">{{ \App\Support\Locales::displayDate($line->journalEntry->entry_date) }}</td>
                                 <td class="px-3 py-2 font-mono text-xs">
                                     <a href="{{ route('journal.show', ['company' => $company->slug, 'entry' => $line->journalEntry->id]) }}" wire:navigate class="underline">{{ $line->journalEntry->entry_no }}</a>
                                 </td>
-                                <td class="px-3 py-2 text-muted-foreground">{{ $line->memo ?? $line->journalEntry->memo }}</td>
+                                <td class="px-3 py-2 text-muted-foreground">{{ \App\Support\Locales::memo($line->memo ?? $line->journalEntry->memo) }}</td>
                                 <td class="px-3 py-2 text-right font-mono whitespace-nowrap">
                                     @if ($line->reconcile_amount_missing)
                                         <flux:icon name="exclamation-triangle" variant="micro" class="inline size-4 text-amber-600" title="{{ __('No :currency amount was recorded for this transaction, so it counts as 0.00 here. Its home value is :amount.', ['currency' => $foreignCurrency, 'amount' => number_format(abs((int) $line->debit_cents - (int) $line->credit_cents) / 100, 2).' '.$company->currency_code]) }}" data-test="missing-account-amount" />

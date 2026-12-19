@@ -153,7 +153,7 @@ new #[Title('Attachment index')] class extends Component {
                             @endif
                         </td>
                         <td class="px-4 py-2 text-muted-foreground">{{ $attachment->uploadedBy?->name ?? '—' }}</td>
-                        <td class="px-4 py-2 text-right whitespace-nowrap">{{ $attachment->created_at?->toDateString() }}</td>
+                        <td class="px-4 py-2 text-right whitespace-nowrap">{{ \App\Support\Locales::displayDate($attachment->created_at) }}</td>
                         <td class="px-4 py-2 text-right font-mono whitespace-nowrap">{{ $attachment->humanSize() }}</td>
                     </tr>
                 @empty

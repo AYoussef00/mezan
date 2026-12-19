@@ -46,6 +46,7 @@ class ReportCatalog
                     ->filter(fn (array $report): bool => match ($report['key']) {
                         'reports.form-1099' => $company->supports(JurisdictionCapability::Form1099),
                         'reports.vat-return' => $company->supports(JurisdictionCapability::VatReturn),
+                        'reports.saudi-vat-return' => $company->supports(JurisdictionCapability::SaudiVatReturn),
                         'reports.statutory-accounts' => $company->supports(JurisdictionCapability::UkStatutoryAccounts),
                         'reports.gifi' => $company->usesGifi(),
                         'reports.t5013' => $company->filesT5013(),
@@ -196,7 +197,7 @@ class ReportCatalog
                 'label' => __('Inventory'),
                 'reports' => [
                     ['key' => 'reports.inventory-stock-status', 'label' => __('Stock Status'), 'description' => __('On-hand quantities and reorder flags for inventory items.'), 'icon' => 'archive-box', 'route' => 'reports.inventory-stock-status', 'companyScoped' => true],
-                    ['key' => 'reports.inventory-valuation', 'label' => __('Inventory Valuation'), 'description' => __('Current inventory value from remaining FIFO cost layers.'), 'icon' => 'cube', 'route' => 'reports.inventory-valuation', 'companyScoped' => true],
+                    ['key' => 'reports.inventory-valuation', 'label' => __('Inventory Valuation'), 'description' => __('Current inventory value using the company costing method.'), 'icon' => 'cube', 'route' => 'reports.inventory-valuation', 'companyScoped' => true],
                 ],
             ],
             [
@@ -204,6 +205,7 @@ class ReportCatalog
                 'reports' => [
                     ['key' => 'reports.sales-tax', 'label' => __('Sales Tax'), 'description' => __('Tax collected and paid, summarized for your sales tax return.'), 'icon' => 'receipt-percent', 'route' => 'reports.sales-tax', 'companyScoped' => true],
                     ['key' => 'reports.vat-return', 'label' => __('VAT Return'), 'description' => __('The nine boxes of your VAT return for a quarter, from your books.'), 'icon' => 'calculator', 'route' => 'reports.vat-return', 'companyScoped' => true],
+                    ['key' => 'reports.saudi-vat-return', 'label' => __('Saudi VAT Return'), 'description' => __('Standard, zero-rated, and exempt supplies, input VAT, and the amount due, from posted documents.'), 'icon' => 'calculator', 'route' => 'reports.saudi-vat-return', 'companyScoped' => true],
                     ['key' => 'tax-returns.index', 'label' => __('Tax Returns'), 'description' => __('Filed and draft sales tax returns and their payments.'), 'icon' => 'document-check', 'route' => 'tax-returns.index', 'companyScoped' => true],
                 ],
             ],

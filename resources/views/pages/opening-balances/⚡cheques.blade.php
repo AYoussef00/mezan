@@ -252,7 +252,7 @@ new #[Title('Outstanding cheques')] class extends Component {
                     @foreach ($this->cheques as $cheque)
                         <tr class="border-t border-zinc-100 dark:border-zinc-800" wire:key="ob-cheque-{{ $cheque->getTable() }}-{{ $cheque->id }}" data-test="ob-cheque-row">
                             <td class="py-1.5 pr-3">{{ $cheque->cheque_no ?? $cheque->document_no }}</td>
-                            <td class="py-1.5 pr-3">{{ ($cheque instanceof \App\Services\OpeningBalances\OpeningBalanceDetail ? $cheque->item_date : $cheque->cheque_date)->toDateString() }}</td>
+                            <td class="py-1.5 pr-3">{{ \App\Support\Locales::displayDate($cheque instanceof \App\Services\OpeningBalances\OpeningBalanceDetail ? $cheque->item_date : $cheque->cheque_date) }}</td>
                             <td class="py-1.5 pr-3">{{ $cheque->payee_name }}</td>
                             <td class="py-1.5 pr-3">{{ $cheque->bankAccount?->displayName() }}</td>
                             <td class="py-1.5 pr-3 text-right tabular-nums">{{ $this->money((int) $cheque->amount_cents) }}</td>
@@ -317,7 +317,7 @@ new #[Title('Outstanding cheques')] class extends Component {
             <flux:select wire:model="f_bank_account_id" :label="__('Bank account')" data-test="ob-cheque-bank">
                 <flux:select.option value="">{{ __('Choose…') }}</flux:select.option>
                 @foreach ($this->banks as $bank)
-                    <flux:select.option value="{{ $bank->id }}">{{ $bank->code }} — {{ $bank->name }}</flux:select.option>
+                    <flux:select.option value="{{ $bank->id }}">{{ $bank->code }} — {{ $bank->displayName() }}</flux:select.option>
                 @endforeach
             </flux:select>
 

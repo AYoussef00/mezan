@@ -130,7 +130,7 @@ new #[Title('Leave requests')] class extends Component {
                     <tr class="border-t border-border" wire:key="hr-leave-{{ $request->id }}">
                         <td class="px-4 py-2">{{ $request->employeeProfile?->contact?->display_name }}</td>
                         <td class="px-4 py-2">{{ $request->leavePolicy?->name }}</td>
-                        <td class="px-4 py-2">{{ $request->starts_on->toDateString() }} → {{ $request->ends_on->toDateString() }}</td>
+                        <td class="px-4 py-2">{{ \App\Support\Locales::formatDate($request->starts_on, $company->jurisdiction->shortDateFormat()) }} – {{ \App\Support\Locales::formatDate($request->ends_on, $company->jurisdiction->shortDateFormat()) }}</td>
                         <td class="px-4 py-2">{{ $request->days }}</td>
                         <td class="px-4 py-2">{{ $request->status->label() }}</td>
                         <td class="px-4 py-2 text-right">

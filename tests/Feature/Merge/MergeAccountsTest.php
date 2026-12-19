@@ -80,11 +80,11 @@ it('moves draft references but rejects the entire account merge after posting', 
     ]);
 
     $item = Item::factory()->create(['expense_account_id' => $loser->id]);
-    $child = mergeTestAccount('6102', 'Software sub (dup)', AccountSubtype::Expense, ['parent_id' => $loser->id]);
     $contact = Contact::factory()->vendor()->create(['default_expense_account_id' => $loser->id]);
 
     if ($posted) {
         app(JournalPoster::class)->post($entry);
+        $child = mergeTestAccount('6102', 'Software sub (dup)', AccountSubtype::Expense, ['parent_id' => $loser->id]);
         $before = PostedLedger::snapshot();
         expect(mergeAccountsGuardMessage($loser, $survivor))->toContain('posted')
             ->and(PostedLedger::snapshot())->toBe($before)
@@ -95,6 +95,7 @@ it('moves draft references but rejects the entire account merge after posting', 
         return;
     }
 
+    $child = mergeTestAccount('6102', 'Software sub (dup)', AccountSubtype::Expense, ['parent_id' => $loser->id]);
     $result = app(MergeAccounts::class)->handle($loser, $survivor);
 
     expect($result->id)->toBe($survivor->id);

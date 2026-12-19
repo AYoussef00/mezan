@@ -1,13 +1,13 @@
 <!DOCTYPE html>
-<html>
+<html lang="{{ $documentLocale ?? 'en' }}" dir="{{ ($documentLocale ?? 'en') === 'ar' ? 'rtl' : 'ltr' }}">
 <head>
     <meta charset="utf-8">
     @php use App\Support\Tax\LineTaxBreakdown; @endphp
     <title>{{ __('Invoice') }} {{ $invoice->invoice_no }} — {{ $company->name }}</title>
     <style>
         @page { margin: 28px 32px 200px 32px; }
-        body { font-family: DejaVu Sans, sans-serif; font-size: 11px; color: #111827; background: #ffffff; }
-        table { border-collapse: collapse; }
+        body { font-family: DejaVu Sans, sans-serif; font-size: 11px; color: #111827; background: #ffffff;@if (($documentLocale ?? 'en') === 'ar') direction: rtl; @endif }
+        table { border-collapse: collapse;@if (($documentLocale ?? 'en') === 'ar') direction: rtl; @endif }
         .full { width: 100%; }
         .top td { vertical-align: top; padding: 0; border: none; }
         .logo { max-width: 120px; }
@@ -29,7 +29,7 @@
         table.lines { width: 100%; margin-top: 14px; }
         table.lines th, table.lines td { border: 1px solid #d1d5db; padding: 5px 6px; vertical-align: top; }
         table.lines thead th { background: #f3f4f6; font-size: 9px; text-transform: uppercase; letter-spacing: 0.02em; text-align: center; }
-        .num { text-align: center; font-family: DejaVu Sans Mono, monospace; }
+        .num { text-align: center; font-family: DejaVu Sans Mono, monospace; direction: ltr; unicode-bidi: isolate; }
         table.totals { width: 100%; }
         table.totals td { border: 1px solid #d1d5db; padding: 4px 8px; font-weight: bold; text-transform: uppercase; font-size: 10px; }
         table.totals td.num { font-weight: normal; text-transform: none; font-family: DejaVu Sans Mono, monospace; text-align: right; }
@@ -46,9 +46,9 @@
         .qr-corner {
             position: fixed;
             left: 0;
+            text-align: left;
             bottom: -100px;
             width: 110px;
-            text-align: left;
         }
         .qr-corner img { display: block; }
         .qr-caption { font-size: 7px; color: #6b7280; margin-top: 2px; }
@@ -103,16 +103,16 @@
         $dateFormat = $company->jurisdiction->shortDateFormat();
         $money = fn (int $cents) => number_format($cents / 100, 2);
         $tagged = fn (int $cents) => ($currencySymbol === '$' ? '$' : $currencySymbol.' ').$money($cents);
-        $printDate = function ($date) use ($dateFormat) {
+        $printDate = function ($date) use ($dateFormat, $company) {
             if ($date === null) {
                 return '—';
             }
 
-            if (app()->getLocale() === 'en') {
-                return \Carbon\CarbonImmutable::parse($date)->format('j/F/Y');
-            }
+            $gregorian = app()->getLocale() === 'en'
+                ? \Carbon\CarbonImmutable::parse($date)->format('j/F/Y')
+                : \App\Support\Locales::formatDate($date, $dateFormat);
 
-            return \App\Support\Locales::formatDate($date, $dateFormat);
+            return \App\Support\Locales::withHijri($gregorian, $date, $company);
         };
         $fmtRate = function (?float $rate): ?string {
             if ($rate === null || abs($rate) < 0.00001) {
@@ -153,12 +153,20 @@
         $isPaid = $invoice->status === \App\Enums\InvoiceStatus::Paid || ($invoice->total_cents > 0 && $invoice->balanceCents() <= 0);
         $beforeVat = (int) $invoice->subtotal_cents - (int) $invoice->document_discount_cents;
         $footerMessage = $style?->footer_message ?: $settings->footer_message;
-        $statusText = $isPaid ? 'PAID' : ($invoice->status?->label() ?? '');
+        $statusText = $isPaid ? __('PAID') : __($invoice->status?->label() ?? '');
         $printCompanyName = filled($company->english_name) ? $company->english_name : $company->name;
+        $rtl = ($documentLocale ?? 'en') === 'ar';
     @endphp
 
     <table class="full top">
         <tr>
+            @if ($rtl)
+            <td style="width: 28%; text-align: left;">
+                @if ($documentLogo)
+                    <img class="logo" src="{{ $documentLogo }}" style="max-height: {{ $logoMaxHeight }}px; max-width: 120px;" alt="{{ $printCompanyName }}">
+                @endif
+            </td>
+            @endif
             <td style="width: 72%;">
                 @if ($settings->show_company_name)
                     <div class="company-name">{{ $printCompanyName }}</div>
@@ -170,11 +178,13 @@
                     <div class="muted">{{ $company->legal_name }}</div>
                 @endif
             </td>
+            @unless ($rtl)
             <td style="width: 28%; text-align: right;">
                 @if ($documentLogo)
                     <img class="logo" src="{{ $documentLogo }}" style="max-height: {{ $logoMaxHeight }}px; max-width: 120px;" alt="{{ $printCompanyName }}">
                 @endif
             </td>
+            @endunless
         </tr>
     </table>
 
@@ -183,6 +193,20 @@
 
     <table class="full top">
         <tr>
+            @if ($rtl)
+            <td style="width: 42%;">
+                <div><strong>{{ __('Date') }}:</strong> {{ $printDate($invoice->invoice_date) }}</div>
+                <div><strong>{{ __('Invoice No') }}:</strong> {{ $invoice->invoice_no }}</div>
+                <div>
+                    <strong>{{ __('Status') }}:</strong>
+                    @if ($isPaid)
+                        <span class="status-box">{{ $statusText }}</span>
+                    @else
+                        <span class="status-plain">{{ $statusText }}</span>
+                    @endif
+                </div>
+            </td>
+            @endif
             <td style="width: 58%;">
                 @if ($settings->show_company_address)
                     @foreach ($companyAddress as $line)
@@ -200,6 +224,7 @@
                 @endif
                 @include('pdf.invoices.partials.tax-numbers')
             </td>
+            @unless ($rtl)
             <td style="width: 42%;">
                 <div><strong>{{ __('Date') }}:</strong> {{ $printDate($invoice->invoice_date) }}</div>
                 <div><strong>{{ __('Invoice No') }}:</strong> {{ $invoice->invoice_no }}</div>
@@ -212,30 +237,19 @@
                     @endif
                 </div>
             </td>
+            @endunless
         </tr>
     </table>
 
     <table class="full" style="margin-top: 12px;">
         <tr>
-            <td style="width: 49%;" class="box">
-                <div class="box-label">{{ __('Bill To') }}</div>
-                @foreach ($billLines as $line)
-                    <div>{{ $line }}</div>
-                @endforeach
-                @if ($shipLines->isNotEmpty())
-                    <div style="margin-top: 6px; font-weight: bold;">{{ __('Ship To') }}</div>
-                    @foreach ($shipLines as $line)
-                        <div>{{ $line }}</div>
-                    @endforeach
-                @endif
-            </td>
-            <td style="width: 2%;"></td>
+            @if ($rtl)
             <td style="width: 49%;" class="box">
                 <div class="box-label">{{ __('INVOICE DETAILS') }}</div>
                 @if (filled($paymentMethod))
                     <div><strong>{{ __('Payment Method') }}:</strong> {{ $paymentMethod }}</div>
                 @endif
-                <div><strong>{{ __('Status') }}:</strong> {{ $isPaid ? 'Paid' : $invoice->status?->label() }}</div>
+                    <div><strong>{{ __('Status') }}:</strong> {{ $isPaid ? __('Paid') : __($invoice->status?->label() ?? '') }}</div>
                 @if ($invoice->ship_date)
                     <div><strong>{{ __('Event Date') }}:</strong> {{ $printDate($invoice->ship_date) }}</div>
                 @else
@@ -260,12 +274,69 @@
                     <div><strong>{{ __('Tracking #') }}:</strong> {{ $invoice->tracking_no }}</div>
                 @endif
             </td>
+            <td style="width: 2%;"></td>
+            @endif
+            <td style="width: 49%;" class="box">
+                <div class="box-label">{{ __('Bill To') }}</div>
+                @foreach ($billLines as $line)
+                    <div>{{ $line }}</div>
+                @endforeach
+                @if ($shipLines->isNotEmpty())
+                    <div style="margin-top: 6px; font-weight: bold;">{{ __('Ship To') }}</div>
+                    @foreach ($shipLines as $line)
+                        <div>{{ $line }}</div>
+                    @endforeach
+                @endif
+            </td>
+            @unless ($rtl)
+            <td style="width: 2%;"></td>
+            <td style="width: 49%;" class="box">
+                <div class="box-label">{{ __('INVOICE DETAILS') }}</div>
+                @if (filled($paymentMethod))
+                    <div><strong>{{ __('Payment Method') }}:</strong> {{ $paymentMethod }}</div>
+                @endif
+                    <div><strong>{{ __('Status') }}:</strong> {{ $isPaid ? __('Paid') : __($invoice->status?->label() ?? '') }}</div>
+                @if ($invoice->ship_date)
+                    <div><strong>{{ __('Event Date') }}:</strong> {{ $printDate($invoice->ship_date) }}</div>
+                @else
+                    <div><strong>{{ __('Due Date') }}:</strong> {{ $printDate($invoice->due_date) }}</div>
+                @endif
+                @if (optional($invoice->terms)->name)
+                    <div><strong>{{ __('Terms') }}:</strong> {{ $invoice->terms->name }}</div>
+                @endif
+                @if (filled($invoice->customer_po))
+                    <div><strong>{{ __('P.O. #') }}:</strong> {{ $invoice->customer_po }}</div>
+                @endif
+                @if (optional($invoice->salesRep)->display_name)
+                    <div><strong>{{ __('Rep') }}:</strong> {{ $invoice->salesRep->display_name }}</div>
+                @endif
+                @if (filled($invoice->ship_via))
+                    <div><strong>{{ __('Ship Via') }}:</strong> {{ $invoice->ship_via }}</div>
+                @endif
+                @if (filled($invoice->fob))
+                    <div><strong>{{ __('F.O.B.') }}:</strong> {{ $invoice->fob }}</div>
+                @endif
+                @if (filled($invoice->tracking_no))
+                    <div><strong>{{ __('Tracking #') }}:</strong> {{ $invoice->tracking_no }}</div>
+                @endif
+            </td>
+            @endunless
         </tr>
     </table>
 
     <table class="lines">
         <thead>
             <tr>
+                @if ($rtl)
+                <th class="num" style="width: 12%;">{{ __('Total') }}</th>
+                <th class="num" style="width: 11%;">{{ __('VAT Amount') }}</th>
+                <th class="num" style="width: 8%;">{{ __('VAT%') }}</th>
+                <th class="num" style="width: 12%;">{{ __('Taxable Value') }}</th>
+                <th class="num" style="width: 12%;">{{ __('Price (Incl. VAT)') }}</th>
+                @if ($settings->show_unit_column) <th class="num" style="width: 11%;">{{ __('Price') }}</th> @endif
+                @if ($settings->show_qty_column) <th class="num" style="width: 6%;">{{ __('Qty') }}</th> @endif
+                <th>{{ __('Description') }}</th>
+                @else
                 <th>{{ __('Description') }}</th>
                 @if ($settings->show_qty_column) <th class="num" style="width: 6%;">{{ __('Qty') }}</th> @endif
                 @if ($settings->show_unit_column) <th class="num" style="width: 11%;">{{ __('Price') }}</th> @endif
@@ -274,6 +345,7 @@
                 <th class="num" style="width: 8%;">{{ __('VAT%') }}</th>
                 <th class="num" style="width: 11%;">{{ __('VAT Amount') }}</th>
                 <th class="num" style="width: 12%;">{{ __('Total') }}</th>
+                @endif
             </tr>
         </thead>
         <tbody>
@@ -304,6 +376,24 @@
                     ]);
                 @endphp
                 <tr>
+                    @if ($rtl)
+                    <td class="num">{{ $money((int) $line->line_total_cents) }}</td>
+                    <td class="num">{{ $money($taxCents) }}</td>
+                    <td class="num">{{ $rates === [] ? '—' : implode(' + ', $rates) }}</td>
+                    <td class="num">{{ $money((int) $line->line_subtotal_cents) }}</td>
+                    <td class="num">{{ number_format($inclCents / 100, 2) }}</td>
+                    @if ($settings->show_unit_column)
+                        <td class="num">
+                            {{ number_format($line->unit_price_cents / 100, 2) }}
+                            @if ($line->line_discount_cents)
+                                <div class="muted" style="font-size: 9px;">{{ __('less :amt disc', ['amt' => number_format($line->line_discount_cents / 100, 2)]) }}</div>
+                            @endif
+                        </td>
+                    @endif
+                    @if ($settings->show_qty_column)
+                        <td class="num">{{ rtrim(rtrim((string) $line->quantity, '0'), '.') }}</td>
+                    @endif
+                    @endif
                     <td>
                         @if ($settings->show_item_column && optional($line->item)->name)
                             <div>{{ $line->item->name }}</div>
@@ -313,6 +403,7 @@
                             <div class="muted" style="font-size: 9px;">{{ __('Service date') }}: {{ $printDate($line->service_date) }}</div>
                         @endif
                     </td>
+                    @unless ($rtl)
                     @if ($settings->show_qty_column)
                         <td class="num">{{ rtrim(rtrim((string) $line->quantity, '0'), '.') }}</td>
                     @endif
@@ -329,6 +420,7 @@
                     <td class="num">{{ $rates === [] ? '—' : implode(' + ', $rates) }}</td>
                     <td class="num">{{ $money($taxCents) }}</td>
                     <td class="num">{{ $money((int) $line->line_total_cents) }}</td>
+                    @endunless
                 </tr>
             @endforeach
         </tbody>
@@ -336,7 +428,9 @@
 
     <table class="full" style="margin-top: 14px;">
         <tr>
+            @unless ($rtl)
             <td style="width: 52%;"></td>
+            @endunless
             <td style="width: 48%; vertical-align: top;">
                 <table class="totals">
                     <tr>
@@ -386,6 +480,9 @@
                     @endif
                 </table>
             </td>
+            @if ($rtl)
+            <td style="width: 52%;"></td>
+            @endif
         </tr>
     </table>
 
@@ -413,12 +510,13 @@
         <div class="ack-line">{{ __('Signature') }}: ________________________________</div>
     </div>
 
-    @if (! empty($publicQrDataUri) || ! empty($zatcaQrDataUri))
+    @if (! empty($zatcaQrDataUri) || ! empty($publicQrDataUri))
         <div class="qr-corner">
+            @if (! empty($zatcaQrDataUri))
+                <img src="{{ $zatcaQrDataUri }}" alt="ZATCA QR" width="88" height="88" />
+            @endif
             @if (! empty($publicQrDataUri))
                 <img src="{{ $publicQrDataUri }}" width="88" height="88" alt="{{ __('Scan to verify this invoice') }}">
-            @elseif (! empty($zatcaQrDataUri))
-                <img src="{{ $zatcaQrDataUri }}" alt="ZATCA QR" width="88" height="88" />
             @endif
         </div>
     @endif
@@ -426,12 +524,19 @@
     <div class="page-footer">
         <table class="full top">
             <tr>
+                @if ($rtl)
+                <td style="width: 40%;">
+                    {{ __('Invoice No') }}: {{ $invoice->invoice_no }}
+                </td>
+                @endif
                 <td style="width: 60%;" class="center">
                     <div>{{ $printCompanyName }}</div>
                 </td>
+                @unless ($rtl)
                 <td style="width: 40%;" class="right">
                     {{ __('Invoice No') }}: {{ $invoice->invoice_no }}
                 </td>
+                @endunless
             </tr>
         </table>
     </div>

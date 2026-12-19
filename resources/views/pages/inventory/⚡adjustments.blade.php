@@ -223,7 +223,7 @@ new #[Title('Stock adjustments')] class extends Component
                 @forelse ($this->adjustments as $adj)
                     <tr>
                         <td class="px-4 py-2 font-mono">{{ $adj->adjustment_no }}</td>
-                        <td class="px-4 py-2">{{ $adj->adjustment_date->format('Y-m-d') }}</td>
+                        <td class="px-4 py-2">{{ \App\Support\Locales::displayDate($adj->adjustment_date) }}</td>
                         <td class="px-4 py-2">{{ $adj->reason->label() }}</td>
                         <td class="px-4 py-2 text-right">{{ $adj->lines()->count() }}</td>
                         <td class="px-4 py-2">

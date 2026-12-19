@@ -70,8 +70,8 @@ new #[Title('Open Purchase Orders')] class extends Component {
                     <tr data-test="po-row">
                         <td class="px-4 py-2 font-mono">{{ $po->po_no }}</td>
                         <td class="px-4 py-2">{{ $po->contact?->display_name }}</td>
-                        <td class="px-4 py-2">{{ $po->po_date?->toDateString() }}</td>
-                        <td class="px-4 py-2">{{ $po->expected_date?->toDateString() }}</td>
+                        <td class="px-4 py-2">{{ \App\Support\Locales::displayDate($po->po_date) }}</td>
+                        <td class="px-4 py-2">{{ \App\Support\Locales::displayDate($po->expected_date) }}</td>
                         <td class="px-4 py-2"><flux:badge size="sm" color="amber">{{ ucfirst($po->status->value) }}</flux:badge></td>
                         <td class="px-4 py-2 text-right font-mono">{{ number_format($po->total_cents / 100, 2) }}</td>
                     </tr>

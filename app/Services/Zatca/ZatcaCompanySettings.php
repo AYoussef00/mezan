@@ -50,7 +50,13 @@ final class ZatcaCompanySettings
     {
         $crn = trim((string) data_get($this->all(), 'crn', ''));
 
-        return $crn !== '' ? $crn : null;
+        if ($crn !== '') {
+            return $crn;
+        }
+
+        $registration = trim((string) ($this->company->company_registration_number ?? ''));
+
+        return $registration !== '' ? $registration : null;
     }
 
     public function egSSerialNumber(): ?string
@@ -60,9 +66,64 @@ final class ZatcaCompanySettings
         return $serial !== '' ? $serial : null;
     }
 
+    public function acceptedIcv(): int
+    {
+        return max(0, (int) data_get($this->all(), 'icv', 0));
+    }
+
     public function nextIcv(): int
     {
-        return max(1, (int) data_get($this->all(), 'icv', 0) + 1);
+        return $this->acceptedIcv() + 1;
+    }
+
+    public function reservedIcv(): int
+    {
+        return max(0, (int) data_get($this->all(), 'reserved_icv', 0));
+    }
+
+    public function reservedDocument(): ?string
+    {
+        $document = trim((string) data_get($this->all(), 'reserved_document', ''));
+
+        return $document !== '' ? $document : null;
+    }
+
+    /**
+     * Hold the next counter for one document until ZATCA accepts it.
+     * A second document cannot take a new counter while that hold is open.
+     */
+    public function reserveChain(string $documentKey): ?int
+    {
+        $open = $this->reservedIcv();
+        $holder = $this->reservedDocument();
+
+        if ($open > $this->acceptedIcv() && $holder !== null && $holder !== $documentKey) {
+            return null;
+        }
+
+        if ($open > $this->acceptedIcv() && $holder === $documentKey) {
+            return $open;
+        }
+
+        $next = $this->nextIcv();
+        $this->merge([
+            'reserved_icv' => $next,
+            'reserved_document' => $documentKey,
+        ]);
+
+        return $next;
+    }
+
+    public function releaseReservation(string $documentKey): void
+    {
+        if ($this->reservedDocument() !== $documentKey) {
+            return;
+        }
+
+        $this->merge([
+            'reserved_icv' => $this->acceptedIcv(),
+            'reserved_document' => null,
+        ]);
     }
 
     public function previousInvoiceHash(): string
@@ -162,6 +223,8 @@ final class ZatcaCompanySettings
         $this->merge([
             'icv' => $icv,
             'previous_invoice_hash' => $invoiceHash,
+            'reserved_icv' => $icv,
+            'reserved_document' => null,
         ]);
     }
 

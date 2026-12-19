@@ -69,7 +69,7 @@ new #[Title('Bill payments')] class extends Component
                 </div>
                 <div class="mt-1 text-sm text-muted-foreground">{{ optional($p->contact)->display_name }}</div>
                 <div class="mt-3 flex items-end justify-between gap-2">
-                    <div class="text-xs text-muted-foreground">{{ $p->payment_date->toDateString() }}</div>
+                    <div class="text-xs text-muted-foreground">{{ \App\Support\Locales::displayDate($p->payment_date) }}</div>
                     <div class="text-right">
                         <div class="font-mono font-semibold">{{ number_format($p->amount_cents / 100, 2) }}</div>
                     </div>
@@ -96,7 +96,7 @@ new #[Title('Bill payments')] class extends Component
             <tbody class="divide-y divide-border">
                 @forelse ($this->payments as $p)
                     <tr data-test="payment-row">
-                        <td class="px-4 py-2 whitespace-nowrap">{{ $p->payment_date->toDateString() }}</td>
+                        <td class="px-4 py-2 whitespace-nowrap">{{ \App\Support\Locales::displayDate($p->payment_date) }}</td>
                         <td class="px-4 py-2 font-mono"><a href="{{ route('bill-payments.show', ['company' => $company->slug, 'payment' => $p->id]) }}" wire:navigate class="underline">{{ $p->payment_no }}</a></td>
                         <td class="px-4 py-2">{{ optional($p->contact)->display_name }}</td>
                         <td class="px-4 py-2 text-muted-foreground">{{ $p->payment_type->label() }}</td>

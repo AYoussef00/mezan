@@ -142,7 +142,7 @@ it('does not use the staff UI locale for the invoice PDF', function () {
         ->and($html)->not->toContain('FACTURE');
 });
 
-it('prints English invoice chrome when the document locale is Arabic', function () {
+it('prints Arabic invoice chrome when the document locale is Arabic', function () {
     $this->company->update(['locale' => 'ar']);
     $customer = Contact::create([
         'display_name' => 'Acme',
@@ -153,8 +153,8 @@ it('prints English invoice chrome when the document locale is Arabic', function 
 
     $html = app(InvoicePdfRenderer::class)->html($this->company, $invoice);
 
-    expect($html)->toContain('INVOICE')
-        ->and($html)->not->toContain('فاتورة')
+    expect($html)->toContain('فاتورة')
+        ->and($html)->toContain('dir="rtl"')
         ->and($html)->not->toContain('FACTURE');
 });
 

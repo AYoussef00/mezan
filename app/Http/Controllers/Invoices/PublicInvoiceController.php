@@ -18,6 +18,8 @@ class PublicInvoiceController extends Controller
             ->where('public_token', $token)
             ->firstOrFail();
 
+        abort_unless(\App\Services\Zatca\ZatcaDeliveryGate::invoiceMayBeDelivered($invoice), 403, \App\Services\Zatca\ZatcaDeliveryGate::denialMessage());
+
         $statusLabel = match ($invoice->status) {
             InvoiceStatus::Paid => 'مدفوعة',
             InvoiceStatus::Partial => 'مدفوعة جزئياً',

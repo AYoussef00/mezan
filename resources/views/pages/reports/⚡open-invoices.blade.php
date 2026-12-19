@@ -329,10 +329,10 @@ new #[Title('Open Invoices')] class extends Component
                                     <span class="text-muted-foreground">{{ $row['name'] }}</span>
                                 @endif
                             </td>
-                            <td class="px-4 py-2 whitespace-nowrap">{{ $row['invoice_date'] }}</td>
+                            <td class="px-4 py-2 whitespace-nowrap">{{ \App\Support\Locales::displayDate($row['invoice_date']) }}</td>
                             @if ($this->columnVisible('due_date'))
                                 <td class="px-4 py-2 whitespace-nowrap">
-                                    {{ $row['due_date'] ?? '—' }}
+                                    {{ \App\Support\Locales::displayDate($row['due_date'] ?? null) }}
                                     @if ($row['days_overdue'] > 0)
                                         <span class="ms-1 text-xs text-red-600 dark:text-red-500">{{ __(':n d', ['n' => $row['days_overdue']]) }}</span>
                                     @endif

@@ -112,7 +112,7 @@ new #[Title('Expense')] class extends Component {
                     {{ $expense->payee_name }}
                 @endif
                 &middot;
-                {{ $expense->expense_date->toDateString() }} &middot;
+                {{ \App\Support\Locales::displayDate($expense->expense_date) }} &middot;
                 {{ $expense->paymentAccount->displayName() }}@if ($expense->paymentMethod) &middot; {{ $expense->paymentMethod->displayName() }} @endif
             </flux:subheading>
             <div class="mt-2 hidden items-center gap-2 lg:flex">
@@ -171,7 +171,7 @@ new #[Title('Expense')] class extends Component {
             <tbody class="divide-y divide-border">
                 @foreach ($expense->lines as $line)
                     <tr>
-                        <td class="px-4 py-2">{{ optional($line->account)->code }} — {{ optional($line->account)->name }}</td>
+                        <td class="px-4 py-2">{{ optional($line->account)->code }} — {{ optional($line->account)->displayName() }}</td>
                         <td class="px-4 py-2 text-muted-foreground">{{ $line->description }}</td>
                         <td class="px-4 py-2 text-muted-foreground">
                             {{ optional($line->taxCode)->label() }}

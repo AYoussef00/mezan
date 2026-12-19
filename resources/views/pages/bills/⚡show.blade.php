@@ -133,8 +133,8 @@ new #[Title('Bill')] class extends Component {
             <flux:heading size="xl" level="1">{{ __('Bill') }} {{ $bill->bill_no }}</flux:heading>
             <flux:subheading>
                 {{ $bill->contact->display_name }} &middot;
-                {{ $bill->bill_date->toDateString() }} &middot;
-                {{ __('Due') }} {{ $bill->due_date->toDateString() }}
+                {{ \App\Support\Locales::displayDate($bill->bill_date) }} &middot;
+                {{ __('Due') }} {{ \App\Support\Locales::displayDate($bill->due_date) }}
                 @if ($bill->vendor_reference) &middot; {{ __('Ref') }}: {{ $bill->vendor_reference }} @endif
             </flux:subheading>
             <div class="mt-2 hidden items-center gap-2 lg:flex">
@@ -220,7 +220,7 @@ new #[Title('Bill')] class extends Component {
                 @foreach ($bill->lines as $line)
                     <tr>
                         <td class="px-4 py-2">{{ $line->description }}</td>
-                        <td class="px-4 py-2 text-muted-foreground">{{ optional($line->account)->code }} — {{ optional($line->account)->name }}</td>
+                        <td class="px-4 py-2 text-muted-foreground">{{ optional($line->account)->code }} — {{ optional($line->account)->displayName() }}</td>
                         <td class="px-4 py-2 text-right">{{ rtrim(rtrim((string) $line->quantity, '0'), '.') }}</td>
                         <td class="px-4 py-2 text-right font-mono">{{ number_format($line->unit_price_cents / 100, 2) }}</td>
                         <td class="px-4 py-2 text-muted-foreground">
@@ -308,7 +308,7 @@ new #[Title('Bill')] class extends Component {
                                 <td class="px-4 py-2 font-mono">
                                     <a href="{{ route('bill-payments.show', ['company' => $company->slug, 'payment' => $app->payment->id]) }}" wire:navigate class="underline">{{ $app->payment->payment_no }}</a>
                                 </td>
-                                <td class="px-4 py-2">{{ $app->payment->payment_date->toDateString() }}</td>
+                                <td class="px-4 py-2">{{ \App\Support\Locales::displayDate($app->payment->payment_date) }}</td>
                                 <td class="px-4 py-2 text-right font-mono">{{ number_format($app->amount_cents / 100, 2) }}</td>
                             </tr>
                         @endforeach

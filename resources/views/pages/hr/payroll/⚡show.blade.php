@@ -1,8 +1,12 @@
 <?php
 
+use App\Enums\AccountSubtype;
 use App\Hr\Actions\CalculatePayRun;
 use App\Hr\Actions\FinalizePayRun;
+use App\Hr\Actions\PayPayRun;
 use App\Hr\Actions\SavePayRun;
+use App\Hr\Actions\VoidPayRun;
+use App\Models\Account;
 use App\Hr\Concerns\EnsuresHrPayrollEnabled;
 use App\Hr\Enums\PayRunStatus;
 use App\Hr\Models\PayRun;
@@ -27,6 +31,8 @@ new #[Title('HR pay run')] class extends Component {
 
     public string $notes = '';
 
+    public ?int $bankAccountId = null;
+
     public function mount(Company $company, PayRun $hrPayRun): void
     {
         $this->ensureHrPayrollEnabled($company);
@@ -44,6 +50,7 @@ new #[Title('HR pay run')] class extends Component {
 
         return [
             'gross' => (int) $lines->sum('gross_cents'),
+            'gosi' => (int) $lines->sum('employee_gosi_cents'),
             'net' => (int) $lines->sum('net_cents'),
             'count' => $lines->count(),
         ];
@@ -88,6 +95,35 @@ new #[Title('HR pay run')] class extends Component {
         Flux::toast(variant: 'success', text: __('Pay run finalized.'));
     }
 
+    public function pay(PayPayRun $pay): void
+    {
+        $this->validate(['bankAccountId' => ['required', 'integer']]);
+        $this->payRun = $pay->handle($this->payRun, (int) $this->bankAccountId)->load(['lines.employeeProfile.contact']);
+        unset($this->totals);
+        Flux::toast(variant: 'success', text: __('Pay run paid.'));
+    }
+
+    public function voidRun(VoidPayRun $void): void
+    {
+        $this->payRun = $void->handle($this->payRun)->load(['lines.employeeProfile.contact']);
+        $this->syncFormFromPayRun();
+        unset($this->totals);
+        Flux::toast(variant: 'success', text: __('Pay run voided.'));
+    }
+
+    #[Computed]
+    public function bankAccounts(): array
+    {
+        return Account::query()
+            ->where('subtype', AccountSubtype::Bank)
+            ->where('is_active', true)
+            ->whereDoesntHave('children')
+            ->orderBy('code')
+            ->get(['id', 'code', 'name'])
+            ->map(fn (Account $account) => ['id' => $account->id, 'label' => $account->code.' — '.$account->displayName()])
+            ->all();
+    }
+
     private function syncFormFromPayRun(): void
     {
         $this->periodStart = $this->payRun->period_start->toDateString();
@@ -98,7 +134,9 @@ new #[Title('HR pay run')] class extends Component {
 
     public function money(int $cents, ?string $currency = null): string
     {
-        return number_format($cents / 100, 2).' '.strtoupper((string) ($currency ?: $this->company->currency_code ?: 'SAR'));
+        $code = strtoupper((string) ($currency ?: $this->company->currency_code ?: 'SAR'));
+
+        return number_format($cents / 100, 2).' '.\App\Support\Currency::symbol($code);
     }
 }; ?>
 
@@ -110,7 +148,9 @@ new #[Title('HR pay run')] class extends Component {
             </flux:button>
             <flux:heading size="xl" level="1">{{ __('Pay run') }}</flux:heading>
             <flux:text class="text-muted-foreground tabular-nums">
-                {{ $payRun->period_start->toDateString() }} → {{ $payRun->period_end->toDateString() }}
+                {{ \App\Support\Locales::formatDate($payRun->period_start, $company->jurisdiction->shortDateFormat()) }}
+                –
+                {{ \App\Support\Locales::formatDate($payRun->period_end, $company->jurisdiction->shortDateFormat()) }}
             </flux:text>
         </div>
         <div class="flex flex-wrap items-center gap-2">
@@ -123,9 +163,19 @@ new #[Title('HR pay run')] class extends Component {
             @if ($payRun->status === PayRunStatus::Calculated)
                 <flux:button
                     wire:click="finalize"
-                    wire:confirm="{{ __('Finalize this pay run? It can no longer be recalculated.') }}"
+                    wire:confirm="{{ __('Finalize this pay run? It will post the payroll journal.') }}"
                     data-test="hr-pay-run-finalize"
                 >{{ __('Finalize') }}</flux:button>
+            @endif
+            @if ($payRun->status === PayRunStatus::Finalized && $payRun->paid_at === null)
+                <flux:select wire:model="bankAccountId" :label="__('Bank account')" data-test="hr-pay-run-bank">
+                    <flux:select.option value="">{{ __('Choose bank') }}</flux:select.option>
+                    @foreach ($this->bankAccounts as $account)
+                        <flux:select.option :value="$account['id']">{{ $account['label'] }}</flux:select.option>
+                    @endforeach
+                </flux:select>
+                <flux:button wire:click="pay" variant="primary" data-test="hr-pay-run-pay">{{ __('Pay') }}</flux:button>
+                <flux:button wire:click="voidRun" wire:confirm="{{ __('Void this pay run and reverse its journal?') }}" data-test="hr-pay-run-void">{{ __('Void') }}</flux:button>
             @endif
         </div>
     </div>
@@ -145,7 +195,7 @@ new #[Title('HR pay run')] class extends Component {
         </form>
     @endif
 
-    <div class="grid gap-4 sm:grid-cols-3">
+    <div class="grid gap-4 sm:grid-cols-4">
         <div class="rounded-lg border border-border p-4">
             <flux:text class="text-sm text-muted-foreground">{{ __('Employees') }}</flux:text>
             <div class="mt-1 text-2xl font-semibold tabular-nums">{{ $this->totals['count'] }}</div>
@@ -153,6 +203,10 @@ new #[Title('HR pay run')] class extends Component {
         <div class="rounded-lg border border-border p-4">
             <flux:text class="text-sm text-muted-foreground">{{ __('Gross') }}</flux:text>
             <div class="mt-1 text-2xl font-semibold tabular-nums">{{ $this->money($this->totals['gross'], $company->currency_code) }}</div>
+        </div>
+        <div class="rounded-lg border border-border p-4">
+            <flux:text class="text-sm text-muted-foreground">{{ __('GOSI') }}</flux:text>
+            <div class="mt-1 text-2xl font-semibold tabular-nums">{{ $this->money($this->totals['gosi'], $company->currency_code) }}</div>
         </div>
         <div class="rounded-lg border border-border p-4">
             <flux:text class="text-sm text-muted-foreground">{{ __('Net') }}</flux:text>
@@ -168,6 +222,7 @@ new #[Title('HR pay run')] class extends Component {
                     <th class="px-4 py-2">{{ __('Basic salary') }}</th>
                     <th class="px-4 py-2">{{ __('Allowances') }}</th>
                     <th class="px-4 py-2">{{ __('Gross') }}</th>
+                    <th class="px-4 py-2">{{ __('GOSI') }}</th>
                     <th class="px-4 py-2">{{ __('Net') }}</th>
                     <th class="px-4 py-2"></th>
                 </tr>
@@ -185,6 +240,7 @@ new #[Title('HR pay run')] class extends Component {
                         <td class="px-4 py-2 tabular-nums">{{ $this->money((int) $line->basic_cents, $line->currency) }}</td>
                         <td class="px-4 py-2 tabular-nums">{{ $this->money($allowances, $line->currency) }}</td>
                         <td class="px-4 py-2 tabular-nums">{{ $this->money((int) $line->gross_cents, $line->currency) }}</td>
+                        <td class="px-4 py-2 tabular-nums">{{ $this->money((int) $line->employee_gosi_cents, $line->currency) }}</td>
                         <td class="px-4 py-2 tabular-nums font-medium">{{ $this->money((int) $line->net_cents, $line->currency) }}</td>
                         <td class="px-4 py-2 text-right">
                             @if ($payRun->status !== PayRunStatus::Draft)
@@ -199,7 +255,7 @@ new #[Title('HR pay run')] class extends Component {
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="6" class="px-4 py-8 text-center text-muted-foreground">
+                        <td colspan="7" class="px-4 py-8 text-center text-muted-foreground">
                             {{ __('No lines yet. Calculate to pull active contracts.') }}
                         </td>
                     </tr>

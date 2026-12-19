@@ -7,11 +7,11 @@
 <table class="data">
     <thead>
         <tr>
-            <th>Net asset class</th>
-            <th class="num">Opening</th>
-            <th class="num">Excess (deficiency)</th>
-            <th class="num">Other changes</th>
-            <th class="num">Closing</th>
+            <th>{{ __('Net asset class') }}</th>
+            <th class="num">{{ __('Opening') }}</th>
+            <th class="num">{{ __('Excess (deficiency)') }}</th>
+            <th class="num">{{ __('Other changes') }}</th>
+            <th class="num">{{ __('Closing') }}</th>
         </tr>
     </thead>
     <tbody>
@@ -27,7 +27,7 @@
     </tbody>
     <tfoot>
         <tr class="total">
-            <td>Total net assets</td>
+            <td>{{ __('Total net assets') }}</td>
             <td class="num">{{ number_format($report['total']['opening'] / 100, 2) }}</td>
             <td class="num">{{ number_format($report['total']['excess'] / 100, 2) }}</td>
             <td class="num">{{ number_format($report['total']['other'] / 100, 2) }}</td>

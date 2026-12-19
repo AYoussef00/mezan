@@ -10,10 +10,12 @@ use App\Models\Bill;
 use App\Models\Company;
 use App\Models\Contact;
 use App\Models\Invoice;
+use App\Models\JournalEntry;
 use App\Models\TaxCode;
 use App\Models\TaxReturn;
 use App\Services\Posting\BillPoster;
 use App\Services\Posting\InvoicePoster;
+use App\Services\Posting\JournalPoster;
 use App\Services\Posting\TaxCalculator;
 use App\Services\Tax\TaxReturnBuilder;
 use App\Services\Tax\TaxReturnFiler;
@@ -322,4 +324,29 @@ it('blocks filing a second return that overlaps an existing filed one', function
 
     expect(fn () => app(TaxReturnFiler::class)->file($overlap))
         ->toThrow(RuntimeException::class, 'already covers');
+});
+
+it('blocks a manual journal that uses a tax code from a filed period', function () {
+    $return = TaxReturn::create([
+        'tax_agency_id' => $this->gst->agency_id,
+        'tax_return_no' => 'TR-JE',
+        'period_start' => $this->periodStart->toDateString(),
+        'period_end' => $this->periodEnd->toDateString(),
+        'status' => TaxReturnStatus::Draft,
+    ]);
+    app(TaxReturnFiler::class)->file($return);
+
+    $entry = JournalEntry::create([
+        'company_id' => $this->company->id,
+        'entry_no' => 'JE-TAX',
+        'entry_date' => '2026-02-20',
+        'memo' => 'Manual tax line',
+    ]);
+    $entry->lines()->createMany([
+        ['account_id' => $this->expenseAccount->id, 'debit_cents' => 1000, 'credit_cents' => 0, 'tax_code_id' => $this->gst->id, 'line_order' => 0],
+        ['account_id' => $this->incomeAccount->id, 'debit_cents' => 0, 'credit_cents' => 1000, 'line_order' => 1],
+    ]);
+
+    expect(fn () => app(JournalPoster::class)->post($entry->fresh(['lines'])))
+        ->toThrow(TaxPeriodFiledException::class);
 });

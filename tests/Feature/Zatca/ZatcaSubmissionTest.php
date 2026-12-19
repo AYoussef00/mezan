@@ -123,8 +123,7 @@ it('builds local TLV QR and XML when a Saudi invoice is processed without CSID',
         ->and($tags[5])->toBe('15.00');
 
     $storedPih = ZatcaCompanySettings::for($this->company->fresh())->previousInvoiceHash();
-    expect($storedPih)->not->toBe(InvoiceHashCalculator::BOOTSTRAP_PIH)
-        ->and($storedPih)->not->toBe('');
+    expect($storedPih)->toBe(InvoiceHashCalculator::BOOTSTRAP_PIH);
 });
 
 it('queues a ZATCA job when posting a Saudi invoice', function () {

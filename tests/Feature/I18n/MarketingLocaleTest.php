@@ -14,7 +14,7 @@ it('serves the marketing home in Arabic RTL by default', function () {
         ->assertSee('lang="ar"', false)
         ->assertSee('dir="rtl"', false)
         ->assertSee('اطلب حسابك')
-        ->assertDontSee('Request your account', false);
+        ->assertDontSee('Start free trial', false);
 });
 
 it('flips the marketing home to English LTR when ?lang=en', function () {
@@ -22,7 +22,7 @@ it('flips the marketing home to English LTR when ?lang=en', function () {
         ->assertOk()
         ->assertSee('lang="en"', false)
         ->assertSee('dir="ltr"', false)
-        ->assertSee('Request your account')
+        ->assertSee('Start free trial')
         ->assertSee('Know where your business stands')
         ->assertDontSee('اطلب حسابك', false);
 });
@@ -42,4 +42,15 @@ it('applies locale direction on marketing landing chrome', function () {
         ->assertSee('dir="ltr"', false)
         ->assertSee('Log in')
         ->assertSee('data-test="language-switcher"', false);
+});
+
+it('serves the about page in English when requested', function () {
+    $this->get(route('marketing.about', ['lang' => 'en']))
+        ->assertOk()
+        ->assertSee('lang="en"', false)
+        ->assertSee('dir="ltr"', false)
+        ->assertSee('About us')
+        ->assertSee('Faisal Al-Harbi')
+        ->assertSee('Chief Executive Officer')
+        ->assertDontSee('فيصل الحربي', false);
 });

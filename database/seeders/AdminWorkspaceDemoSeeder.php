@@ -2,17 +2,38 @@
 
 namespace Database\Seeders;
 
+use App\Actions\Accounting\SaveJournalEntry;
+use App\Actions\Assets\SaveAsset;
+use App\Actions\Banking\SaveCheque;
+use App\Actions\Banking\SaveTransfer;
+use App\Actions\Budgeting\SaveBudget;
+use App\Actions\MasterData\SaveItem;
 use App\Actions\Purchasing\SaveBill;
 use App\Actions\Purchasing\SaveBillPayment;
 use App\Actions\Purchasing\SaveExpense;
+use App\Actions\Purchasing\SavePurchaseOrder;
+use App\Actions\Purchasing\SaveVendorCredit;
+use App\Actions\Recurring\SaveRecurringDocument;
+use App\Actions\Sales\SaveCreditMemo;
 use App\Actions\Sales\SaveEstimate;
 use App\Actions\Sales\SaveInvoice;
 use App\Actions\Sales\SaveReceipt;
+use App\Actions\Sales\SaveSalesOrder;
+use App\Actions\Sales\SaveSalesReceipt;
+use App\Enums\AssetStatus;
 use App\Enums\EstimateStatus;
 use App\Enums\Industry;
 use App\Enums\ItemType;
 use App\Enums\OrganizationType;
-use App\Enums\TaxAppliesTo;
+use App\Hr\Actions\CalculatePayRun;
+use App\Hr\Actions\FinalizePayRun;
+use App\Hr\Actions\PayPayRun;
+use App\Hr\Actions\SaveContract;
+use App\Hr\Actions\SaveEmployeeProfile;
+use App\Hr\Actions\SavePayRun;
+use App\Hr\Enums\ContractType;
+use App\Hr\Enums\EmploymentStatus;
+use App\Hr\Enums\IdDocumentType;
 use App\Models\Account;
 use App\Models\Bill;
 use App\Models\Company;
@@ -24,24 +45,32 @@ use App\Models\TaxCode;
 use App\Models\User;
 use App\Services\Posting\BillPaymentPoster;
 use App\Services\Posting\BillPoster;
+use App\Services\Posting\ChequePoster;
+use App\Services\Posting\CreditMemoPoster;
 use App\Services\Posting\ExpensePoster;
 use App\Services\Posting\InvoicePoster;
+use App\Services\Posting\JournalPoster;
 use App\Services\Posting\ReceiptPoster;
+use App\Services\Posting\SalesReceiptPoster;
+use App\Services\Posting\TransferPoster;
+use App\Services\Posting\VendorCreditPoster;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Auth;
 
 /**
- * Fills the site-admin workspace (slug admins-company) with a connected
- * Riyadh site-supply book: the customers already imported on that company,
- * plus products, quotes, invoices, receipts, bills, and expenses.
+ * Fills the site-admin workspace with a Riyadh supply company that has been
+ * trading since 1 September 2025. Documents post through the same actions the
+ * screens use, so invoices, stock, bank, payroll, and the ledger stay linked.
  *
- * Safe to re-run: it stops once the marker product RF-HELM exists.
+ * Safe to re-run: it stops once the marker item RF-HELM exists.
  *
  *   php artisan db:seed --class=AdminWorkspaceDemoSeeder
  */
 class AdminWorkspaceDemoSeeder extends Seeder
 {
+    private const START = '2025-09-01';
+
     public function run(): void
     {
         if (app()->environment('production')) {
@@ -56,106 +85,40 @@ class AdminWorkspaceDemoSeeder extends Seeder
         Auth::login($user);
         app()->instance('current_company', $company);
 
-        if (Item::query()->where('company_id', $company->id)->where('sku', 'RF-HELM')->exists()) {
-            $this->command?->info('Admin workspace already has the Rawafed demo catalog. Nothing added.');
+        if (Item::query()->where('sku', 'RF-HELM')->exists()) {
+            $this->command?->info('Admin workspace already has the Rawafed operating book. Nothing added.');
+            Auth::logout();
+            app()->forgetInstance('current_company');
 
             return;
         }
 
+        $user->forceFill(['locale' => 'ar'])->save();
         $this->profile($company);
 
-        $vat = $this->vatCode($company);
-        $sales = $this->account('4000');
-        $services = $this->account('4100');
-        $cogs = $this->account('5000');
-        $bank = $this->account('1000');
+        $vat = TaxCode::query()->where('code', 'VAT')->firstOrFail();
+        TaxAgency::query()->firstOrFail()->update(['registration_number' => '311456789100003']);
 
-        $items = $this->catalog($vat, $sales, $services);
+        $bank = $this->account('1000');
+        $savings = $this->account('1010');
+        $today = CarbonImmutable::parse('2026-12-19');
+
+        $this->capital($bank, $today);
+        $items = $this->catalog($vat);
         $customers = $this->customers();
         $vendors = $this->vendors();
+        $this->staff($today);
 
-        $today = CarbonImmutable::today();
-        $posted = [];
-
-        foreach ($this->salesPlan($today) as $row) {
-            $customer = $customers[$row['customer']] ?? null;
-            if ($customer === null) {
-                continue;
-            }
-
-            $lines = [];
-            foreach ($row['lines'] as [$sku, $qty]) {
-                $lines[] = $this->line($items[$sku], $qty);
-            }
-
-            $invoice = app(SaveInvoice::class)->handle([
-                'contact_id' => $customer->id,
-                'invoice_date' => $row['date'],
-                'due_date' => CarbonImmutable::parse($row['date'])->addDays(30)->toDateString(),
-                'customer_po' => $row['po'] ?? null,
-                'memo' => $row['memo'],
-                'lines' => $lines,
-            ]);
-
-            if ($row['post']) {
-                app(InvoicePoster::class)->post($invoice);
-                $posted[] = [$customer, $invoice->fresh(), $row['pay']];
-            }
-        }
-
-        foreach ($posted as [$customer, $invoice, $pay]) {
-            if ($pay === 'full') {
-                $this->receipt($customer, $invoice, $bank, 1);
-            } elseif ($pay === 'half') {
-                $this->receipt($customer, $invoice, $bank, 0.5);
-            }
-        }
-
-        foreach ($this->quotePlan($today) as $row) {
-            $customer = $customers[$row['customer']] ?? null;
-            if ($customer === null) {
-                continue;
-            }
-
-            $estimate = app(SaveEstimate::class)->handle([
-                'contact_id' => $customer->id,
-                'estimate_date' => $row['date'],
-                'expires_on' => $row['expires'],
-                'customer_po' => $row['po'] ?? null,
-                'memo' => $row['memo'],
-                'customer_message' => $row['message'],
-                'lines' => array_map(
-                    fn (array $line) => $this->line($items[$line[0]], $line[1]),
-                    $row['lines'],
-                ),
-            ]);
-
-            if ($row['status'] !== EstimateStatus::Pending) {
-                $estimate->update(['status' => $row['status']]);
-            }
-        }
-
-        $steel = $this->bill($vendors['steel'], $today->subMonths(4)->day(8)->toDateString(), 'حديد تسليح 12 مم — دفعة أغسطس', 1860000, $vat, $cogs);
-        $this->payBill($vendors['steel'], $steel, $today->subMonths(4)->day(22)->toDateString(), $bank);
-
-        $safety = $this->bill($vendors['safety'], $today->subMonths(2)->day(3)->toDateString(), 'خوذات وأحذية سلامة — مخزون المواقع', 940000, $vat, $cogs);
-        $this->payBill($vendors['safety'], $safety, $today->subMonths(2)->day(18)->toDateString(), $bank);
-
-        $this->bill($vendors['haul'], $today->subDays(16)->toDateString(), 'نقل توريدات مواقع — نوفمبر وديسمبر', 420000, $vat, $this->account('6090'));
-
-        $this->bill($vendors['steel'], $today->subDays(6)->toDateString(), 'حديد تسليح 16 مم — طلب ديسمبر', 1275000, $vat, $cogs);
-
-        $this->expense($today->subMonths(3)->day(1)->toDateString(), 'مكتب العليا للإيجار', $bank, [
-            [$this->account('6060'), 'إيجار المستودع — الملز', 4500000, null],
-        ]);
-        $this->expense($today->subDays(11)->toDateString(), 'أرامكو المحطة', $bank, [
-            [$this->account('6090'), 'ديزل سيارات التوصيل', 186000, $vat],
-        ]);
+        $this->trade($customers, $vendors, $items, $vat, $bank, $today);
+        $this->sideDocuments($customers, $vendors, $items, $vat, $bank, $savings, $today);
+        $this->payroll($bank, $today);
+        $this->budget();
+        $this->asset($bank);
 
         Auth::logout();
         app()->forgetInstance('current_company');
 
-        $this->command?->info('Rawafed demo book is on /admins-company/dashboard ('.AdminUserSeeder::EMAIL.').');
+        $this->command?->info('Rawafed operating book is on /admins-company/dashboard ('.AdminUserSeeder::EMAIL.').');
     }
 
     protected function profile(Company $company): void
@@ -171,104 +134,123 @@ class AdminWorkspaceDemoSeeder extends Seeder
             'phone' => '0114882200',
             'email' => 'accounts@rawafed.example',
             'address_line1' => 'طريق الملك عبدالعزيز، حي الملز',
+            'address_building_number' => '7421',
             'address_city' => 'الرياض',
             'address_region' => '01',
             'address_postal_code' => '12631',
+            'features_hr' => true,
+            'features_payroll' => true,
+            'features_employees' => true,
+            'features_inventory' => true,
+            'features_fixed_assets' => true,
+            'features_estimates' => true,
+            'features_sales_orders' => true,
+            'features_purchase_orders' => true,
+            'features_recurring_invoices' => true,
+            'features_budgets' => true,
         ]);
 
-        // Renaming the company rewrites its slug. Keep the admin workspace URL.
         $company->forceFill(['slug' => 'admins-company'])->saveQuietly();
     }
 
-    protected function vatCode(Company $company): TaxCode
+    protected function capital(Account $bank, CarbonImmutable $today): void
     {
-        $existing = TaxCode::query()
-            ->where('company_id', $company->id)
-            ->where('code', 'VAT15')
-            ->first();
-
-        if ($existing) {
-            return $existing;
-        }
-
-        $agency = TaxAgency::query()->where('company_id', $company->id)->firstOrFail();
-
-        return TaxCode::query()->create([
-            'company_id' => $company->id,
-            'agency_id' => $agency->id,
-            'code' => 'VAT15',
-            'name' => 'ضريبة القيمة المضافة 15%',
-            'rate_basis_points' => 1500,
-            'is_recoverable' => true,
-            'applies_to' => TaxAppliesTo::Both,
-            'is_active' => true,
+        $entry = app(SaveJournalEntry::class)->handle([
+            'entry_date' => self::START,
+            'memo' => 'رأس مال تشغيلي — بداية النشاط في سبتمبر 2025',
+            'lines' => [
+                ['account_id' => $bank->id, 'debit_cents' => 180_000_000, 'credit_cents' => 0],
+                ['account_id' => $this->account('3100')->id, 'debit_cents' => 0, 'credit_cents' => 180_000_000],
+            ],
         ]);
-    }
+        app(JournalPoster::class)->post($entry);
 
-    protected function account(string $code): Account
-    {
-        return Account::query()->where('code', $code)->firstOrFail();
+        $fee = app(SaveJournalEntry::class)->handle([
+            'entry_date' => $today->startOfMonth()->toDateString(),
+            'memo' => 'رسوم الحساب البنكي — ديسمبر 2026',
+            'lines' => [
+                ['account_id' => $this->account('6010')->id, 'debit_cents' => 3500, 'credit_cents' => 0],
+                ['account_id' => $bank->id, 'debit_cents' => 0, 'credit_cents' => 3500],
+            ],
+        ]);
+        app(JournalPoster::class)->post($fee);
     }
 
     /**
      * @return array<string, Item>
      */
-    protected function catalog(TaxCode $vat, Account $sales, Account $services): array
+    protected function catalog(TaxCode $vat): array
     {
+        $sales = $this->account('4000');
+        $services = $this->account('4100');
+        $inventory = $this->account('1400');
+        $cogs = $this->account('5000');
+
         $rows = [
-            ['RF-HELM', 'خوذة سلامة', 'خوذة موقع مع حزام ذقن، لون أصفر', ItemType::NonInventory, 8500, $sales],
-            ['RF-BOOT', 'حذاء سلامة', 'حذاء سلامة بمقدمة حديد، مقاسات متنوعة', ItemType::NonInventory, 14500, $sales],
-            ['RF-VEST', 'سترة عاكسة', 'سترة شبكة عاكسة بشعار الموقع', ItemType::NonInventory, 3500, $sales],
-            ['RF-CEMENT', 'أسمنت مقاوم 50 كجم', 'كيس أسمنت مقاوم للكبريتات', ItemType::NonInventory, 1850, $sales],
-            ['RF-REBAR12', 'حديد تسليح 12 مم', 'طن حديد تسليح 12 مم تسليم الموقع', ItemType::NonInventory, 248000, $sales],
-            ['RF-PLY', 'أبلكاش 18 مم', 'لوح أبلكاش 18 مم للمقاول', ItemType::NonInventory, 9200, $sales],
-            ['RF-PAINT', 'دهان خارجي جالون', 'دهان واجهات مقاوم للعوامل الجوية', ItemType::NonInventory, 16800, $sales],
-            ['RF-HAUL', 'توريد ونقل للموقع', 'رحلة نقل داخل الرياض مع التفريغ', ItemType::Service, 45000, $services],
-            ['RF-SCAFF', 'إيجار سقالة شهري', 'مجموعة سقالات لموقع واحد لمدة شهر', ItemType::Service, 320000, $services],
+            ['RF-HELM', 'خوذة سلامة', ItemType::Inventory, 8500, 5500, 40],
+            ['RF-BOOT', 'حذاء سلامة', ItemType::Inventory, 14500, 9500, 30],
+            ['RF-CEMENT', 'أسمنت مقاوم 50 كجم', ItemType::Inventory, 1850, 1200, 200],
+            ['RF-REBAR12', 'حديد تسليح 12 مم', ItemType::Inventory, 248000, 210000, 4],
+            ['RF-PLY', 'أبلكاش 18 مم', ItemType::Inventory, 9200, 6200, 40],
+            ['RF-PAINT', 'دهان خارجي جالون', ItemType::Inventory, 16800, 11000, 12],
+            ['RF-HAUL', 'توريد ونقل للموقع', ItemType::Service, 45000, null, null],
+            ['RF-SCAFF', 'إيجار سقالة شهري', ItemType::Service, 320000, null, null],
         ];
 
         $items = [];
-        foreach ($rows as [$sku, $name, $description, $type, $price, $income]) {
-            $items[$sku] = Item::factory()->create([
-                'company_id' => app('current_company')->id,
-                'sku' => $sku,
+        foreach ($rows as [$sku, $name, $type, $price, $cost, $reorder]) {
+            $tracked = $type === ItemType::Inventory;
+            $items[$sku] = app(SaveItem::class)->handle([
                 'name' => $name,
-                'description' => $description,
+                'sku' => $sku,
+                'description' => $name,
                 'type' => $type,
-                'default_price_cents' => $price,
+                'income_account_id' => $tracked ? $sales->id : $services->id,
+                'expense_account_id' => $tracked ? $cogs->id : $this->account('6090')->id,
                 'default_tax_code_id' => $vat->id,
-                'income_account_id' => $income->id,
-                'track_inventory' => false,
+                'default_price_cents' => $price,
+                'inventory_asset_account_id' => $tracked ? $inventory->id : null,
+                'cogs_account_id' => $tracked ? $cogs->id : null,
+                'reorder_point' => $reorder,
             ]);
+            $items[$sku]->setAttribute('demo_cost_cents', $cost);
         }
 
         return $items;
     }
 
     /**
-     * @return array<string, Contact>
+     * @return list<Contact>
      */
     protected function customers(): array
     {
-        $names = [
-            'tabari' => 'شركة تباري كيان المحدودة',
-            'avera' => 'شركة أفيرا الخليجية للتطوير العقاري',
-            'rwad' => 'شركة رواد الخليج العربية للتجارة',
-            'gulfwood' => 'شركة جلف وود للابواب والنوافذ الخشبية',
-            'rawaf' => 'شركة الرواف للمقاولات شركة شخص واحد',
-            'tourid' => 'شركة عاصمة التوريد للتجارة',
-            'leem' => 'شركة ليم برو كلين',
-            'deco' => 'شركة المفهوم العميق لادارة المرافق',
-            'funun' => 'شركة فنون التأسيس للمقاولات شخص واحد',
-            'noor' => 'شركة نور الخليج الطبية',
+        $rows = [
+            ['شركة تباري كيان المحدودة', 'ap@tabari.example', 'حي العليا'],
+            ['شركة أفيرا الخليجية للتطوير العقاري', 'billing@avera.example', 'حي النرجس'],
+            ['شركة رواد الخليج العربية للتجارة', 'accounts@rwad.example', 'السلي'],
+            ['شركة جلف وود للأبواب والنوافذ', 'finance@gulfwood.example', 'الملز'],
+            ['شركة الرواف للمقاولات', 'ap@rawaf.example', 'اليرموك'],
+            ['شركة عاصمة التوريد للتجارة', 'ap@tourid.example', 'الشفا'],
+            ['شركة ليم برو كلين', 'pay@leem.example', 'الورود'],
+            ['شركة المفهوم العميق لإدارة المرافق', 'ap@deco.example', 'العقيق'],
+            ['شركة فنون التأسيس للمقاولات', 'finance@funun.example', 'طويق'],
+            ['شركة نور الخليج الطبية', 'accounts@noor.example', 'الملقا'],
         ];
 
         $customers = [];
-        foreach ($names as $key => $name) {
-            $contact = Contact::query()->where('display_name', $name)->first();
-            if ($contact) {
-                $customers[$key] = $contact;
-            }
+        foreach ($rows as $i => [$name, $email, $district]) {
+            $customers[] = Contact::factory()->customer()->create([
+                'company_id' => app('current_company')->id,
+                'display_name' => $name,
+                'company_name' => $name,
+                'email' => $email,
+                'phone' => '0114'.str_pad((string) (100000 + $i), 6, '0', STR_PAD_LEFT),
+                'billing_line1' => $district,
+                'billing_city' => 'الرياض',
+                'billing_region' => '01',
+                'billing_country' => 'SA',
+                'billing_postal_code' => '1'.str_pad((string) (2200 + $i), 4, '0', STR_PAD_LEFT),
+            ]);
         }
 
         return $customers;
@@ -280,154 +262,196 @@ class AdminWorkspaceDemoSeeder extends Seeder
     protected function vendors(): array
     {
         $rows = [
-            'steel' => ['مصنع حديد اليمامة', 'sales@yamama-steel.example', 'مورد حديد تسليح — التسليم على الموقع خلال خمسة أيام.'],
-            'safety' => ['مستودع السلامة الوطنية', 'orders@wataniya-ppe.example', 'مهمات وقاية للعمالة: خوذات وأحذية وسترات.'],
-            'haul' => ['نقل الرياض السريع', 'dispatch@riyadh-haul.example', 'نقل مواد بناء داخل الرياض.'],
+            'steel' => ['مصنع حديد اليمامة', 'sales@yamama-steel.example'],
+            'safety' => ['مستودع السلامة الوطنية', 'orders@wataniya-ppe.example'],
+            'build' => ['مواد البناء المتحدة', 'buy@muttahida.example'],
+            'haul' => ['نقل الرياض السريع', 'dispatch@riyadh-haul.example'],
+            'rent' => ['مستودعات الملز العقارية', 'leases@malaz-stores.example'],
+            'power' => ['شركة الكهرباء — حساب المنشأة', 'billing@sec.example'],
         ];
 
         $vendors = [];
-        foreach ($rows as $key => [$name, $email, $notes]) {
+        foreach ($rows as $key => [$name, $email]) {
             $vendors[$key] = Contact::factory()->vendor()->create([
                 'company_id' => app('current_company')->id,
                 'display_name' => $name,
                 'company_name' => $name,
                 'email' => $email,
-                'phone' => '011'.fake()->numerify('#######'),
-                'billing_line1' => 'المنطقة الصناعية الثانية',
+                'phone' => '011488'.str_pad((string) (strlen($key) * 111), 4, '0', STR_PAD_LEFT),
                 'billing_city' => 'الرياض',
-                'billing_region' => '01',
                 'billing_country' => 'SA',
-                'notes' => $notes,
             ]);
         }
 
         return $vendors;
     }
 
-    /**
-     * @return list<array<string, mixed>>
-     */
-    protected function salesPlan(CarbonImmutable $today): array
+    protected function staff(CarbonImmutable $today): void
     {
-        $july = $today->subMonths(5);
-        $august = $today->subMonths(4);
-        $september = $today->subMonths(3);
-        $october = $today->subMonths(2);
-        $november = $today->subMonths(1);
-
-        return [
-            ['customer' => 'rawaf', 'date' => $july->day(6)->toDateString(), 'po' => 'RW-441', 'pay' => 'full', 'post' => true, 'memo' => 'توريد سلامة لموقع العليا', 'lines' => [['RF-HELM', 40], ['RF-BOOT', 40], ['RF-VEST', 40]]],
-            ['customer' => 'avera', 'date' => $july->day(18)->toDateString(), 'po' => 'AV-118', 'pay' => 'full', 'post' => true, 'memo' => 'أسمنت وأبلكاش — برج النرجس', 'lines' => [['RF-CEMENT', 200], ['RF-PLY', 60], ['RF-HAUL', 4]]],
-            ['customer' => 'tabari', 'date' => $august->day(4)->toDateString(), 'po' => 'TB-77', 'pay' => 'full', 'post' => true, 'memo' => 'حديد تسليح دفعة أغسطس', 'lines' => [['RF-REBAR12', 8], ['RF-HAUL', 3]]],
-            ['customer' => 'gulfwood', 'date' => $august->day(21)->toDateString(), 'po' => 'GW-19', 'pay' => 'full', 'post' => true, 'memo' => 'دهان واجهات المعرض', 'lines' => [['RF-PAINT', 36], ['RF-HAUL', 1]]],
-            ['customer' => 'deco', 'date' => $september->day(2)->toDateString(), 'po' => 'DC-302', 'pay' => 'full', 'post' => true, 'memo' => 'مهمات وقاية لفرق المرافق', 'lines' => [['RF-HELM', 25], ['RF-VEST', 80], ['RF-BOOT', 25]]],
-            ['customer' => 'funun', 'date' => $september->day(16)->toDateString(), 'po' => 'FN-55', 'pay' => 'full', 'post' => true, 'memo' => 'سقالات موقع اليرموك — سبتمبر', 'lines' => [['RF-SCAFF', 2], ['RF-PLY', 40]]],
-            ['customer' => 'rwad', 'date' => $october->day(7)->toDateString(), 'po' => 'RD-880', 'pay' => 'full', 'post' => true, 'memo' => 'توريد أسمنت لمستودع السلي', 'lines' => [['RF-CEMENT', 500], ['RF-HAUL', 8]]],
-            ['customer' => 'leem', 'date' => $october->day(19)->toDateString(), 'po' => 'LM-14', 'pay' => 'half', 'post' => true, 'memo' => 'سترات وأحذية لفريق النظافة', 'lines' => [['RF-VEST', 60], ['RF-BOOT', 30]]],
-            ['customer' => 'noor', 'date' => $november->day(3)->toDateString(), 'po' => 'NR-9', 'pay' => 'half', 'post' => true, 'memo' => 'تجهيز موقع العيادة الجديدة', 'lines' => [['RF-PAINT', 18], ['RF-PLY', 24], ['RF-HAUL', 2]]],
-            ['customer' => 'tourid', 'date' => $november->day(15)->toDateString(), 'po' => 'TR-260', 'pay' => 'open', 'post' => true, 'memo' => 'حديد تسليح — أمر توريد نوفمبر', 'lines' => [['RF-REBAR12', 12], ['RF-HAUL', 4]]],
-            ['customer' => 'avera', 'date' => $november->day(27)->toDateString(), 'po' => 'AV-204', 'pay' => 'open', 'post' => true, 'memo' => 'سقالات ديسمبر — برج النرجس', 'lines' => [['RF-SCAFF', 3]]],
-            ['customer' => 'rawaf', 'date' => $today->subDays(9)->toDateString(), 'po' => 'RW-502', 'pay' => 'open', 'post' => true, 'memo' => 'تعزيز سلامة الموقع بعد التوسعة', 'lines' => [['RF-HELM', 20], ['RF-BOOT', 20], ['RF-VEST', 20]]],
-            ['customer' => 'tabari', 'date' => $today->subDays(4)->toDateString(), 'po' => 'TB-91', 'pay' => 'open', 'post' => true, 'memo' => 'أسمنت دفعة عاجلة', 'lines' => [['RF-CEMENT', 120], ['RF-HAUL', 2]]],
-            ['customer' => 'funun', 'date' => $today->toDateString(), 'po' => 'FN-61', 'pay' => 'open', 'post' => false, 'memo' => 'مسودة — بانتظار تأكيد كميات الأبلكاش', 'lines' => [['RF-PLY', 80], ['RF-HAUL', 2]]],
+        $people = [
+            ['نورة', 'العتيبي', 'مديرة الحسابات', '1098123456', 900_000, 225_000, 80_000],
+            ['فهد', 'الدوسري', 'مندوب مبيعات', '1087654321', 700_000, 175_000, 90_000],
+            ['ماجد', 'القحطاني', 'أمين مستودع', '1076543210', 550_000, 137_500, 60_000],
+            ['سعد', 'الشمري', 'سائق توصيل', '1065432109', 480_000, 120_000, 70_000],
         ];
+
+        foreach ($people as $i => [$first, $last, $title, $nid, $salary, $housing, $transport]) {
+            $contact = Contact::query()->create([
+                'company_id' => app('current_company')->id,
+                'display_name' => $first.' '.$last,
+                'first_name' => $first,
+                'last_name' => $last,
+                'email' => 'staff'.($i + 1).'@rawafed.example',
+                'is_employee' => true,
+                'is_active' => true,
+            ]);
+
+            $profile = app(SaveEmployeeProfile::class)->handle([
+                'contact_id' => $contact->id,
+                'employee_number' => 'RW-'.str_pad((string) ($i + 1), 3, '0', STR_PAD_LEFT),
+                'employment_status' => EmploymentStatus::Active->value,
+                'national_id' => $nid,
+                'id_document_type' => IdDocumentType::NationalId->value,
+                'iban' => 'SA03800000006080101675'.str_pad((string) ($i + 10), 2, '0', STR_PAD_LEFT),
+                'bank_name' => 'مصرف الراجحي',
+                'hired_on' => self::START,
+            ]);
+
+            app(SaveContract::class)->handle([
+                'employee_profile_id' => $profile->id,
+                'contract_type' => ContractType::FullTime->value,
+                'title' => $title,
+                'starts_on' => self::START,
+                'salary_cents' => $salary,
+                'housing_allowance_cents' => $housing,
+                'transport_allowance_cents' => $transport,
+                'other_allowance_cents' => 0,
+                'currency' => 'SAR',
+                'is_active' => true,
+            ]);
+        }
     }
 
     /**
-     * @return list<array<string, mixed>>
+     * @param  list<Contact>  $customers
+     * @param  array<string, Contact>  $vendors
+     * @param  array<string, Item>  $items
      */
-    protected function quotePlan(CarbonImmutable $today): array
+    protected function trade(array $customers, array $vendors, array $items, TaxCode $vat, Account $bank, CarbonImmutable $today): void
     {
-        return [
-            [
-                'customer' => 'avera',
-                'date' => $today->subDays(20)->toDateString(),
-                'expires' => $today->addDays(10)->toDateString(),
-                'po' => null,
-                'status' => EstimateStatus::Accepted,
-                'memo' => 'عرض سقالات الربع الأول — ثلاثة مواقع',
-                'message' => 'السعر شامل النقل داخل الرياض، والتوريد خلال أسبوع من الاعتماد.',
-                'lines' => [['RF-SCAFF', 6], ['RF-HAUL', 6]],
-            ],
-            [
-                'customer' => 'gulfwood',
-                'date' => $today->subDays(14)->toDateString(),
-                'expires' => $today->addDays(16)->toDateString(),
-                'po' => null,
-                'status' => EstimateStatus::Pending,
-                'memo' => 'عرض دهان واجهة الفرع الجديد',
-                'message' => 'الدهان خارجي مقاوم، واللون حسب عينة الموقع.',
-                'lines' => [['RF-PAINT', 48], ['RF-HAUL', 1]],
-            ],
-            [
-                'customer' => 'deco',
-                'date' => $today->subDays(11)->toDateString(),
-                'expires' => $today->addDays(19)->toDateString(),
-                'po' => null,
-                'status' => EstimateStatus::Pending,
-                'memo' => 'عرض مهمات وقاية لعقد المرافق السنوي',
-                'message' => 'يمكن تجزئة التوريد على أربعة أرباع.',
-                'lines' => [['RF-HELM', 100], ['RF-BOOT', 100], ['RF-VEST', 150]],
-            ],
-            [
-                'customer' => 'rwad',
-                'date' => $today->subDays(8)->toDateString(),
-                'expires' => $today->addDays(22)->toDateString(),
-                'po' => null,
-                'status' => EstimateStatus::Pending,
-                'memo' => 'عرض حديد وأبلكاش لمستودع السلي',
-                'message' => 'سعر الطن ثابت لأسبوعين من تاريخ العرض.',
-                'lines' => [['RF-REBAR12', 15], ['RF-PLY', 100], ['RF-HAUL', 6]],
-            ],
-            [
-                'customer' => 'noor',
-                'date' => $today->subDays(6)->toDateString(),
-                'expires' => $today->subDays(1)->toDateString(),
-                'po' => null,
-                'status' => EstimateStatus::Rejected,
-                'memo' => 'عرض تشطيب عيادة الملقا — رُفض السعر',
-                'message' => 'يشمل الدهان والأبلكاش والنقل.',
-                'lines' => [['RF-PAINT', 30], ['RF-PLY', 40]],
-            ],
-            [
-                'customer' => 'leem',
-                'date' => $today->subDays(2)->toDateString(),
-                'expires' => $today->addDays(28)->toDateString(),
-                'po' => null,
-                'status' => EstimateStatus::Pending,
-                'memo' => 'عرض زي موحد لفريق النظافة — 2027',
-                'message' => 'التوريد على دفعتين في يناير ومارس.',
-                'lines' => [['RF-VEST', 80], ['RF-BOOT', 40]],
-            ],
-        ];
+        $month = CarbonImmutable::parse(self::START)->startOfMonth();
+        $index = 0;
+
+        while ($month->lte($today)) {
+            $buyOn = $this->day($month, 2, $today);
+            $this->restock($vendors, $items, $vat, $bank, $buyOn, $today);
+
+            foreach ([6, 12, 18, 24] as $offset => $day) {
+                $soldOn = $this->day($month, $day, $today);
+                if ($soldOn === null) {
+                    continue;
+                }
+
+                $customer = $customers[($index + $offset) % count($customers)];
+                $invoice = $this->invoice($customer, $items, $vat, $soldOn, $index + $offset);
+                $this->collect($customer, $invoice, $bank, $today);
+            }
+
+            $rentOn = $this->day($month, 1, $today);
+            if ($rentOn !== null) {
+                $this->expense($rentOn, $vendors['rent']->display_name, $bank, $this->account('6060'), 'إيجار المستودع — الملز', 1_800_000, $vat);
+            }
+
+            $powerOn = $this->day($month, 8, $today);
+            if ($powerOn !== null) {
+                $bill = $this->bill($vendors['power'], $powerOn, 'كهرباء المستودع والمكتب', 1, 420_00, $vat, $this->account('6100'), null);
+                if ($bill->bill_date->lt($today->subDays(20))) {
+                    $this->payBill($vendors['power'], $bill, $bill->bill_date->addDays(10)->min($today)->toDateString(), $bank);
+                }
+            }
+
+            $index += 4;
+            $month = $month->addMonth();
+        }
+
+        $draftCustomer = $customers[0];
+        app(SaveInvoice::class)->handle([
+            'contact_id' => $draftCustomer->id,
+            'invoice_date' => $today->toDateString(),
+            'due_date' => $today->addDays(30)->toDateString(),
+            'memo' => 'مسودة — بانتظار تأكيد كميات الأبلكاش',
+            'lines' => [$this->saleLine($items['RF-PLY'], 12), $this->saleLine($items['RF-HAUL'], 1)],
+        ]);
     }
 
     /**
-     * @return array<string, mixed>
+     * @param  array<string, Contact>  $vendors
+     * @param  array<string, Item>  $items
      */
-    protected function line(Item $item, int|float $quantity): array
+    protected function restock(array $vendors, array $items, TaxCode $vat, Account $bank, ?string $date, CarbonImmutable $today): void
     {
-        return [
-            'item_id' => $item->id,
-            'account_id' => $item->income_account_id,
-            'description' => $item->description ?: $item->name,
-            'quantity' => $quantity,
-            'unit_price_cents' => (int) $item->default_price_cents,
-            'tax_code_id' => $item->default_tax_code_id,
-        ];
-    }
-
-    protected function receipt(Contact $customer, Invoice $invoice, Account $bank, float $ratio): void
-    {
-        $total = (int) $invoice->fresh()->total_cents;
-        $amount = (int) round($total * $ratio);
-        if ($amount <= 0) {
+        if ($date === null) {
             return;
         }
 
-        $paidOn = CarbonImmutable::parse($invoice->invoice_date)->addDays(12);
-        if ($paidOn->isFuture()) {
-            $paidOn = CarbonImmutable::today();
+        $safety = $this->bill($vendors['safety'], $date, 'توريد مهمات وقاية للمستودع', 40, (int) $items['RF-HELM']->getAttribute('demo_cost_cents'), $vat, $this->account('1400'), $items['RF-HELM']);
+        $boots = $this->bill($vendors['safety'], $date, 'أحذية سلامة — دفعة المستودع', 30, (int) $items['RF-BOOT']->getAttribute('demo_cost_cents'), $vat, $this->account('1400'), $items['RF-BOOT']);
+        $build = $this->bill($vendors['build'], $date, 'أسمنت وأبلكاش ودهان', 120, (int) $items['RF-CEMENT']->getAttribute('demo_cost_cents'), $vat, $this->account('1400'), $items['RF-CEMENT'], [
+            $this->buyLine($items['RF-PLY'], 40),
+            $this->buyLine($items['RF-PAINT'], 16),
+        ]);
+        $steel = $this->bill($vendors['steel'], $date, 'حديد تسليح 12 مم', 4, (int) $items['RF-REBAR12']->getAttribute('demo_cost_cents'), $vat, $this->account('1400'), $items['RF-REBAR12']);
+
+        foreach ([$safety, $boots, $build, $steel] as $bill) {
+            if ($bill->bill_date->lte($today->subDays(18))) {
+                $this->payBill($bill->contact, $bill, $bill->bill_date->addDays(12)->toDateString(), $bank);
+            }
+        }
+    }
+
+    /**
+     * @param  array<string, Item>  $items
+     */
+    protected function invoice(Contact $customer, array $items, TaxCode $vat, string $date, int $seq): Invoice
+    {
+        $catalog = [
+            [['RF-HELM', 8], ['RF-BOOT', 8], ['RF-HAUL', 1]],
+            [['RF-CEMENT', 40], ['RF-PLY', 10], ['RF-HAUL', 2]],
+            [['RF-REBAR12', 1], ['RF-HAUL', 1]],
+            [['RF-PAINT', 6], ['RF-SCAFF', 1]],
+        ];
+
+        $lines = [];
+        foreach ($catalog[$seq % 4] as [$sku, $qty]) {
+            $lines[] = $this->saleLine($items[$sku], $qty);
+        }
+
+        $invoice = app(SaveInvoice::class)->handle([
+            'contact_id' => $customer->id,
+            'invoice_date' => $date,
+            'due_date' => CarbonImmutable::parse($date)->addDays(30)->toDateString(),
+            'customer_po' => 'PO-'.CarbonImmutable::parse($date)->format('ym').'-'.str_pad((string) ($seq + 1), 3, '0', STR_PAD_LEFT),
+            'memo' => 'توريد موقع — '.$customer->display_name,
+            'lines' => $lines,
+        ]);
+
+        app(InvoicePoster::class)->post($invoice);
+
+        return $invoice->fresh();
+    }
+
+    protected function collect(Contact $customer, Invoice $invoice, Account $bank, CarbonImmutable $today): void
+    {
+        $age = CarbonImmutable::parse($invoice->invoice_date)->diffInDays($today);
+        $ratio = $age >= 40 ? 1 : ($age >= 15 ? 0.5 : 0);
+        if ($ratio === 0) {
+            return;
+        }
+
+        $amount = (int) round($invoice->total_cents * $ratio);
+        $paidOn = CarbonImmutable::parse($invoice->invoice_date)->addDays(14);
+        if ($paidOn->gt($today)) {
+            $paidOn = $today;
         }
 
         $receipt = app(SaveReceipt::class)->handle([
@@ -437,25 +461,234 @@ class AdminWorkspaceDemoSeeder extends Seeder
             'amount_cents' => $amount,
             'applications' => [['invoice_id' => $invoice->id, 'amount_cents' => $amount]],
         ]);
-
         app(ReceiptPoster::class)->post($receipt);
     }
 
-    protected function bill(Contact $vendor, string $date, string $description, int $netCents, TaxCode $code, Account $account): Bill
+    /**
+     * @param  list<Contact>  $customers
+     * @param  array<string, Contact>  $vendors
+     * @param  array<string, Item>  $items
+     */
+    protected function sideDocuments(array $customers, array $vendors, array $items, TaxCode $vat, Account $bank, Account $savings, CarbonImmutable $today): void
     {
+
+        $quotes = [
+            [$customers[1], '2026-11-28', '2026-12-28', EstimateStatus::Accepted, 'عرض سقالات الربع الأول', [['RF-SCAFF', 3], ['RF-HAUL', 3]]],
+            [$customers[3], '2026-12-04', '2027-01-03', EstimateStatus::Pending, 'عرض دهان واجهة الفرع', [['RF-PAINT', 24], ['RF-HAUL', 1]]],
+            [$customers[7], '2026-12-08', '2027-01-07', EstimateStatus::Pending, 'عرض مهمات وقاية لعقد المرافق', [['RF-HELM', 40], ['RF-BOOT', 40]]],
+            [$customers[9], '2026-12-02', '2026-12-16', EstimateStatus::Rejected, 'عرض تشطيب عيادة الملقا', [['RF-PAINT', 18], ['RF-PLY', 20]]],
+        ];
+
+        foreach ($quotes as [$customer, $date, $expires, $status, $memo, $lines]) {
+            $estimate = app(SaveEstimate::class)->handle([
+                'contact_id' => $customer->id,
+                'estimate_date' => $date,
+                'expires_on' => $expires,
+                'memo' => $memo,
+                'customer_message' => 'الأسعار شاملة ضريبة القيمة المضافة حسب البنود، والتوريد داخل الرياض.',
+                'lines' => array_map(fn (array $line) => $this->saleLine($items[$line[0]], $line[1]), $lines),
+            ]);
+            if ($status !== EstimateStatus::Pending) {
+                $estimate->update(['status' => $status]);
+            }
+        }
+
+        app(SaveSalesOrder::class)->handle([
+            'contact_id' => $customers[4]->id,
+            'order_date' => '2026-12-10',
+            'expected_date' => '2026-12-22',
+            'customer_po' => 'RW-610',
+            'memo' => 'أمر بيع مفتوح — تعزيز سلامة الموقع',
+            'lines' => [$this->saleLine($items['RF-HELM'], 15), $this->saleLine($items['RF-BOOT'], 15)],
+        ]);
+
+        app(SavePurchaseOrder::class)->handle([
+            'contact_id' => $vendors['steel']->id,
+            'po_date' => '2026-12-14',
+            'expected_date' => '2026-12-24',
+            'memo' => 'طلب حديد يناير — بانتظار التأكيد',
+            'lines' => [$this->buyLine($items['RF-REBAR12'], 6)],
+        ]);
+
+        $credit = app(SaveCreditMemo::class)->handle([
+            'contact_id' => $customers[2]->id,
+            'credit_memo_date' => '2026-12-11',
+            'memo' => 'مرتجع أبلكاش تالف من توريد نوفمبر',
+            'lines' => [$this->saleLine($items['RF-PLY'], 2)],
+        ]);
+        app(CreditMemoPoster::class)->post($credit);
+
+        $vendorCredit = app(SaveVendorCredit::class)->handle([
+            'contact_id' => $vendors['build']->id,
+            'vendor_credit_date' => '2026-12-09',
+            'memo' => 'خصم مورد عن أكياس أسمنت ممزقة',
+            'lines' => [$this->buyLine($items['RF-CEMENT'], 8)],
+        ]);
+        app(VendorCreditPoster::class)->post($vendorCredit);
+
+        $cash = app(SaveSalesReceipt::class)->handle([
+            'contact_id' => $customers[6]->id,
+            'receipt_date' => '2026-12-15',
+            'deposit_to_account_id' => $bank->id,
+            'memo' => 'بيع نقدي — سترات وقاية',
+            'lines' => [$this->saleLine($items['RF-HELM'], 4)],
+        ]);
+        app(SalesReceiptPoster::class)->post($cash);
+
+        $transfer = app(SaveTransfer::class)->handle([
+            'from_account_id' => $bank->id,
+            'to_account_id' => $savings->id,
+            'transfer_date' => '2026-12-01',
+            'from_amount_cents' => 5_000_000,
+            'to_amount_cents' => 5_000_000,
+            'memo' => 'تحويل احتياطي تشغيلي إلى حساب التوفير',
+        ]);
+        app(TransferPoster::class)->post($transfer);
+
+        $cheque = app(SaveCheque::class)->handle([
+            'bank_account_id' => $bank->id,
+            'cheque_no' => '1008',
+            'cheque_date' => '2026-12-06',
+            'payee_contact_id' => $vendors['haul']->id,
+            'payee_name' => $vendors['haul']->display_name,
+            'memo' => 'أجور نقل مواقع — نوفمبر',
+            'lines' => [[
+                'account_id' => $this->account('6090')->id,
+                'description' => 'نقل توريدات المواقع',
+                'amount_cents' => 186_000,
+                'tax_code_id' => $vat->id,
+            ]],
+        ]);
+        app(ChequePoster::class)->post($cheque);
+
+        app(SaveRecurringDocument::class)->handle([
+            'document_type' => 'invoice',
+            'contact_id' => $customers[1]->id,
+            'name' => 'إيجار سقالات برج النرجس',
+            'frequency' => 'monthly',
+            'start_date' => '2026-01-01',
+            'day_of_month' => 1,
+            'end_type' => 'never',
+            'memo' => 'إيجار سقالة شهري لموقع برج النرجس',
+            'lines' => [$this->saleLine($items['RF-SCAFF'], 1)],
+        ]);
+
+        app(SaveRecurringDocument::class)->handle([
+            'document_type' => 'bill',
+            'contact_id' => $vendors['rent']->id,
+            'name' => 'إيجار المستودع الشهري',
+            'frequency' => 'monthly',
+            'start_date' => '2026-01-01',
+            'day_of_month' => 1,
+            'end_type' => 'never',
+            'memo' => 'إيجار مستودع الملز',
+            'lines' => [[
+                'account_id' => $this->account('6060')->id,
+                'description' => 'إيجار المستودع',
+                'quantity' => 1,
+                'unit_price_cents' => 1_800_000,
+                'tax_code_id' => $vat->id,
+            ]],
+        ]);
+    }
+
+    protected function payroll(Account $bank, CarbonImmutable $today): void
+    {
+        $month = CarbonImmutable::parse(self::START)->startOfMonth();
+
+        while ($month->lt($today->startOfMonth())) {
+            $payRun = app(SavePayRun::class)->handle([
+                'period_start' => $month->toDateString(),
+                'period_end' => $month->endOfMonth()->toDateString(),
+                'pay_date' => $month->endOfMonth()->toDateString(),
+                'notes' => 'مسير رواتب '.$month->translatedFormat('F Y'),
+            ]);
+            $payRun = app(CalculatePayRun::class)->handle($payRun);
+            $payRun = app(FinalizePayRun::class)->handle($payRun);
+            app(PayPayRun::class)->handle($payRun, $bank->id);
+
+            $month = $month->addMonth();
+        }
+    }
+
+    protected function budget(): void
+    {
+        $lines = [];
+        foreach (['4000' => 180_000_00, '4100' => 40_000_00, '5000' => 110_000_00, '6060' => 18_000_00, '6350' => 42_000_00] as $code => $monthly) {
+            $row = ['account_id' => $this->account($code)->id];
+            for ($m = 1; $m <= 12; $m++) {
+                $row['month_'.$m.'_cents'] = $monthly;
+            }
+            $lines[] = $row;
+        }
+
+        app(SaveBudget::class)->handle([
+            'name' => 'موازنة 2026',
+            'fiscal_year' => 2026,
+            'notes' => 'موازنة تشغيل شركة روافد للسنة المالية 2026',
+            'lines' => $lines,
+        ]);
+    }
+
+    protected function asset(Account $bank): void
+    {
+        $purchase = app(SaveJournalEntry::class)->handle([
+            'entry_date' => '2025-10-12',
+            'memo' => 'شراء شاحنة توصيل إيسوزو',
+            'lines' => [
+                ['account_id' => $this->account('1500')->id, 'debit_cents' => 14_500_000, 'credit_cents' => 0],
+                ['account_id' => $bank->id, 'debit_cents' => 0, 'credit_cents' => 14_500_000],
+            ],
+        ]);
+        app(JournalPoster::class)->post($purchase);
+
+        app(SaveAsset::class)->handle([
+            'name' => 'شاحنة توصيل إيسوزو',
+            'description' => 'شاحنة توزيع مواقع داخل الرياض',
+            'asset_account_id' => $this->account('1500')->id,
+            'accumulated_depreciation_account_id' => $this->account('1510')->id,
+            'depreciation_expense_account_id' => $this->account('6900')->id,
+            'acquired_date' => '2025-10-12',
+            'in_service_date' => '2025-10-15',
+            'cost_cents' => 14_500_000,
+            'salvage_value_cents' => 2_000_000,
+            'useful_life_months' => 60,
+            'status' => AssetStatus::InService->value,
+            'location' => 'مستودع الملز',
+        ]);
+    }
+
+    protected function day(CarbonImmutable $month, int $day, CarbonImmutable $today): ?string
+    {
+        $date = $month->day(min($day, $month->daysInMonth));
+        if ($date->lt(CarbonImmutable::parse(self::START)) || $date->gt($today)) {
+            return null;
+        }
+
+        return $date->toDateString();
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $extra
+     */
+    protected function bill(Contact $vendor, string $date, string $description, float $qty, int $unitCost, TaxCode $vat, Account $account, ?Item $item, array $extra = []): Bill
+    {
+        $lines = [[
+            'item_id' => $item?->id,
+            'account_id' => $account->id,
+            'description' => $description,
+            'quantity' => $qty,
+            'unit_price_cents' => $unitCost,
+            'tax_code_id' => $vat->id,
+        ]];
+
         $bill = app(SaveBill::class)->handle([
             'contact_id' => $vendor->id,
             'bill_date' => $date,
             'due_date' => CarbonImmutable::parse($date)->addDays(30)->toDateString(),
-            'lines' => [[
-                'account_id' => $account->id,
-                'description' => $description,
-                'quantity' => 1,
-                'unit_price_cents' => $netCents,
-                'tax_code_id' => $code->id,
-            ]],
+            'memo' => $description,
+            'lines' => array_merge($lines, $extra),
         ]);
-
         app(BillPoster::class)->post($bill);
 
         return $bill->fresh();
@@ -463,7 +696,11 @@ class AdminWorkspaceDemoSeeder extends Seeder
 
     protected function payBill(Contact $vendor, Bill $bill, string $date, Account $bank): void
     {
-        $amount = (int) $bill->fresh()->total_cents;
+        $amount = $bill->fresh()->balanceCents();
+        if ($amount <= 0) {
+            return;
+        }
+
         $payment = app(SaveBillPayment::class)->handle([
             'contact_id' => $vendor->id,
             'payment_date' => $date,
@@ -471,27 +708,57 @@ class AdminWorkspaceDemoSeeder extends Seeder
             'amount_cents' => $amount,
             'applications' => [['bill_id' => $bill->id, 'amount_cents' => $amount]],
         ]);
-
         app(BillPaymentPoster::class)->post($payment);
     }
 
-    /**
-     * @param  list<array{0: Account, 1: string, 2: int, 3: ?TaxCode}>  $lines
-     */
-    protected function expense(string $date, string $payee, Account $bank, array $lines): void
+    protected function expense(string $date, string $payee, Account $bank, Account $account, string $description, int $amount, TaxCode $vat): void
     {
         $expense = app(SaveExpense::class)->handle([
             'payment_account_id' => $bank->id,
             'expense_date' => $date,
             'payee_name' => $payee,
-            'lines' => array_map(fn (array $line) => [
-                'account_id' => $line[0]->id,
-                'description' => $line[1],
-                'amount_cents' => $line[2],
-                'tax_code_id' => $line[3]?->id,
-            ], $lines),
+            'lines' => [[
+                'account_id' => $account->id,
+                'description' => $description,
+                'amount_cents' => $amount,
+                'tax_code_id' => $vat->id,
+            ]],
         ]);
-
         app(ExpensePoster::class)->post($expense);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function saleLine(Item $item, float $qty): array
+    {
+        return [
+            'item_id' => $item->id,
+            'account_id' => $item->income_account_id,
+            'description' => $item->name,
+            'quantity' => $qty,
+            'unit_price_cents' => (int) $item->default_price_cents,
+            'tax_code_id' => $item->default_tax_code_id,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function buyLine(Item $item, float $qty): array
+    {
+        return [
+            'item_id' => $item->id,
+            'account_id' => $item->inventory_asset_account_id,
+            'description' => $item->name,
+            'quantity' => $qty,
+            'unit_price_cents' => (int) $item->getAttribute('demo_cost_cents'),
+            'tax_code_id' => $item->default_tax_code_id,
+        ];
+    }
+
+    protected function account(string $code): Account
+    {
+        return Account::query()->where('code', $code)->firstOrFail();
     }
 }

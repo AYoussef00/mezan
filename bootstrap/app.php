@@ -21,6 +21,7 @@ use App\Http\Middleware\ResolvePortalCompany;
 use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\SetCompanyUrlDefaults;
 use App\Http\Middleware\SetLocale;
+use App\Http\Middleware\TrackSiteVisit;
 use App\Http\Middleware\VerifyTurnstile;
 use App\Models\Company;
 use App\Support\Http\TrustedHosts;
@@ -84,6 +85,7 @@ return Application::configure(basePath: dirname(__DIR__))
             EnsureUserHasCompany::class,
             SetCompanyUrlDefaults::class,
             SetLocale::class,
+            TrackSiteVisit::class,
             // Bot challenge on the public auth forms (register / login / reset
             // link). Inert unless Turnstile keys are configured; see
             // config/turnstile.php for which routes it covers.

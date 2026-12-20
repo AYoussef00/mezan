@@ -1,6 +1,7 @@
 @php
-    $sar = fn (int $n) => number_format($n, 0, '.', ',').' '.__('marketing.currency_suffix');
     $localeQuery = [\App\Support\Locales::QUERY => app()->getLocale()];
+    $shotLocale = app()->getLocale() === 'en' ? 'en' : 'ar';
+    $liveShot = fn (string $name) => asset('marketing/screenshots/live/'.$shotLocale.'/'.$name.'.jpg');
     $loginUrl = route('login', $localeQuery);
     // Open trial signup when enabled; otherwise fall back to the interest form.
     $registerUrl = \App\Support\SiteSettings::registrationsEnabled()
@@ -18,6 +19,7 @@
         ['href' => '#features', 'label' => __('marketing.nav.features')],
         ['href' => '#solutions', 'label' => __('marketing.nav.solutions')],
         ['href' => '#how', 'label' => __('marketing.nav.how')],
+        ['href' => route('marketing.about', $localeQuery), 'label' => __('marketing.nav.about')],
         ['href' => '#faq', 'label' => __('marketing.nav.faq')],
     ];
 
@@ -33,7 +35,8 @@
     $teamSizeLabels = \App\Support\InterestRequestOptions::teamSizeLabels();
     $needLabels = \App\Support\InterestRequestOptions::needLabels();
 
-    $inputClass = 'h-12 w-full rounded-lg border border-input bg-card px-4 text-sm outline-none transition placeholder:text-muted-foreground/60 focus:border-primary focus:ring-4 focus:ring-primary/10';
+    $inputClass = 'mezan-console-input h-12 w-full rounded-xl border px-4 text-sm outline-none';
+    $chipClass = 'mezan-chip rounded-full border px-3 py-1.5 text-sm';
 
     $seo = \App\Support\Seo\MarketingPageCatalog::findBySlug('home');
     $canonical = \App\Support\Seo\MarketingPageCatalog::canonicalUrl($seo);
@@ -68,21 +71,24 @@
     @endif
     <header
         data-mezan-nav
-        class="fixed inset-x-0 top-0 z-50 border-b border-transparent bg-transparent transition duration-300 data-[open=true]:border-border data-[open=true]:bg-background/85 data-[open=true]:backdrop-blur-lg data-[scrolled=true]:border-border data-[scrolled=true]:bg-background/85 data-[scrolled=true]:backdrop-blur-lg"
+        data-scrolled="false"
+        data-tone="light"
+        class="mezan-site-nav fixed inset-x-0 top-0 z-50 border-b border-border bg-background data-[open=true]:border-border data-[open=true]:bg-background data-[scrolled=true]:border-border data-[scrolled=true]:bg-background"
     >
         <div class="mx-auto flex h-18 max-w-7xl items-center justify-between gap-4 px-5 py-3 lg:relative lg:px-8">
-            <a href="#home" aria-label="{{ __('marketing.brand_home') }}">
-                @include('marketing.partials.logo')
+            <a href="#home" aria-label="{{ __('marketing.brand_home') }}" class="mezan-nav-brand">
+                <span class="mezan-nav-logo-ink">@include('marketing.partials.logo')</span>
+                <span class="mezan-nav-logo-light">@include('marketing.partials.logo', ['light' => true])</span>
             </a>
 
             <nav class="hidden items-center gap-8 lg:absolute lg:left-1/2 lg:flex lg:-translate-x-1/2" aria-label="{{ __('marketing.nav_main') }}">
                 @foreach ($navLinks as $link)
-                    <a href="{{ $link['href'] }}" class="text-sm font-medium text-foreground/75 transition hover:text-primary">{{ $link['label'] }}</a>
+                    <a href="{{ $link['href'] }}" class="mezan-nav-link text-sm font-medium transition">{{ $link['label'] }}</a>
                 @endforeach
             </nav>
 
             <div class="hidden items-center gap-3 lg:flex">
-                <a href="{{ $loginUrl }}" class="px-3 text-sm font-semibold text-navy transition hover:text-primary">{{ __('marketing.log_in') }}</a>
+                <a href="{{ $loginUrl }}" class="mezan-nav-login px-3 text-sm font-semibold transition">{{ __('marketing.log_in') }}</a>
                 <a href="{{ $registerUrl }}" data-mezan-cta="header_request_account" class="group inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-glow transition duration-300 hover:-translate-y-0.5 hover:bg-primary/90">
                     {{ __('marketing.request_account') }}
                     @include('marketing.partials.icon', ['name' => $ctaArrow, 'class' => $ctaArrowMotion])
@@ -125,17 +131,14 @@
 
     <main>
         {{-- Hero --}}
-        <section id="home" class="relative overflow-hidden pb-16 pt-28 lg:pb-28 lg:pt-36">
-            <div class="pattern-geo absolute inset-0 mask-[radial-gradient(70%_60%_at_30%_30%,black,transparent)]" aria-hidden="true"></div>
-            <div class="absolute -left-40 top-20 size-[520px] rounded-full bg-mint blur-3xl" aria-hidden="true"></div>
-
-            <div class="relative mx-auto grid max-w-7xl items-center gap-14 px-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:px-8">
-                <div class="mezan-fade-up">
-                    <p class="inline-flex items-center gap-2 text-xs font-semibold tracking-wide text-primary">
-                        <span class="mezan-accent-dot size-1.5 rotate-45 bg-gold" aria-hidden="true"></span>
+        <section id="home" class="mezan-hero relative pb-20 pt-28 lg:pb-28 lg:pt-36">
+            <div class="relative mx-auto grid max-w-7xl items-center gap-12 px-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-14 lg:px-8">
+                <div class="mezan-hero-copy">
+                    <p class="mezan-hero-kicker inline-flex items-center gap-2 text-xs font-semibold tracking-wide">
+                        <span class="mezan-live-dot" aria-hidden="true"></span>
                         {{ __('marketing.hero.eyebrow') }}
                     </p>
-                    <h1 class="mt-5 text-4xl font-bold leading-[1.35] text-navy sm:text-5xl lg:text-[3.35rem] lg:leading-[1.3]">
+                    <h1 class="mt-5 text-4xl font-bold leading-[1.35] sm:text-5xl lg:text-[3.35rem] lg:leading-[1.3]">
                         {{ __('marketing.hero.title_line1') }}
                         <br>
                         <span class="relative text-primary">
@@ -145,41 +148,50 @@
                             </svg>
                         </span>
                     </h1>
-                    <p class="mt-6 max-w-xl text-lg leading-9 text-muted-foreground">
+                    <p class="mezan-hero-lede mt-6 max-w-xl text-lg leading-9">
                         {{ __('marketing.hero.lede') }}
                     </p>
-                    <div class="mt-9 flex flex-col gap-3 sm:flex-row">
-                        <a href="{{ $registerUrl }}" data-mezan-cta="hero_request_account" class="group inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-glow transition duration-300 hover:-translate-y-0.5 hover:bg-primary/90">
-                            {{ __('marketing.request_activation') }}
-                            @include('marketing.partials.icon', ['name' => $ctaArrow, 'class' => $ctaArrowMotion])
-                        </a>
-                        <a href="#features" data-mezan-cta="hero_learn_more" class="inline-flex h-12 items-center justify-center rounded-lg border bg-card px-6 text-sm font-semibold text-navy transition hover:border-primary/40 hover:text-primary">{{ __('marketing.learn_mezan') }}</a>
+                    <div class="mt-8 grid gap-3 sm:grid-cols-3">
+                        @foreach ([
+                            ['01', __('marketing.hero.signal_invoices'), __('marketing.hero.signal_invoices_desc')],
+                            ['02', __('marketing.hero.signal_books'), __('marketing.hero.signal_books_desc')],
+                            ['03', __('marketing.hero.signal_reports'), __('marketing.hero.signal_reports_desc')],
+                        ] as $signal)
+                            <div class="mezan-signal">
+                                <span>{{ $signal[0] }}</span>
+                                <b>{{ $signal[1] }}</b>
+                                <small>{{ $signal[2] }}</small>
+                            </div>
+                        @endforeach
                     </div>
-                    <div class="mt-8 flex items-center gap-3 text-sm text-muted-foreground">
-                        <span class="mezan-icon-pad mezan-icon-pad--glow grid size-8 place-items-center rounded-full bg-mint">
-                            @include('marketing.partials.icon', ['name' => 'shield-check', 'class' => 'size-4 text-primary'])
+                    <div class="mt-8 flex flex-col gap-3 sm:flex-row">
+                        <a href="{{ $registerUrl }}" data-mezan-cta="hero_request_account" class="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-primary px-6 text-sm font-semibold text-primary-foreground hover:bg-primary/90">
+                            {{ __('marketing.request_activation') }}
+                            @include('marketing.partials.icon', ['name' => $ctaArrow, 'class' => 'size-4'])
+                        </a>
+                        <a href="#features" data-mezan-cta="hero_learn_more" class="mezan-hero-ghost inline-flex h-12 items-center justify-center rounded-xl border px-6 text-sm font-semibold">{{ __('marketing.learn_mezan') }}</a>
+                    </div>
+                    <div class="mezan-hero-trust mt-7 flex items-center gap-3 text-sm">
+                        <span class="grid size-8 place-items-center rounded-full">
+                            @include('marketing.partials.icon', ['name' => 'shield-check', 'class' => 'size-4'])
                         </span>
                         {{ __('marketing.hero.trust') }}
                     </div>
                 </div>
 
-                <div id="register" class="relative mezan-fade-up-slow scroll-mt-28">
-                    <div class="overflow-hidden rounded-xl border bg-card shadow-float">
-                        <div class="flex items-center gap-3 border-b bg-muted/70 px-3 py-2" dir="ltr">
-                            <div class="flex gap-1.5">
-                                <i class="size-2.5 rounded-full bg-border" aria-hidden="true"></i>
-                                <i class="size-2.5 rounded-full bg-border" aria-hidden="true"></i>
-                                <i class="size-2.5 rounded-full bg-border" aria-hidden="true"></i>
+                <div id="register" class="mezan-console-wrap relative scroll-mt-28">
+                    <div class="mezan-console overflow-hidden rounded-[1.6rem]">
+                        <div class="mezan-console-bar flex items-center justify-between gap-3 px-4 py-3" dir="ltr">
+                            <div class="flex items-center gap-2">
+                                <span class="mezan-live-dot" aria-hidden="true"></span>
+                                <span class="mezan-console-url text-[11px] tracking-wide">{{ __('marketing.form.url_bar') }}</span>
                             </div>
-                            <div class="mx-auto rounded-md bg-card px-6 py-0.5 text-[10px] text-muted-foreground">{{ __('marketing.form.url_bar') }}</div>
+                            <span class="mezan-console-live rounded-full border px-2.5 py-0.5 text-[10px] font-semibold">{{ __('marketing.form.console_live') }}</span>
                         </div>
 
                         <div class="relative p-5 sm:p-7">
-                            <div class="absolute -left-10 top-8 size-36 rounded-full bg-mint/70 blur-2xl" aria-hidden="true"></div>
-                            <div class="absolute -right-8 bottom-6 size-28 rounded-full bg-gold/20 blur-2xl" aria-hidden="true"></div>
-
                             <div data-mezan-contact-success class="relative flex min-h-[340px] flex-col items-center justify-center text-center" hidden>
-                                <span class="grid size-16 place-items-center rounded-full bg-mint text-primary">
+                                <span class="grid size-16 place-items-center rounded-full bg-primary/10 text-primary">
                                     @include('marketing.partials.icon', ['name' => 'check-circle', 'class' => 'size-8'])
                                 </span>
                                 <h3 class="mt-6 text-2xl font-bold text-navy">{{ __('marketing.form.success_title') }}</h3>
@@ -204,35 +216,47 @@
                                 data-team-sizes="{{ e(json_encode(array_keys($teamSizeLabels), JSON_UNESCAPED_UNICODE)) }}"
                                 data-needs="{{ e(json_encode(array_keys($needLabels), JSON_UNESCAPED_UNICODE)) }}"
                             >
-                                <div>
-                                    <p class="inline-flex items-center gap-2 text-xs font-semibold tracking-wide text-primary">
-                                        <span class="size-1.5 rotate-45 bg-gold" aria-hidden="true"></span>
-                                        {{ __('marketing.form.eyebrow') }}
-                                    </p>
-                                    <h2 class="mt-2 text-2xl font-bold text-navy">{{ __('marketing.form.title') }}</h2>
-                                    <p class="mt-2 text-sm leading-7 text-muted-foreground">{{ __('marketing.form.lede') }}</p>
+                                <div class="flex items-start justify-between gap-4">
+                                    <div>
+                                        <p class="text-xs font-semibold tracking-wide text-primary">{{ __('marketing.form.eyebrow') }}</p>
+                                        <h2 class="mt-2 text-2xl font-bold text-navy">{{ __('marketing.form.title') }}</h2>
+                                        <p class="mt-2 text-sm leading-7 text-muted-foreground">{{ __('marketing.form.lede') }}</p>
+                                    </div>
+                                    <div class="mezan-reply shrink-0 rounded-2xl px-3 py-2 text-center">
+                                        <p class="mezan-reply-label text-[10px]">{{ __('marketing.form.quick_reply') }}</p>
+                                        <p class="font-display text-sm font-bold text-gold">{{ __('marketing.form.business_day') }}</p>
+                                    </div>
+                                </div>
+
+                                <div class="mezan-progress" data-mezan-progress>
+                                    <div class="mezan-progress-track" aria-hidden="true"><i data-mezan-progress-bar></i></div>
+                                    <div class="mt-3 grid grid-cols-3 gap-2">
+                                        <span data-step="1" data-active="true">{{ __('marketing.form.step_1') }}</span>
+                                        <span data-step="2">{{ __('marketing.form.step_2') }}</span>
+                                        <span data-step="3">{{ __('marketing.form.step_3') }}</span>
+                                    </div>
                                 </div>
 
                                 <div class="grid gap-4 sm:grid-cols-2">
                                     <div class="space-y-1.5">
                                         <label for="name" class="text-sm font-semibold text-navy">{{ __('marketing.form.name') }}</label>
                                         <input id="name" name="name" type="text" class="{{ $inputClass }}" placeholder="{{ __('marketing.form.name_ph') }}" autocomplete="name">
-                                        <p data-error-for="name" class="text-xs text-destructive" hidden role="alert"></p>
+                                        <p data-error-for="name" class="text-xs text-red-600" hidden role="alert"></p>
                                     </div>
                                     <div class="space-y-1.5">
                                         <label for="company" class="text-sm font-semibold text-navy">{{ __('marketing.form.company') }}</label>
                                         <input id="company" name="company" type="text" class="{{ $inputClass }}" placeholder="{{ __('marketing.form.company_ph') }}" autocomplete="organization">
-                                        <p data-error-for="company" class="text-xs text-destructive" hidden role="alert"></p>
+                                        <p data-error-for="company" class="text-xs text-red-600" hidden role="alert"></p>
                                     </div>
                                     <div class="space-y-1.5">
                                         <label for="phone" class="text-sm font-semibold text-navy">{{ __('marketing.form.phone') }}</label>
                                         <input id="phone" name="phone" type="tel" dir="ltr" class="{{ $inputClass }} text-start" placeholder="{{ __('marketing.form.phone_ph') }}" autocomplete="tel">
-                                        <p data-error-for="phone" class="text-xs text-destructive" hidden role="alert"></p>
+                                        <p data-error-for="phone" class="text-xs text-red-600" hidden role="alert"></p>
                                     </div>
                                     <div class="space-y-1.5">
                                         <label for="email" class="text-sm font-semibold text-navy">{{ __('marketing.form.email') }}</label>
                                         <input id="email" name="email" type="email" dir="ltr" class="{{ $inputClass }} text-start" placeholder="{{ __('marketing.form.email_ph') }}" autocomplete="email">
-                                        <p data-error-for="email" class="text-xs text-destructive" hidden role="alert"></p>
+                                        <p data-error-for="email" class="text-xs text-red-600" hidden role="alert"></p>
                                     </div>
                                 </div>
 
@@ -240,44 +264,39 @@
                                     <span class="text-sm font-semibold text-navy">{{ __('marketing.form.activity') }}</span>
                                     <div data-field="activity" class="flex flex-wrap gap-2" role="radiogroup" aria-label="{{ __('marketing.form.activity_aria') }}">
                                         @foreach ($activityLabels as $value => $label)
-                                            <button type="button" data-chip data-value="{{ $value }}" aria-checked="false" class="rounded-lg border border-border px-3 py-1.5 text-sm transition hover:border-primary/40">{{ $label }}</button>
+                                            <button type="button" data-chip data-value="{{ $value }}" aria-checked="false" class="{{ $chipClass }}">{{ $label }}</button>
                                         @endforeach
                                     </div>
-                                    <p data-error-for="activity" class="text-xs text-destructive" hidden role="alert"></p>
+                                    <p data-error-for="activity" class="text-xs text-red-600" hidden role="alert"></p>
                                 </div>
 
                                 <div class="space-y-1.5">
                                     <span class="text-sm font-semibold text-navy">{{ __('marketing.form.team_size') }}</span>
                                     <div data-field="size" class="flex flex-wrap gap-2" role="radiogroup" aria-label="{{ __('marketing.form.team_size_aria') }}">
                                         @foreach ($teamSizeLabels as $value => $label)
-                                            <button type="button" data-chip data-value="{{ $value }}" aria-checked="false" class="rounded-lg border border-border px-3 py-1.5 text-sm transition hover:border-primary/40">{{ $label }}</button>
+                                            <button type="button" data-chip data-value="{{ $value }}" aria-checked="false" class="{{ $chipClass }}">{{ $label }}</button>
                                         @endforeach
                                     </div>
-                                    <p data-error-for="size" class="text-xs text-destructive" hidden role="alert"></p>
+                                    <p data-error-for="size" class="text-xs text-red-600" hidden role="alert"></p>
                                 </div>
 
                                 <div class="space-y-1.5">
                                     <span class="text-sm font-semibold text-navy">{{ __('marketing.form.needs') }}</span>
                                     <div data-field="needs" data-multi="true" class="flex flex-wrap gap-2" role="group" aria-label="{{ __('marketing.form.needs_aria') }}">
                                         @foreach ($needLabels as $value => $label)
-                                            <button type="button" data-chip data-value="{{ $value }}" aria-checked="false" class="rounded-lg border border-border px-3 py-1.5 text-sm transition hover:border-primary/40">{{ $label }}</button>
+                                            <button type="button" data-chip data-value="{{ $value }}" aria-checked="false" class="{{ $chipClass }}">{{ $label }}</button>
                                         @endforeach
                                     </div>
-                                    <p data-error-for="needs" class="text-xs text-destructive" hidden role="alert"></p>
+                                    <p data-error-for="needs" class="text-xs text-red-600" hidden role="alert"></p>
                                 </div>
 
-                                <button type="submit" class="group inline-flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-primary font-semibold text-primary-foreground shadow-glow transition hover:-translate-y-0.5 hover:bg-primary/90">
+                                <button type="submit" class="mezan-console-submit inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl font-semibold">
                                     {{ __('marketing.form.submit') }}
-                                    <span class="inline-block transition {{ $rtl ? 'group-hover:-translate-x-1' : 'group-hover:translate-x-1' }}" aria-hidden="true">{{ $rtl ? '←' : '→' }}</span>
+                                    <span aria-hidden="true">{{ $rtl ? '←' : '→' }}</span>
                                 </button>
                                 <p class="text-center text-xs leading-6 text-muted-foreground">{{ __('marketing.form.footnote') }}</p>
                             </form>
                         </div>
-                    </div>
-
-                    <div class="absolute {{ $rtl ? '-left-3 lg:-left-8' : '-right-3 lg:-right-8' }} top-1/4 z-10 hidden w-36 animate-float-slow rounded-xl border bg-navy p-3 text-navy-foreground shadow-float sm:block">
-                        <p class="text-[11px] text-navy-foreground/70">{{ __('marketing.form.quick_reply') }}</p>
-                        <p class="font-display text-base font-bold text-gold">{{ __('marketing.form.business_day') }}</p>
                     </div>
                 </div>
             </div>
@@ -313,144 +332,117 @@
         </section>
 
         {{-- Features --}}
-        <section id="features" class="py-24">
+        <section id="features" class="scroll-mt-24 py-24">
             <div class="mx-auto max-w-7xl px-5 lg:px-8">
-                <div class="mezan-reveal max-w-2xl" data-mezan-reveal>
+                <div class="mezan-reveal max-w-3xl" data-mezan-reveal>
                     <p class="inline-flex items-center gap-2 text-xs font-semibold tracking-wide text-primary">
                         <span class="mezan-accent-dot size-1.5 rotate-45 bg-gold" aria-hidden="true"></span>
                         {{ __('marketing.features.eyebrow') }}
                     </p>
                     <h2 class="mt-4 text-3xl font-bold leading-snug text-navy sm:text-4xl">{{ __('marketing.features.title') }}</h2>
-                    <p class="mt-4 max-w-2xl text-lg leading-8 text-muted-foreground">{{ __('marketing.features.lede') }}</p>
+                    <p class="mt-4 max-w-3xl text-lg leading-8 text-muted-foreground">{{ __('marketing.features.lede') }}</p>
+                    <p class="mt-3 text-sm leading-6 text-muted-foreground">{{ __('marketing.features.shot_note') }}</p>
                 </div>
 
-                <div class="mt-14 grid gap-5 md:grid-cols-2 lg:grid-cols-6">
-                    <div class="mezan-reveal lg:col-span-4 lg:row-span-2" data-mezan-reveal>
-                        <div class="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-navy bg-brand-gradient p-7 text-navy-foreground shadow-soft transition duration-300 hover:-translate-y-1 hover:shadow-float">
-                            <div class="pattern-geo-light absolute inset-0" aria-hidden="true"></div>
-                            <div class="relative">
-                                <span class="mezan-icon-pad mezan-icon-pad--live grid size-11 place-items-center rounded-lg bg-navy-foreground/10 text-gold">
-                                    @include('marketing.partials.icon', ['name' => 'calculator', 'class' => 'size-5'])
-                                </span>
-                                <p class="mt-5 text-xs font-semibold tracking-wide text-gold">{{ __('marketing.features.accounting_eyebrow') }}</p>
-                                <h3 class="mt-2 text-xl font-bold text-navy-foreground">{{ __('marketing.features.accounting_title') }}</h3>
-                                <p class="mt-2 leading-7 text-navy-foreground/75">{{ __('marketing.features.accounting_desc') }}</p>
-                            </div>
-                            <div class="relative mt-6 grid flex-1 gap-3 sm:grid-cols-2">
-                                <div class="rounded-xl border border-navy-foreground/10 bg-navy-foreground/5 p-4">
-                                    <p class="text-xs text-navy-foreground/60">{{ __('marketing.features.trial_balance') }}</p>
-                                    @foreach ([[__('marketing.features.assets'), '2,480,000'], [__('marketing.features.liabilities'), '1,120,500'], [__('marketing.features.equity'), '1,359,500']] as $row)
-                                        <div class="mt-2.5 flex justify-between text-sm">
-                                            <span>{{ $row[0] }}</span>
-                                            <span class="font-semibold text-gold">{{ $row[1] }}</span>
-                                        </div>
+                <div class="mezan-reveal mezan-shot-frame mt-12" data-mezan-reveal>
+                    <div class="flex items-center justify-between gap-3 border-b border-border bg-ivory px-4 py-3">
+                        <p class="text-sm font-semibold text-navy">{{ __('marketing.features.dashboard_eyebrow') }}</p>
+                        <p class="text-xs text-muted-foreground">{{ __('marketing.features.dashboard_path') }}</p>
+                    </div>
+                    <img
+                        src="{{ $liveShot('dashboard') }}"
+                        alt="{{ __('marketing.features.alt_dashboard') }}"
+                        width="1800"
+                        height="1200"
+                        class="block h-auto w-full"
+                        decoding="async"
+                    >
+                    <div class="grid gap-px border-t border-border bg-border sm:grid-cols-2 lg:grid-cols-4">
+                        @foreach ([
+                            __('marketing.features.dashboard_cash'),
+                            __('marketing.features.dashboard_receivable'),
+                            __('marketing.features.dashboard_payable'),
+                            __('marketing.features.dashboard_income'),
+                        ] as $fact)
+                            <p class="bg-card px-4 py-4 text-sm leading-6 text-navy">{{ $fact }}</p>
+                        @endforeach
+                    </div>
+                </div>
+
+                @php
+                    $featureRows = [
+                        [
+                            'shot' => 'trial-balance',
+                            'alt' => __('marketing.features.alt_trial_balance'),
+                            'eyebrow' => __('marketing.features.accounting_eyebrow'),
+                            'title' => __('marketing.features.accounting_title'),
+                            'desc' => __('marketing.features.accounting_desc'),
+                            'points' => [
+                                __('marketing.features.accounting_point_1'),
+                                __('marketing.features.accounting_point_2'),
+                            ],
+                        ],
+                        [
+                            'shot' => 'invoices',
+                            'alt' => __('marketing.features.alt_invoices'),
+                            'eyebrow' => __('marketing.features.invoicing_eyebrow'),
+                            'title' => __('marketing.features.invoicing_title'),
+                            'desc' => __('marketing.features.invoicing_desc'),
+                            'points' => [
+                                __('marketing.features.invoicing_point_1'),
+                                __('marketing.features.invoicing_point_2'),
+                            ],
+                        ],
+                        [
+                            'shot' => 'bills',
+                            'alt' => __('marketing.features.alt_bills'),
+                            'eyebrow' => __('marketing.features.purchases_eyebrow'),
+                            'title' => __('marketing.features.purchases_title'),
+                            'desc' => __('marketing.features.purchases_desc'),
+                            'points' => [
+                                __('marketing.features.purchases_point_1'),
+                                __('marketing.features.purchases_point_2'),
+                            ],
+                        ],
+                        [
+                            'shot' => 'income-statement',
+                            'alt' => __('marketing.features.alt_income_statement'),
+                            'eyebrow' => __('marketing.features.reports_eyebrow'),
+                            'title' => __('marketing.features.reports_title'),
+                            'desc' => __('marketing.features.reports_desc'),
+                            'points' => [
+                                __('marketing.features.reports_point_1'),
+                                __('marketing.features.reports_point_2'),
+                            ],
+                        ],
+                    ];
+                @endphp
+
+                <div class="mt-10 space-y-5">
+                    @foreach ($featureRows as $i => $row)
+                        <article class="mezan-reveal mezan-feature-row {{ $i % 2 === 1 ? 'is-flip' : '' }}" data-mezan-reveal>
+                            <div class="mezan-feature-copy">
+                                <p class="text-xs font-semibold tracking-wide text-primary">{{ $row['eyebrow'] }}</p>
+                                <h3 class="mt-2 text-2xl font-bold leading-snug text-navy">{{ $row['title'] }}</h3>
+                                <p class="mt-3 leading-7 text-muted-foreground">{{ $row['desc'] }}</p>
+                                <ul class="mezan-feature-points">
+                                    @foreach ($row['points'] as $point)
+                                        <li>{{ $point }}</li>
                                     @endforeach
-                                    <div class="mt-3 border-t border-navy-foreground/10 pt-2 text-xs text-gold">{{ __('marketing.features.balanced') }}</div>
-                                </div>
-                                <div class="rounded-xl border border-navy-foreground/10 bg-navy-foreground/5 p-4">
-                                    <p class="mb-2 text-xs text-navy-foreground/60">{{ __('marketing.features.revenue_vs_expense') }}</p>
-                                    <div class="h-28 [&_span]:text-navy-foreground/50">
-                                        @include('marketing.partials.cashflow-chart')
-                                    </div>
-                                </div>
+                                </ul>
                             </div>
-                        </div>
-                    </div>
-
-                    <div class="mezan-reveal lg:col-span-2" data-mezan-reveal data-delay="80">
-                        <div class="group flex h-full flex-col rounded-2xl border bg-card p-7 shadow-soft transition duration-300 hover:-translate-y-1 hover:border-primary/30 hover:shadow-float">
-                            <span class="mezan-icon-pad mezan-icon-pad--live grid size-11 place-items-center rounded-lg bg-mint text-primary">
-                                @include('marketing.partials.icon', ['name' => 'file-text', 'class' => 'size-5'])
-                            </span>
-                            <p class="mt-5 text-xs font-semibold tracking-wide text-primary">{{ __('marketing.features.invoicing_eyebrow') }}</p>
-                            <h3 class="mt-2 text-xl font-bold text-navy">{{ __('marketing.features.invoicing_title') }}</h3>
-                            <p class="mt-2 leading-7 text-muted-foreground">{{ __('marketing.features.invoicing_desc') }}</p>
-                            <div class="mt-6 space-y-2">
-                                @foreach ([['INV-2048', 'paid'], ['INV-2047', 'due']] as $inv)
-                                    <div class="flex items-center justify-between rounded-lg border bg-ivory px-3 py-2 text-xs">
-                                        <span dir="ltr" class="text-muted-foreground">{{ $inv[0] }}</span>
-                                        @include('marketing.partials.status-pill', ['status' => $inv[1]])
-                                    </div>
-                                @endforeach
+                            <div class="mezan-feature-shot">
+                                <img
+                                    src="{{ $liveShot($row['shot']) }}"
+                                    alt="{{ $row['alt'] }}"
+                                    width="1800"
+                                    height="1200"
+                                    loading="lazy"
+                                    decoding="async"
+                                >
                             </div>
-                        </div>
-                    </div>
-
-                    <div class="mezan-reveal lg:col-span-2" data-mezan-reveal data-delay="140">
-                        <div class="group flex h-full flex-col rounded-2xl border bg-card p-7 shadow-soft transition duration-300 hover:-translate-y-1 hover:border-primary/30 hover:shadow-float">
-                            <span class="mezan-icon-pad mezan-icon-pad--live grid size-11 place-items-center rounded-lg bg-mint text-primary">
-                                @include('marketing.partials.icon', ['name' => 'trending-up', 'class' => 'size-5'])
-                            </span>
-                            <p class="mt-5 text-xs font-semibold tracking-wide text-primary">{{ __('marketing.features.sales_eyebrow') }}</p>
-                            <h3 class="mt-2 text-xl font-bold text-navy">{{ __('marketing.features.sales_title') }}</h3>
-                            <p class="mt-2 leading-7 text-muted-foreground">{{ __('marketing.features.sales_desc') }}</p>
-                            <div class="mt-6 flex items-end justify-between gap-3 rounded-lg border bg-ivory p-3">
-                                <div>
-                                    <p class="text-[11px] text-muted-foreground">{{ __('marketing.features.month_sales') }}</p>
-                                    <p class="font-display font-bold text-navy">{{ $sar(318400) }}</p>
-                                </div>
-                                @include('marketing.partials.sparkline', ['up' => true, 'class' => 'w-24'])
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="mezan-reveal lg:col-span-2" data-mezan-reveal>
-                        <div class="group flex h-full flex-col rounded-2xl border bg-card p-7 shadow-soft transition duration-300 hover:-translate-y-1 hover:border-primary/30 hover:shadow-float">
-                            <span class="mezan-icon-pad mezan-icon-pad--live grid size-11 place-items-center rounded-lg bg-mint text-primary">
-                                @include('marketing.partials.icon', ['name' => 'shopping-bag', 'class' => 'size-5'])
-                            </span>
-                            <p class="mt-5 text-xs font-semibold tracking-wide text-primary">{{ __('marketing.features.purchases_eyebrow') }}</p>
-                            <h3 class="mt-2 text-xl font-bold text-navy">{{ __('marketing.features.purchases_title') }}</h3>
-                            <p class="mt-2 leading-7 text-muted-foreground">{{ __('marketing.features.purchases_desc') }}</p>
-                            <div class="mt-6 space-y-2 text-xs">
-                                <div class="flex justify-between border-b border-border pb-2">
-                                    <span class="text-muted-foreground">{{ __('marketing.features.open_pos') }}</span>
-                                    <b class="text-navy">6</b>
-                                </div>
-                                <div class="flex justify-between">
-                                    <span class="text-muted-foreground">{{ __('marketing.features.vendor_payables') }}</span>
-                                    <b class="text-navy">{{ $sar(96200) }}</b>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="mezan-reveal lg:col-span-2" data-mezan-reveal data-delay="80">
-                        <div class="group flex h-full flex-col rounded-2xl border bg-card p-7 shadow-soft transition duration-300 hover:-translate-y-1 hover:border-primary/30 hover:shadow-float">
-                            <span class="mezan-icon-pad mezan-icon-pad--live grid size-11 place-items-center rounded-lg bg-mint text-primary">
-                                @include('marketing.partials.icon', ['name' => 'pie-chart', 'class' => 'size-5'])
-                            </span>
-                            <p class="mt-5 text-xs font-semibold tracking-wide text-primary">{{ __('marketing.features.reports_eyebrow') }}</p>
-                            <h3 class="mt-2 text-xl font-bold text-navy">{{ __('marketing.features.reports_title') }}</h3>
-                            <p class="mt-2 leading-7 text-muted-foreground">{{ __('marketing.features.reports_desc') }}</p>
-                            <div class="mt-6 flex flex-wrap gap-2">
-                                @foreach ([__('marketing.features.income_statement'), __('marketing.features.balance_sheet'), __('marketing.features.cash_flow'), __('marketing.features.aging')] as $report)
-                                    <span class="rounded-md border bg-ivory px-2.5 py-1 text-xs text-navy">{{ $report }}</span>
-                                @endforeach
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="mezan-reveal md:col-span-2 lg:col-span-2" data-mezan-reveal data-delay="140">
-                        <div class="group flex h-full flex-col rounded-2xl border bg-card p-7 shadow-soft transition duration-300 hover:-translate-y-1 hover:border-primary/30 hover:shadow-float">
-                            <span class="mezan-icon-pad mezan-icon-pad--live grid size-11 place-items-center rounded-lg bg-mint text-primary">
-                                @include('marketing.partials.icon', ['name' => 'percent', 'class' => 'size-5'])
-                            </span>
-                            <p class="mt-5 text-xs font-semibold tracking-wide text-primary">{{ __('marketing.features.tax_eyebrow') }}</p>
-                            <h3 class="mt-2 text-xl font-bold text-navy">{{ __('marketing.features.tax_title') }}</h3>
-                            <p class="mt-2 leading-7 text-muted-foreground">{{ __('marketing.features.tax_desc') }}</p>
-                            <div class="mt-6 grid grid-cols-2 gap-2 text-center text-xs">
-                                <div class="rounded-lg bg-mint p-2.5">
-                                    <p class="text-muted-foreground">{{ __('marketing.features.output_vat') }}</p>
-                                    <b class="text-primary">48,120</b>
-                                </div>
-                                <div class="rounded-lg border border-gold/40 bg-ivory p-2.5">
-                                    <p class="text-muted-foreground">{{ __('marketing.features.input_vat') }}</p>
-                                    <b class="text-navy">21,540</b>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
+                        </article>
+                    @endforeach
                 </div>
             </div>
         </section>
@@ -470,14 +462,14 @@
 
                 <div class="mx-auto mt-10 flex max-w-full gap-1 overflow-x-auto rounded-xl border border-navy-foreground/10 bg-navy-foreground/5 p-1 sm:w-fit" role="tablist" aria-label="{{ __('marketing.showcase.tabs_aria') }}">
                     @php
-                        // Demo-only product shots for marketing display (not live tenant data).
+                        // Live captures from the local demo workspace, shown for marketing only.
                         $showcaseTabs = [
-                            ['label' => __('marketing.showcase.dashboard'), 'url' => 'app.mezan.sa/dashboard', 'image' => 'dashboard.png', 'alt' => __('marketing.showcase.alt_dashboard')],
-                            ['label' => __('marketing.showcase.journal'), 'url' => 'app.mezan.sa/journal', 'image' => 'journal.png', 'alt' => __('marketing.showcase.alt_journal')],
-                            ['label' => __('marketing.showcase.invoices'), 'url' => 'app.mezan.sa/invoices', 'image' => 'invoices.png', 'alt' => __('marketing.showcase.alt_invoices')],
-                            ['label' => __('marketing.showcase.customers'), 'url' => 'app.mezan.sa/customers', 'image' => 'customers.png', 'alt' => __('marketing.showcase.alt_customers')],
-                            ['label' => __('marketing.showcase.purchases'), 'url' => 'app.mezan.sa/purchases', 'image' => 'purchases.png', 'alt' => __('marketing.showcase.alt_purchases')],
-                            ['label' => __('marketing.showcase.reports'), 'url' => 'app.mezan.sa/reports', 'image' => 'reports.png', 'alt' => __('marketing.showcase.alt_reports')],
+                            ['label' => __('marketing.showcase.dashboard'), 'url' => 'app.mezan.sa/dashboard', 'image' => 'dashboard', 'alt' => __('marketing.showcase.alt_dashboard')],
+                            ['label' => __('marketing.showcase.journal'), 'url' => 'app.mezan.sa/journal', 'image' => 'journal', 'alt' => __('marketing.showcase.alt_journal')],
+                            ['label' => __('marketing.showcase.invoices'), 'url' => 'app.mezan.sa/invoices', 'image' => 'invoices', 'alt' => __('marketing.showcase.alt_invoices')],
+                            ['label' => __('marketing.showcase.customers'), 'url' => 'app.mezan.sa/customers', 'image' => 'customers', 'alt' => __('marketing.showcase.alt_customers')],
+                            ['label' => __('marketing.showcase.purchases'), 'url' => 'app.mezan.sa/bills', 'image' => 'bills', 'alt' => __('marketing.showcase.alt_purchases')],
+                            ['label' => __('marketing.showcase.reports'), 'url' => 'app.mezan.sa/reports/income-statement', 'image' => 'income-statement', 'alt' => __('marketing.showcase.alt_reports')],
                         ];
                     @endphp
                     @foreach ($showcaseTabs as $i => $tab)
@@ -505,10 +497,10 @@
                         @foreach ($showcaseTabs as $i => $tab)
                             <div data-showcase-panel class="bg-ivory" @if ($i > 0) hidden @endif>
                                 <img
-                                    src="{{ asset('marketing/screenshots/'.$tab['image']) }}"
+                                    src="{{ $liveShot($tab['image']) }}"
                                     alt="{{ $tab['alt'] }}"
-                                    width="1280"
-                                    height="800"
+                                    width="1800"
+                                    height="1200"
                                     class="block h-auto w-full"
                                     loading="{{ $i === 0 ? 'eager' : 'lazy' }}"
                                     decoding="async"
@@ -708,57 +700,6 @@
         </section>
     </main>
 
-    <footer class="bg-navy text-navy-foreground">
-        <div class="mx-auto grid max-w-7xl gap-12 px-5 py-16 lg:grid-cols-[minmax(0,2fr)_1fr_1fr_1fr] lg:px-8">
-            <div>
-                @include('marketing.partials.logo', ['light' => true])
-                <p class="mt-5 max-w-sm leading-7 text-navy-foreground/65">{{ __('marketing.footer.about') }}</p>
-                <p class="mt-6 font-display text-gold">{{ __('marketing.footer.tagline') }}</p>
-            </div>
-            <div>
-                <h3 class="text-sm font-semibold text-gold">{{ __('marketing.footer.quick_links') }}</h3>
-                <ul class="mt-5 space-y-3 text-sm text-navy-foreground/70">
-                    @foreach ($navLinks as $link)
-                        <li><a href="{{ $link['href'] }}" class="transition hover:text-navy-foreground">{{ $link['label'] }}</a></li>
-                    @endforeach
-                </ul>
-            </div>
-            <div>
-                <h3 class="text-sm font-semibold text-gold">{{ __('marketing.footer.product') }}</h3>
-                <ul class="mt-5 space-y-3 text-sm text-navy-foreground/70">
-                    <li><a href="{{ route('marketing.accounting-software') }}" class="transition hover:text-navy-foreground">{{ __('marketing.footer.accounting') }}</a></li>
-                    <li><a href="{{ route('marketing.invoicing') }}" class="transition hover:text-navy-foreground">{{ __('marketing.footer.invoicing') }}</a></li>
-                    <li><a href="{{ route('marketing.sales-and-purchases') }}" class="transition hover:text-navy-foreground">{{ __('marketing.footer.sales_purchases') }}</a></li>
-                    <li><a href="{{ route('marketing.financial-reports') }}" class="transition hover:text-navy-foreground">{{ __('marketing.footer.reports') }}</a></li>
-                    <li><a href="{{ route('marketing.vat-management') }}" class="transition hover:text-navy-foreground">{{ __('marketing.footer.vat') }}</a></li>
-                    <li><a href="{{ route('marketing.multi-company-accounting') }}" class="transition hover:text-navy-foreground">{{ __('marketing.footer.multi') }}</a></li>
-                </ul>
-            </div>
-            <div>
-                <h3 class="text-sm font-semibold text-gold">{{ __('marketing.footer.contact') }}</h3>
-                <ul class="mt-5 space-y-3 text-sm text-navy-foreground/70">
-                    <li dir="ltr" class="text-start">hello@mezan.sa</li>
-                    <li dir="ltr" class="text-start">920000000</li>
-                    <li>{{ __('marketing.contact.city') }}</li>
-                </ul>
-                <div class="mt-6 flex gap-2">
-                    @foreach ([['linkedin', __('marketing.footer.linkedin')], ['instagram', __('marketing.footer.instagram')], ['youtube', __('marketing.footer.youtube')]] as $social)
-                        <a href="#home" aria-label="{{ $social[1] }}" class="grid size-9 place-items-center rounded-lg border border-navy-foreground/15 transition hover:border-gold hover:text-gold">
-                            @include('marketing.partials.icon', ['name' => $social[0], 'class' => 'size-4'])
-                        </a>
-                    @endforeach
-                </div>
-            </div>
-        </div>
-        <div class="border-t border-navy-foreground/10">
-            <div class="mx-auto flex max-w-7xl flex-col gap-3 px-5 py-6 text-xs text-navy-foreground/55 sm:flex-row sm:items-center sm:justify-between lg:px-8">
-                <p>© {{ date('Y') }} {{ config('app.name', 'mezan') }}. {{ __('marketing.footer.rights') }}</p>
-                <div class="flex gap-5">
-                    <a href="#home" class="transition hover:text-navy-foreground">{{ __('marketing.footer.privacy') }}</a>
-                    <a href="#home" class="transition hover:text-navy-foreground">{{ __('marketing.footer.terms') }}</a>
-                </div>
-            </div>
-        </div>
-    </footer>
+    @include('marketing.partials.site-footer')
 </body>
 </html>

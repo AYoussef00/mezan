@@ -105,15 +105,17 @@ function makeFormatter(symbol, decimals) {
                 return '';
             }
             const a = Math.abs(n);
+            let compact = n.toFixed(0);
             if (a >= 1_000_000) {
                 const m = n / 1_000_000;
-                return sym + (Number.isInteger(m) ? m.toFixed(0) : m.toFixed(1)) + 'M';
-            }
-            if (a >= 1_000) {
+                compact = (Number.isInteger(m) ? m.toFixed(0) : m.toFixed(1)) + 'M';
+            } else if (a >= 1_000) {
                 const k = n / 1_000;
-                return sym + (Number.isInteger(k) ? k.toFixed(0) : k.toFixed(1)) + 'K';
+                compact = (Number.isInteger(k) ? k.toFixed(0) : k.toFixed(1)) + 'K';
             }
-            return sym + n.toFixed(0);
+            // Canvas does not shape Arabic reliably when the currency is glued
+            // in front of a Latin suffix such as 80K, so keep the amount first.
+            return sym ? `${compact}\u00A0${sym}` : compact;
         },
     };
 }

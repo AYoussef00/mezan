@@ -54,14 +54,14 @@
     ];
 
     $webPage = [
-        '@type' => 'WebPage',
+        '@type' => ($seo['slug'] ?? '') === 'about' ? 'AboutPage' : 'WebPage',
         '@id' => $canonical.'#webpage',
         'url' => $canonical,
         'name' => $title,
         'description' => $description,
         'inLanguage' => 'ar',
         'isPartOf' => ['@id' => $websiteId],
-        'about' => ['@id' => $appId],
+        'about' => ['@id' => ($seo['slug'] ?? '') === 'about' ? $orgId : $appId],
         'publisher' => ['@id' => $orgId],
     ];
 

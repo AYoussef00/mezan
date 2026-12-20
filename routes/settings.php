@@ -11,6 +11,10 @@ Route::middleware(['auth'])->group(function () {
 
     Route::livewire('settings/legal', 'pages::settings.legal')->name('legal.edit');
 
+    Route::livewire('settings/site-analysis', 'pages::settings.site-analysis')->name('site-analysis.edit');
+
+    Route::livewire('settings/site-management', 'pages::settings.site-management')->name('site-management.edit');
+
     Route::livewire('settings/navigation', 'pages::settings.navigation')->name('navigation.edit');
 
     // Step-up 2FA confirmation for the sensitive settings pages below. Lives

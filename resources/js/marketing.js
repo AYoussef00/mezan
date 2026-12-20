@@ -13,6 +13,7 @@ function initNav() {
 
     const syncScroll = () => {
         header.dataset.scrolled = window.scrollY > 12 ? 'true' : 'false';
+        header.dataset.tone = 'light';
     };
 
     syncScroll();
@@ -35,28 +36,7 @@ function initNav() {
 }
 
 function initReveal() {
-    const nodes = document.querySelectorAll('[data-mezan-reveal]');
-    if (!nodes.length || !('IntersectionObserver' in window)) {
-        nodes.forEach((el) => el.classList.add('is-visible'));
-        return;
-    }
-
-    const io = new IntersectionObserver(
-        (entries) => {
-            for (const entry of entries) {
-                if (!entry.isIntersecting) {
-                    continue;
-                }
-                const el = entry.target;
-                const delay = Number(el.getAttribute('data-delay') || 0);
-                window.setTimeout(() => el.classList.add('is-visible'), delay);
-                io.unobserve(el);
-            }
-        },
-        { threshold: 0.12 },
-    );
-
-    nodes.forEach((el) => io.observe(el));
+    document.querySelectorAll('[data-mezan-reveal]').forEach((el) => el.classList.add('is-visible'));
 }
 
 function initShowcase() {
@@ -69,15 +49,6 @@ function initShowcase() {
     const panels = [...root.querySelectorAll('[data-showcase-panel]')];
     const urlEl = root.querySelector('[data-showcase-url]');
 
-    const replayChartMotion = (panel) => {
-        panel.querySelectorAll('.mezan-chart-bar').forEach((bar) => {
-            bar.style.animation = 'none';
-            // Force reflow so the grow animation can restart when a tab opens.
-            void bar.offsetWidth;
-            bar.style.animation = '';
-        });
-    };
-
     const activate = (index) => {
         tabs.forEach((tab, i) => {
             const on = i === index;
@@ -88,9 +59,6 @@ function initShowcase() {
         });
         panels.forEach((panel, i) => {
             panel.hidden = i !== index;
-            if (i === index) {
-                replayChartMotion(panel);
-            }
         });
         const active = tabs[index];
         if (urlEl && active) {
@@ -366,6 +334,40 @@ function initContactForm() {
     });
 }
 
+function initHeroProgress() {
+    const form = document.querySelector('[data-mezan-contact]');
+    const root = document.querySelector('[data-mezan-progress]');
+    if (!form || !root) {
+        return;
+    }
+
+    const bar = root.querySelector('[data-mezan-progress-bar]');
+    const steps = [...root.querySelectorAll('[data-step]')];
+    const filled = (name) => String(form.querySelector(`[name="${name}"]`)?.value || '').trim() !== '';
+    const picked = (field) => Boolean(form.querySelector(`[data-field="${field}"] [aria-checked="true"]`));
+
+    const sync = () => {
+        const done = [
+            filled('name') && filled('company') && filled('phone') && filled('email'),
+            picked('activity') && picked('size'),
+            picked('needs'),
+        ];
+        const count = done.filter(Boolean).length;
+        if (bar) {
+            bar.style.width = `${(count / 3) * 100}%`;
+        }
+        steps.forEach((step, index) => {
+            step.dataset.done = done[index] ? 'true' : 'false';
+            step.dataset.active = !done[index] && done.slice(0, index).every(Boolean) ? 'true' : 'false';
+        });
+    };
+
+    form.addEventListener('input', sync);
+    form.addEventListener('click', () => queueMicrotask(sync));
+    document.querySelector('[data-mezan-contact-reset]')?.addEventListener('click', () => queueMicrotask(sync));
+    sync();
+}
+
 function initCtaTracking() {
     document.querySelectorAll('[data-mezan-cta]').forEach((el) => {
         el.addEventListener('click', () => {
@@ -396,5 +398,6 @@ document.addEventListener('DOMContentLoaded', () => {
     initReveal();
     initShowcase();
     initContactForm();
+    initHeroProgress();
     initCtaTracking();
 });

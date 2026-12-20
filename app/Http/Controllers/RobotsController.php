@@ -14,6 +14,7 @@ class RobotsController extends Controller
         $body = <<<TXT
 User-agent: *
 Allow: /
+Allow: /about
 Allow: /accounting-software
 Allow: /invoicing
 Allow: /financial-reports

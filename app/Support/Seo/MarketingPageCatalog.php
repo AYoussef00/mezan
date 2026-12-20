@@ -3,6 +3,7 @@
 namespace App\Support\Seo;
 
 use App\Support\Http\CanonicalUrl;
+use App\Support\Marketing\AboutPageContent;
 
 /**
  * Canonical public marketing pages for sitemap, metadata, and routes.
@@ -25,7 +26,7 @@ final class MarketingPageCatalog
      */
     public static function all(): array
     {
-        return [
+        return array_map(self::hydrate(...), [
             [
                 'slug' => 'home',
                 'route' => 'home',
@@ -36,6 +37,17 @@ final class MarketingPageCatalog
                 'og_type' => 'website',
                 'changefreq' => 'weekly',
                 'priority' => '1.0',
+            ],
+            [
+                'slug' => 'about',
+                'route' => 'marketing.about',
+                'path' => '/about',
+                'title' => 'من نحن | mezan',
+                'description' => 'تعرّف على mezan وفريق العمل: رسالتنا، قيمنا، والأشخاص اللي يبنون نظام المحاسبة السحابي للمنشآت في السعودية.',
+                'h1' => 'نبني نظاماً محاسبياً يخلي أرقام منشأتك أوضح.',
+                'og_type' => 'website',
+                'changefreq' => 'monthly',
+                'priority' => '0.8',
             ],
             [
                 'slug' => 'accounting-software',
@@ -103,7 +115,26 @@ final class MarketingPageCatalog
                 'changefreq' => 'monthly',
                 'priority' => '0.7',
             ],
-        ];
+        ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $page
+     * @return array<string, mixed>
+     */
+    private static function hydrate(array $page): array
+    {
+        if (($page['slug'] ?? '') !== 'about') {
+            return $page;
+        }
+
+        $seo = AboutPageContent::seo();
+
+        $page['title'] = $seo['title'];
+        $page['description'] = $seo['description'];
+        $page['h1'] = $seo['h1'];
+
+        return $page;
     }
 
     /**

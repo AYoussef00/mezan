@@ -52,7 +52,7 @@
                                 </flux:sidebar.item>
                             @endcan
                         @endif
-                        <flux:sidebar.item icon="cog-6-tooth" :href="route('profile.edit')" :current="request()->routeIs('profile.*', 'security.*', 'appearance.*', 'navigation.*', 'user-password.*')" wire:navigate data-test="sidebar-settings">
+                        <flux:sidebar.item icon="cog-6-tooth" :href="route('profile.edit')" :current="request()->routeIs('profile.*', 'security.*', 'appearance.*', 'navigation.*', 'user-password.*', 'legal.edit', 'site-analysis.*', 'site-management.*')" wire:navigate data-test="sidebar-settings">
                             {{ __('Settings') }}
                         </flux:sidebar.item>
                         @can('access-site-admin')

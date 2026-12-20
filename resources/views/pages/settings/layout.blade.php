@@ -10,6 +10,10 @@
             <flux:navlist.item :href="route('appearance.edit')" wire:navigate>{{ __('Appearance') }}</flux:navlist.item>
             <flux:navlist.item :href="route('navigation.edit')" :current="request()->routeIs('navigation.*')" wire:navigate>{{ __('Sidebar') }}</flux:navlist.item>
             <flux:navlist.item :href="route('legal.edit')" :current="request()->routeIs('legal.edit')" wire:navigate>{{ __('Legal') }}</flux:navlist.item>
+            @can('access-site-admin')
+                <flux:navlist.item :href="route('site-analysis.edit')" :current="request()->routeIs('site-analysis.*')" wire:navigate data-test="settings-site-analysis">{{ __('Site analysis') }}</flux:navlist.item>
+                <flux:navlist.item :href="route('site-management.edit')" :current="request()->routeIs('site-management.*')" wire:navigate data-test="settings-site-management">{{ __('Site management') }}</flux:navlist.item>
+            @endcan
 
             @php($listsCompany = request()->route('company') ?: auth()->user()?->currentCompany)
             @if ($listsCompany)

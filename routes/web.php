@@ -63,6 +63,7 @@ Route::get('sitemap.xml', SitemapController::class)->name('sitemap');
 Route::livewire('account-disabled', 'pages::auth.account-disabled')->name('account.disabled');
 
 foreach ([
+    'about',
     'accounting-software',
     'invoicing',
     'financial-reports',

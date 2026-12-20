@@ -1,5 +1,6 @@
 @php
     $related = $related ?? [
+        ['route' => 'marketing.about', 'label' => __('marketing.nav.about')],
         ['route' => 'marketing.accounting-software', 'label' => __('marketing.footer.accounting')],
         ['route' => 'marketing.invoicing', 'label' => __('marketing.footer.invoicing')],
         ['route' => 'marketing.financial-reports', 'label' => __('marketing.footer.reports')],

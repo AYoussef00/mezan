@@ -6,6 +6,7 @@ use App\Support\Seo\MarketingPageCatalog;
 
 beforeEach(function () {
     $this->withCookie(Locales::COOKIE, 'ar');
+    app()->setLocale('ar');
 });
 
 it('serves homepage with unique seo tags and json-ld', function () {
@@ -29,6 +30,7 @@ it('serves robots.txt with an absolute sitemap directive', function () {
         ->assertHeader('Content-Type', 'text/plain; charset=UTF-8')
         ->assertSee('Sitemap: '.CanonicalUrl::route('sitemap'), false)
         ->assertSee('Disallow: /admin', false)
+        ->assertSee('Allow: /about', false)
         ->assertSee('Allow: /accounting-software', false);
 });
 
@@ -60,6 +62,7 @@ it('serves landing pages with unique titles and a single h1', function (string $
 
     expect(substr_count(strtolower($html), '<h1'))->toBe(1);
 })->with([
+    'about',
     'accounting-software',
     'invoicing',
     'financial-reports',
@@ -67,6 +70,16 @@ it('serves landing pages with unique titles and a single h1', function (string $
     'vat-management',
     'multi-company-accounting',
 ]);
+
+it('serves the about page with team profiles', function () {
+    $this->get(route('marketing.about'))
+        ->assertOk()
+        ->assertSee('من نحن', false)
+        ->assertSee('فيصل الحربي', false)
+        ->assertSee('الرئيس التنفيذي', false)
+        ->assertSee('marketing/team/faisal-alharbi.jpg', false)
+        ->assertSee('"@type":"AboutPage"', false);
+});
 
 it('does not invent zatca certification claims on the vat landing page', function () {
     $this->get(route('marketing.vat-management'))

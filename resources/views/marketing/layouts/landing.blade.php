@@ -1,6 +1,7 @@
 @php
     $navLinks = [
         ['href' => route('home').'#home', 'label' => __('marketing.nav.home')],
+        ['href' => route('marketing.about'), 'label' => __('marketing.nav.about')],
         ['href' => route('marketing.accounting-software'), 'label' => __('marketing.nav.accounting')],
         ['href' => route('marketing.invoicing'), 'label' => __('marketing.nav.invoicing')],
         ['href' => route('marketing.financial-reports'), 'label' => __('marketing.nav.reports')],

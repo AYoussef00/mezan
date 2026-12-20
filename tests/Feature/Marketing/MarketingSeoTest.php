@@ -71,10 +71,10 @@ it('serves landing pages with unique titles and a single h1', function (string $
     'multi-company-accounting',
 ]);
 
-it('serves the about page with team profiles', function () {
+it('serves the about page with the CEO message', function () {
     $this->get(route('marketing.about'))
         ->assertOk()
-        ->assertSee('من نحن', false)
+        ->assertSee('<title>من نحن | mezan منصة محاسبة سحابية سعودية</title>', false)
         ->assertSee('فيصل الحربي', false)
         ->assertSee('الرئيس التنفيذي', false)
         ->assertSee('marketing/team/faisal-alharbi.jpg', false)

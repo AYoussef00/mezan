@@ -155,6 +155,16 @@ new #[Title('Site management')] class extends Component {
      */
     public function sections(): array
     {
+        $numbered = function (string $prefix, int $count, string $titleLabel, string $bodyLabel): array {
+            $fields = [];
+            foreach (range(1, $count) as $n) {
+                $fields[] = ['key' => $prefix.'_'.$n.'_title', 'label' => __($titleLabel, ['number' => $n]), 'type' => 'input'];
+                $fields[] = ['key' => $prefix.'_'.$n.'_body', 'label' => __($bodyLabel, ['number' => $n]), 'type' => 'textarea'];
+            }
+
+            return $fields;
+        };
+
         return [
             [
                 'heading' => __('Hero'),
@@ -162,15 +172,19 @@ new #[Title('Site management')] class extends Component {
                     ['key' => 'eyebrow', 'label' => __('Eyebrow'), 'type' => 'input'],
                     ['key' => 'h1', 'label' => __('Headline'), 'type' => 'input'],
                     ['key' => 'lede', 'label' => __('Intro'), 'type' => 'textarea'],
-                    ['key' => 'meet_team', 'label' => __('CEO button'), 'type' => 'input'],
+                    ['key' => 'hero_primary', 'label' => __('Primary button'), 'type' => 'input'],
+                    ['key' => 'hero_secondary', 'label' => __('Secondary button'), 'type' => 'input'],
+                    ['key' => 'hero_statement_title', 'label' => __('Brand statement'), 'type' => 'input'],
+                    ['key' => 'hero_statement_body', 'label' => __('Brand statement body'), 'type' => 'textarea'],
                 ],
             ],
             [
-                'heading' => __('Snapshot'),
+                'heading' => __('Who we are'),
                 'fields' => [
-                    ['key' => 'snapshot_eyebrow', 'label' => __('Eyebrow'), 'type' => 'input'],
-                    ['key' => 'snapshot_title', 'label' => __('Title'), 'type' => 'input'],
-                    ['key' => 'snapshot_body', 'label' => __('Body'), 'type' => 'textarea'],
+                    ['key' => 'who_eyebrow', 'label' => __('Eyebrow'), 'type' => 'input'],
+                    ['key' => 'who_title', 'label' => __('Title'), 'type' => 'input'],
+                    ['key' => 'who_body_1', 'label' => __('Paragraph 1'), 'type' => 'textarea'],
+                    ['key' => 'who_body_2', 'label' => __('Paragraph 2'), 'type' => 'textarea'],
                     ['key' => 'stat_market_label', 'label' => __('Market label'), 'type' => 'input'],
                     ['key' => 'stat_market_value', 'label' => __('Market value'), 'type' => 'input'],
                     ['key' => 'stat_base_label', 'label' => __('Base label'), 'type' => 'input'],
@@ -188,10 +202,27 @@ new #[Title('Site management')] class extends Component {
                     ['key' => 'story_title', 'label' => __('Title'), 'type' => 'input'],
                     ['key' => 'story_p1', 'label' => __('Paragraph 1'), 'type' => 'textarea'],
                     ['key' => 'story_p2', 'label' => __('Paragraph 2'), 'type' => 'textarea'],
+                    ['key' => 'story_p3', 'label' => __('Paragraph 3'), 'type' => 'textarea'],
+                ],
+            ],
+            [
+                'heading' => __('Mission and vision'),
+                'fields' => [
+                    ['key' => 'mission_eyebrow', 'label' => __('Mission eyebrow'), 'type' => 'input'],
                     ['key' => 'mission_title', 'label' => __('Mission title'), 'type' => 'input'],
                     ['key' => 'mission_body', 'label' => __('Mission body'), 'type' => 'textarea'],
+                    ['key' => 'vision_eyebrow', 'label' => __('Vision eyebrow'), 'type' => 'input'],
                     ['key' => 'vision_title', 'label' => __('Vision title'), 'type' => 'input'],
                     ['key' => 'vision_body', 'label' => __('Vision body'), 'type' => 'textarea'],
+                ],
+            ],
+            [
+                'heading' => __('Philosophy'),
+                'fields' => [
+                    ['key' => 'philosophy_eyebrow', 'label' => __('Eyebrow'), 'type' => 'input'],
+                    ['key' => 'philosophy_title', 'label' => __('Title'), 'type' => 'input'],
+                    ['key' => 'philosophy_lede', 'label' => __('Intro'), 'type' => 'textarea'],
+                    ...$numbered('philosophy', 3, 'Principle :number title', 'Principle :number body'),
                 ],
             ],
             [
@@ -200,33 +231,26 @@ new #[Title('Site management')] class extends Component {
                     ['key' => 'values_eyebrow', 'label' => __('Eyebrow'), 'type' => 'input'],
                     ['key' => 'values_title', 'label' => __('Title'), 'type' => 'input'],
                     ['key' => 'values_lede', 'label' => __('Intro'), 'type' => 'textarea'],
-                    ['key' => 'value_clarity_title', 'label' => __('Clarity title'), 'type' => 'input'],
-                    ['key' => 'value_clarity_body', 'label' => __('Clarity body'), 'type' => 'textarea'],
-                    ['key' => 'value_trust_title', 'label' => __('Trust title'), 'type' => 'input'],
-                    ['key' => 'value_trust_body', 'label' => __('Trust body'), 'type' => 'textarea'],
-                    ['key' => 'value_local_title', 'label' => __('Local title'), 'type' => 'input'],
-                    ['key' => 'value_local_body', 'label' => __('Local body'), 'type' => 'textarea'],
-                    ['key' => 'value_care_title', 'label' => __('Care title'), 'type' => 'input'],
-                    ['key' => 'value_care_body', 'label' => __('Care body'), 'type' => 'textarea'],
+                    ...$numbered('value', 4, 'Value :number title', 'Value :number body'),
                 ],
             ],
             [
-                'heading' => __('How we work'),
+                'heading' => __('Commitment'),
                 'fields' => [
-                    ['key' => 'work_eyebrow', 'label' => __('Eyebrow'), 'type' => 'input'],
-                    ['key' => 'work_title', 'label' => __('Title'), 'type' => 'input'],
-                    ['key' => 'work_body', 'label' => __('Body'), 'type' => 'textarea'],
-                    ['key' => 'work_point_1', 'label' => __('Point 1'), 'type' => 'input'],
-                    ['key' => 'work_point_2', 'label' => __('Point 2'), 'type' => 'input'],
-                    ['key' => 'work_point_3', 'label' => __('Point 3'), 'type' => 'input'],
+                    ['key' => 'commitment_eyebrow', 'label' => __('Eyebrow'), 'type' => 'input'],
+                    ['key' => 'commitment_title', 'label' => __('Title'), 'type' => 'input'],
+                    ['key' => 'commitment_lede', 'label' => __('Intro'), 'type' => 'textarea'],
+                    ...$numbered('commitment', 4, 'Commitment :number title', 'Commitment :number body'),
                 ],
             ],
             [
-                'heading' => __('Contact block'),
+                'heading' => __('Closing invitation'),
                 'fields' => [
-                    ['key' => 'contact_eyebrow', 'label' => __('Eyebrow'), 'type' => 'input'],
-                    ['key' => 'contact_title', 'label' => __('Title'), 'type' => 'input'],
-                    ['key' => 'contact_body', 'label' => __('Body'), 'type' => 'textarea'],
+                    ['key' => 'closing_title', 'label' => __('Title'), 'type' => 'input'],
+                    ['key' => 'closing_body', 'label' => __('Body'), 'type' => 'textarea'],
+                    ['key' => 'closing_primary', 'label' => __('Primary button'), 'type' => 'input'],
+                    ['key' => 'closing_secondary', 'label' => __('Secondary button'), 'type' => 'input'],
+                    ['key' => 'contact_eyebrow', 'label' => __('Contact heading'), 'type' => 'input'],
                     ['key' => 'contact_address', 'label' => __('Address'), 'type' => 'input'],
                     ['key' => 'contact_hours', 'label' => __('Hours'), 'type' => 'input'],
                 ],
@@ -325,7 +349,7 @@ new #[Title('Site management')] class extends Component {
             {{-- Page Images --}}
             <div class="space-y-4 rounded-xl border border-border p-5" data-test="page-images-editor">
                 <flux:heading size="sm">{{ __('Page images') }}</flux:heading>
-                <flux:text class="text-sm text-muted-foreground">{{ __('Optional visual displayed at the top of the About page snapshot card.') }}</flux:text>
+                <flux:text class="text-sm text-muted-foreground">{{ __('Optional image shown above the brand statement at the top of the About page.') }}</flux:text>
 
                 @if ($heroPhoto || $media['hero_photo'] !== '')
                     <div class="flex flex-wrap items-start gap-4">

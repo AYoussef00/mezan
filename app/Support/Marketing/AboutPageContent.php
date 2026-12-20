@@ -13,7 +13,13 @@ use Illuminate\Support\Str;
  */
 final class AboutPageContent
 {
-    public const SETTING_KEY = 'marketing_about';
+    public const SETTING_KEY = 'marketing_about_v2';
+
+    /**
+     * Earlier saves stored copy for a different page layout; only the CEO,
+     * contact, and media values carry over from it.
+     */
+    public const LEGACY_SETTING_KEY = 'marketing_about';
 
     /**
      * @return list<string>
@@ -24,10 +30,14 @@ final class AboutPageContent
             'eyebrow',
             'h1',
             'lede',
-            'meet_team',
-            'snapshot_eyebrow',
-            'snapshot_title',
-            'snapshot_body',
+            'hero_primary',
+            'hero_secondary',
+            'hero_statement_title',
+            'hero_statement_body',
+            'who_eyebrow',
+            'who_title',
+            'who_body_1',
+            'who_body_2',
             'stat_market_label',
             'stat_market_value',
             'stat_base_label',
@@ -40,30 +50,49 @@ final class AboutPageContent
             'story_title',
             'story_p1',
             'story_p2',
+            'story_p3',
+            'mission_eyebrow',
             'mission_title',
             'mission_body',
+            'vision_eyebrow',
             'vision_title',
             'vision_body',
+            'philosophy_eyebrow',
+            'philosophy_title',
+            'philosophy_lede',
+            'philosophy_1_title',
+            'philosophy_1_body',
+            'philosophy_2_title',
+            'philosophy_2_body',
+            'philosophy_3_title',
+            'philosophy_3_body',
             'values_eyebrow',
             'values_title',
             'values_lede',
-            'value_clarity_title',
-            'value_clarity_body',
-            'value_trust_title',
-            'value_trust_body',
-            'value_local_title',
-            'value_local_body',
-            'value_care_title',
-            'value_care_body',
+            'value_1_title',
+            'value_1_body',
+            'value_2_title',
+            'value_2_body',
+            'value_3_title',
+            'value_3_body',
+            'value_4_title',
+            'value_4_body',
             'ceo_photo_alt',
-            'work_eyebrow',
-            'work_title',
-            'work_body',
-            'work_point_1',
-            'work_point_2',
-            'work_point_3',
-            'contact_title',
-            'contact_body',
+            'commitment_eyebrow',
+            'commitment_title',
+            'commitment_lede',
+            'commitment_1_title',
+            'commitment_1_body',
+            'commitment_2_title',
+            'commitment_2_body',
+            'commitment_3_title',
+            'commitment_3_body',
+            'commitment_4_title',
+            'commitment_4_body',
+            'closing_title',
+            'closing_body',
+            'closing_primary',
+            'closing_secondary',
             'contact_eyebrow',
             'contact_address',
             'contact_hours',
@@ -90,7 +119,14 @@ final class AboutPageContent
     {
         $saved = SiteSettings::get(self::SETTING_KEY);
 
-        return self::merge(self::defaults(), is_array($saved) ? $saved : []);
+        if (! is_array($saved)) {
+            $legacy = SiteSettings::get(self::LEGACY_SETTING_KEY);
+            $saved = is_array($legacy)
+                ? array_intersect_key($legacy, array_flip(['ceo', 'contact', 'media']))
+                : [];
+        }
+
+        return self::merge(self::defaults(), $saved);
     }
 
     /**
@@ -233,12 +269,12 @@ final class AboutPageContent
         return [
             'seo' => [
                 'title' => [
-                    'ar' => 'من نحن | mezan',
-                    'en' => 'About us | mezan',
+                    'ar' => (string) trans('marketing.about.seo_title', [], 'ar'),
+                    'en' => (string) trans('marketing.about.seo_title', [], 'en'),
                 ],
                 'description' => [
-                    'ar' => 'تعرّف على mezan: رسالتنا، رؤيتنا، وكلمة الرئيس التنفيذي حول بناء منصة المحاسبة السحابية للمنشآت في السعودية.',
-                    'en' => 'Meet mezan: our mission, vision, and a word from our CEO on building cloud accounting for businesses in Saudi Arabia.',
+                    'ar' => (string) trans('marketing.about.seo_description', [], 'ar'),
+                    'en' => (string) trans('marketing.about.seo_description', [], 'en'),
                 ],
             ],
             'copy' => $copy,

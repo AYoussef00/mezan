@@ -5,6 +5,7 @@ use App\Models\User;
 use App\Support\Locales;
 use App\Support\Marketing\AboutPageContent;
 use App\Support\Seo\SeoAuditor;
+use App\Support\SiteSettings;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Livewire\Livewire;
@@ -14,19 +15,45 @@ beforeEach(function () {
 });
 
 afterEach(function () {
-    SiteSetting::query()->where('key', AboutPageContent::SETTING_KEY)->delete();
+    SiteSetting::query()
+        ->whereIn('key', [AboutPageContent::SETTING_KEY, AboutPageContent::LEGACY_SETTING_KEY])
+        ->delete();
     Cache::forget('site_settings');
     Cache::forget(SeoAuditor::CACHE_KEY);
 });
 
-it('shows the default about page with the CEO message and without the team grid', function () {
+it('shows the default about page with every brand section and the CEO message', function () {
     $this->get(route('marketing.about'))
         ->assertOk()
-        ->assertSee('من نحن', false)
-        ->assertSee('كلمة الرئيس التنفيذي', false)
+        ->assertSeeInOrder([
+            'نؤمن بأن كل منشأة تستحق صورة مالية واضحة.',
+            'id="who-we-are"',
+            'id="our-story"',
+            'id="mission-vision"',
+            'id="philosophy"',
+            'id="values"',
+            'id="leadership"',
+            'id="commitment"',
+            'id="get-to-know-us"',
+        ], false)
         ->assertSee('فيصل الحربي', false)
-        ->assertSee('نبني نظاماً محاسبياً يخلي أرقام منشأتك أوضح.', false)
+        ->assertSee('hello@mezan.sa', false)
         ->assertDontSee('mezan-team-card', false);
+});
+
+it('keeps the saved CEO and contact details from the earlier layout but not its copy', function () {
+    SiteSettings::set(AboutPageContent::LEGACY_SETTING_KEY, [
+        'copy' => ['h1' => ['ar' => 'عنوان قديم محفوظ.', 'en' => 'Old saved headline.']],
+        'contact' => ['email' => 'legacy@mezan.sa', 'phone' => '0110000000'],
+        'ceo' => ['name' => ['ar' => 'اسم محفوظ', 'en' => 'Saved Name']],
+    ]);
+
+    $this->get(route('marketing.about'))
+        ->assertOk()
+        ->assertSee('نؤمن بأن كل منشأة تستحق صورة مالية واضحة.', false)
+        ->assertDontSee('عنوان قديم محفوظ.', false)
+        ->assertSee('legacy@mezan.sa', false)
+        ->assertSee('اسم محفوظ', false);
 });
 
 it('lets a site admin open site management and save about content and CEO message', function () {

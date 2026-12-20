@@ -19,15 +19,17 @@ afterEach(function () {
     Cache::forget(SeoAuditor::CACHE_KEY);
 });
 
-it('shows the default about page content', function () {
+it('shows the default about page with the CEO message and without the team grid', function () {
     $this->get(route('marketing.about'))
         ->assertOk()
         ->assertSee('من نحن', false)
+        ->assertSee('كلمة الرئيس التنفيذي', false)
         ->assertSee('فيصل الحربي', false)
-        ->assertSee('نبني نظاماً محاسبياً يخلي أرقام منشأتك أوضح.', false);
+        ->assertSee('نبني نظاماً محاسبياً يخلي أرقام منشأتك أوضح.', false)
+        ->assertDontSee('mezan-team-card', false);
 });
 
-it('lets a site admin open site management and save about content', function () {
+it('lets a site admin open site management and save about content and CEO message', function () {
     $admin = User::factory()->siteAdmin()->create();
 
     $this->actingAs($admin)
@@ -35,57 +37,60 @@ it('lets a site admin open site management and save about content', function () 
         ->assertOk()
         ->assertSee(__('Site management'), false)
         ->assertSee(__('About page'), false)
-        ->assertSee(__('Team members'), false)
+        ->assertSee('data-test="ceo-editor"', false)
+        ->assertSee('data-test="page-images-editor"', false)
         ->assertSee('data-test="settings-site-management"', false);
 
     $this->actingAs($admin);
 
     Livewire::test('pages::settings.site-management')
         ->set('copy.h1.ar', 'عنوان جديد لصفحة من نحن.')
-        ->set('team.0.name.ar', 'سارة الاختبار')
-        ->set('contactEmail', 'team@mezan.sa')
+        ->set('ceo.name.ar', 'عبدالرحمن يوسف')
+        ->set('ceo.role.ar', 'المؤسس والرئيس التنفيذي')
+        ->set('ceo.headline.ar', 'نرتقي بتجربة المحاسبة السحابية للمنشآت.')
+        ->set('ceo.message.ar', 'رسالة جديدة من الرئيس التنفيذي حول رؤية المنصة.')
+        ->set('contactEmail', 'ceo@mezan.sa')
         ->call('save')
         ->assertHasNoErrors();
 
     $this->get(route('marketing.about'))
         ->assertOk()
         ->assertSee('عنوان جديد لصفحة من نحن.', false)
-        ->assertSee('سارة الاختبار', false)
-        ->assertSee('team@mezan.sa', false)
+        ->assertSee('عبدالرحمن يوسف', false)
+        ->assertSee('المؤسس والرئيس التنفيذي', false)
+        ->assertSee('نرتقي بتجربة المحاسبة السحابية للمنشآت.', false)
+        ->assertSee('رسالة جديدة من الرئيس التنفيذي حول رؤية المنصة.', false)
+        ->assertSee('ceo@mezan.sa', false)
         ->assertDontSee('فيصل الحربي', false);
 });
 
-it('lets a site admin add a team member with a photo', function () {
+it('lets a site admin upload the CEO photo and hero image', function () {
     $admin = User::factory()->siteAdmin()->create();
     $this->actingAs($admin);
 
-    $component = Livewire::test('pages::settings.site-management')
-        ->call('addMember');
-
-    $team = $component->get('team');
-    $newId = $team[array_key_last($team)]['id'];
-
-    $component
-        ->set('team.'.array_key_last($team).'.name.ar', 'عضو جديد')
-        ->set('team.'.array_key_last($team).'.role.ar', 'مستشار')
-        ->set('photos.'.$newId, UploadedFile::fake()->image('member.jpg', 400, 400))
+    Livewire::test('pages::settings.site-management')
+        ->set('ceoPhoto', UploadedFile::fake()->image('ceo.jpg', 800, 1000))
+        ->set('heroPhoto', UploadedFile::fake()->image('hero.jpg', 1200, 750))
         ->call('save')
         ->assertHasNoErrors();
 
-    $saved = AboutPageContent::team('ar');
-    $added = collect($saved)->firstWhere('name', 'عضو جديد');
+    $ceo = AboutPageContent::ceo('ar');
+    $media = AboutPageContent::media();
 
-    expect($added)->not->toBeNull()
-        ->and($added['photo'])->toStartWith('marketing/team/upload-')
-        ->and(is_file(public_path($added['photo'])))->toBeTrue();
+    expect($ceo['photo'])->toStartWith('marketing/about/upload-')
+        ->and(is_file(public_path($ceo['photo'])))->toBeTrue()
+        ->and($media['hero_photo'])->toStartWith('marketing/about/upload-')
+        ->and(is_file(public_path($media['hero_photo'])))->toBeTrue();
 
     $this->get(route('marketing.about'))
         ->assertOk()
-        ->assertSee('عضو جديد', false)
-        ->assertSee($added['photo'], false);
+        ->assertSee($ceo['photo'], false)
+        ->assertSee($media['hero_photo'], false);
 
-    if (isset($added['photo']) && is_file(public_path($added['photo']))) {
-        unlink(public_path($added['photo']));
+    foreach ([$ceo['photo'], $media['hero_photo']] as $path) {
+        if (is_file(public_path($path))) {
+            unlink(public_path($path));
+        }
     }
 });
 

@@ -26,11 +26,33 @@ new #[Title('Site management')] class extends Component {
 
     public string $contactPhone = '';
 
-    /** @var list<array{id: string, photo: string, name: array{ar: string, en: string}, role: array{ar: string, en: string}, focus: array{ar: string, en: string}}> */
-    public array $team = [];
+    /**
+     * @var array{
+     *     photo: string,
+     *     name: array{ar: string, en: string},
+     *     role: array{ar: string, en: string},
+     *     eyebrow: array{ar: string, en: string},
+     *     headline: array{ar: string, en: string},
+     *     message: array{ar: string, en: string}
+     * }
+     */
+    public array $ceo = [
+        'photo' => '',
+        'name' => ['ar' => '', 'en' => ''],
+        'role' => ['ar' => '', 'en' => ''],
+        'eyebrow' => ['ar' => '', 'en' => ''],
+        'headline' => ['ar' => '', 'en' => ''],
+        'message' => ['ar' => '', 'en' => ''],
+    ];
 
-    /** @var array<string, TemporaryUploadedFile|null> */
-    public array $photos = [];
+    /** @var array{hero_photo: string} */
+    public array $media = [
+        'hero_photo' => '',
+    ];
+
+    public ?TemporaryUploadedFile $ceoPhoto = null;
+
+    public ?TemporaryUploadedFile $heroPhoto = null;
 
     public function mount(): void
     {
@@ -52,38 +74,22 @@ new #[Title('Site management')] class extends Component {
             'contactPhone' => ['required', 'string', 'max:40'],
             'copy.h1.ar' => ['required', 'string', 'max:180'],
             'copy.lede.ar' => ['required', 'string', 'max:600'],
-            'team' => ['array', 'min:1'],
-            'team.*.name.ar' => ['required', 'string', 'max:80'],
-            'team.*.role.ar' => ['required', 'string', 'max:80'],
-            'photos.*' => ['nullable', 'image', 'max:2048'],
+            'ceo.name.ar' => ['required', 'string', 'max:80'],
+            'ceo.role.ar' => ['required', 'string', 'max:80'],
+            'ceo.headline.ar' => ['required', 'string', 'max:240'],
+            'ceo.message.ar' => ['required', 'string', 'max:3000'],
+            'ceoPhoto' => ['nullable', 'image', 'max:4096'],
+            'heroPhoto' => ['nullable', 'image', 'max:4096'],
         ]);
 
-        $team = [];
-        foreach ($this->team as $member) {
-            $id = (string) $member['id'];
-            $photo = (string) ($member['photo'] ?? '');
-            $upload = $this->photos[$id] ?? null;
+        $ceoPhotoPath = (string) ($this->ceo['photo'] ?? '');
+        if ($this->ceoPhoto instanceof TemporaryUploadedFile) {
+            $ceoPhotoPath = $this->storePhoto($this->ceoPhoto, $ceoPhotoPath);
+        }
 
-            if ($upload instanceof TemporaryUploadedFile) {
-                $photo = $this->storePhoto($upload, $photo);
-            }
-
-            $team[] = [
-                'id' => $id,
-                'photo' => $photo,
-                'name' => [
-                    'ar' => trim((string) ($member['name']['ar'] ?? '')),
-                    'en' => trim((string) ($member['name']['en'] ?? '')),
-                ],
-                'role' => [
-                    'ar' => trim((string) ($member['role']['ar'] ?? '')),
-                    'en' => trim((string) ($member['role']['en'] ?? '')),
-                ],
-                'focus' => [
-                    'ar' => trim((string) ($member['focus']['ar'] ?? '')),
-                    'en' => trim((string) ($member['focus']['en'] ?? '')),
-                ],
-            ];
+        $heroPhotoPath = (string) ($this->media['hero_photo'] ?? '');
+        if ($this->heroPhoto instanceof TemporaryUploadedFile) {
+            $heroPhotoPath = $this->storePhoto($this->heroPhoto, $heroPhotoPath);
         }
 
         AboutPageContent::save([
@@ -93,57 +99,55 @@ new #[Title('Site management')] class extends Component {
                 'email' => $this->contactEmail,
                 'phone' => $this->contactPhone,
             ],
-            'team' => $team,
+            'ceo' => [
+                'photo' => $ceoPhotoPath,
+                'name' => [
+                    'ar' => trim((string) ($this->ceo['name']['ar'] ?? '')),
+                    'en' => trim((string) ($this->ceo['name']['en'] ?? '')),
+                ],
+                'role' => [
+                    'ar' => trim((string) ($this->ceo['role']['ar'] ?? '')),
+                    'en' => trim((string) ($this->ceo['role']['en'] ?? '')),
+                ],
+                'eyebrow' => [
+                    'ar' => trim((string) ($this->ceo['eyebrow']['ar'] ?? '')),
+                    'en' => trim((string) ($this->ceo['eyebrow']['en'] ?? '')),
+                ],
+                'headline' => [
+                    'ar' => trim((string) ($this->ceo['headline']['ar'] ?? '')),
+                    'en' => trim((string) ($this->ceo['headline']['en'] ?? '')),
+                ],
+                'message' => [
+                    'ar' => trim((string) ($this->ceo['message']['ar'] ?? '')),
+                    'en' => trim((string) ($this->ceo['message']['en'] ?? '')),
+                ],
+            ],
+            'media' => [
+                'hero_photo' => $heroPhotoPath,
+            ],
         ]);
 
-        $this->photos = [];
+        $this->ceoPhoto = null;
+        $this->heroPhoto = null;
         $this->fillFromStore();
 
         Flux::toast(variant: 'success', text: __('Saved.'));
     }
 
-    public function addMember(): void
+    public function removeHeroPhoto(): void
     {
         abort_unless(auth()->user()?->site_admin, 404);
 
-        $this->team[] = [
-            'id' => AboutPageContent::newMemberId(),
-            'photo' => '',
-            'name' => ['ar' => '', 'en' => ''],
-            'role' => ['ar' => '', 'en' => ''],
-            'focus' => ['ar' => '', 'en' => ''],
-        ];
-    }
-
-    public function removeMember(string $id): void
-    {
-        abort_unless(auth()->user()?->site_admin, 404);
-
-        $this->team = array_values(array_filter(
-            $this->team,
-            fn (array $member): bool => $member['id'] !== $id,
-        ));
-        unset($this->photos[$id]);
-    }
-
-    public function moveMember(string $id, int $direction): void
-    {
-        abort_unless(auth()->user()?->site_admin, 404);
-
-        $index = collect($this->team)->search(fn (array $member): bool => $member['id'] === $id);
-        if ($index === false) {
-            return;
+        $previous = (string) ($this->media['hero_photo'] ?? '');
+        if (AboutPageContent::isUploadedPhoto($previous)) {
+            $old = public_path($previous);
+            if (is_file($old)) {
+                File::delete($old);
+            }
         }
 
-        $target = $index + $direction;
-        if ($target < 0 || $target >= count($this->team)) {
-            return;
-        }
-
-        $member = $this->team[$index];
-        $this->team[$index] = $this->team[$target];
-        $this->team[$target] = $member;
-        $this->team = array_values($this->team);
+        $this->media['hero_photo'] = '';
+        $this->heroPhoto = null;
     }
 
     /**
@@ -158,7 +162,7 @@ new #[Title('Site management')] class extends Component {
                     ['key' => 'eyebrow', 'label' => __('Eyebrow'), 'type' => 'input'],
                     ['key' => 'h1', 'label' => __('Headline'), 'type' => 'input'],
                     ['key' => 'lede', 'label' => __('Intro'), 'type' => 'textarea'],
-                    ['key' => 'meet_team', 'label' => __('Team button'), 'type' => 'input'],
+                    ['key' => 'meet_team', 'label' => __('CEO button'), 'type' => 'input'],
                 ],
             ],
             [
@@ -207,16 +211,6 @@ new #[Title('Site management')] class extends Component {
                 ],
             ],
             [
-                'heading' => __('Team section'),
-                'fields' => [
-                    ['key' => 'team_eyebrow', 'label' => __('Eyebrow'), 'type' => 'input'],
-                    ['key' => 'team_title', 'label' => __('Title'), 'type' => 'input'],
-                    ['key' => 'team_lede', 'label' => __('Intro'), 'type' => 'textarea'],
-                    ['key' => 'team_count', 'label' => __('Team count label'), 'type' => 'input'],
-                    ['key' => 'team_photo_alt', 'label' => __('Photo alt text'), 'type' => 'input'],
-                ],
-            ],
-            [
                 'heading' => __('How we work'),
                 'fields' => [
                     ['key' => 'work_eyebrow', 'label' => __('Eyebrow'), 'type' => 'input'],
@@ -247,16 +241,17 @@ new #[Title('Site management')] class extends Component {
         $this->copy = $content['copy'];
         $this->contactEmail = $content['contact']['email'];
         $this->contactPhone = $content['contact']['phone'];
-        $this->team = $content['team'];
+        $this->ceo = $content['ceo'];
+        $this->media = $content['media'];
     }
 
     private function storePhoto(TemporaryUploadedFile $upload, string $previous): string
     {
-        $directory = public_path('marketing/team');
+        $directory = public_path('marketing/about');
         File::ensureDirectoryExists($directory);
 
         $extension = strtolower($upload->getClientOriginalExtension() ?: 'jpg');
-        $filename = 'upload-'.AboutPageContent::newMemberId().'.'.$extension;
+        $filename = 'upload-'.AboutPageContent::newUploadId().'.'.$extension;
         File::copy($upload->getRealPath(), $directory.DIRECTORY_SEPARATOR.$filename);
 
         if (AboutPageContent::isUploadedPhoto($previous)) {
@@ -266,7 +261,7 @@ new #[Title('Site management')] class extends Component {
             }
         }
 
-        return 'marketing/team/'.$filename;
+        return 'marketing/about/'.$filename;
     }
 }; ?>
 
@@ -277,7 +272,7 @@ new #[Title('Site management')] class extends Component {
 
     <x-pages::settings.layout
         :heading="__('Site management')"
-        :subheading="__('Edit the public About page, team, and contact details')"
+        :subheading="__('Edit the public About page, CEO message, photos, and contact details')"
         contentClass="max-w-5xl"
     >
         <form wire:submit="save" class="my-6 space-y-8">
@@ -299,6 +294,53 @@ new #[Title('Site management')] class extends Component {
                 <flux:textarea wire:model="seo.description.{{ $contentLocale }}" :label="__('Search description')" rows="3" />
             </div>
 
+            {{-- CEO Photo & Message --}}
+            <div class="space-y-5 rounded-xl border border-border p-5" data-test="ceo-editor">
+                <flux:heading size="sm">{{ __('CEO photo & message') }}</flux:heading>
+                <flux:text class="text-sm text-muted-foreground">{{ __('Upload the CEO portrait and edit their message shown on the About page.') }}</flux:text>
+
+                <div class="flex flex-wrap items-center gap-4">
+                    <img
+                        src="{{ $ceoPhoto ? $ceoPhoto->temporaryUrl() : \App\Support\Marketing\AboutPageContent::photoUrl($ceo['photo']) }}"
+                        alt=""
+                        class="size-24 rounded-2xl border border-border object-cover object-top"
+                    >
+                    <div class="min-w-0 flex-1">
+                        <flux:input type="file" wire:model="ceoPhoto" accept="image/*" :label="__('CEO photo')" :description="__('PNG or JPG up to 4 MB.')" />
+                    </div>
+                </div>
+
+                <div class="grid gap-4 md:grid-cols-2">
+                    <flux:input wire:model="ceo.name.ar" :label="__('Name in Arabic')" />
+                    <flux:input wire:model="ceo.name.en" :label="__('Name in English')" />
+                    <flux:input wire:model="ceo.role.ar" :label="__('Role in Arabic')" />
+                    <flux:input wire:model="ceo.role.en" :label="__('Role in English')" />
+                </div>
+
+                <flux:input wire:model="ceo.eyebrow.{{ $contentLocale }}" :label="__('Eyebrow')" />
+                <flux:input wire:model="ceo.headline.{{ $contentLocale }}" :label="__('CEO quote headline')" />
+                <flux:textarea wire:model="ceo.message.{{ $contentLocale }}" :label="__('CEO message')" rows="6" />
+            </div>
+
+            {{-- Page Images --}}
+            <div class="space-y-4 rounded-xl border border-border p-5" data-test="page-images-editor">
+                <flux:heading size="sm">{{ __('Page images') }}</flux:heading>
+                <flux:text class="text-sm text-muted-foreground">{{ __('Optional visual displayed at the top of the About page snapshot card.') }}</flux:text>
+
+                @if ($heroPhoto || $media['hero_photo'] !== '')
+                    <div class="flex flex-wrap items-start gap-4">
+                        <img
+                            src="{{ $heroPhoto ? $heroPhoto->temporaryUrl() : \App\Support\Marketing\AboutPageContent::photoUrl($media['hero_photo']) }}"
+                            alt=""
+                            class="h-28 w-44 rounded-xl border border-border object-cover"
+                        >
+                        <flux:button type="button" size="sm" variant="danger" wire:click="removeHeroPhoto">{{ __('Remove') }}</flux:button>
+                    </div>
+                @endif
+
+                <flux:input type="file" wire:model="heroPhoto" accept="image/*" :label="__('Hero image')" :description="__('PNG or JPG up to 4 MB.')" />
+            </div>
+
             @foreach ($this->sections() as $section)
                 <div class="space-y-4 rounded-xl border border-border p-5" wire:key="section-{{ $section['heading'] }}">
                     <flux:heading size="sm">{{ $section['heading'] }}</flux:heading>
@@ -316,47 +358,6 @@ new #[Title('Site management')] class extends Component {
                 <flux:heading size="sm">{{ __('Contact details') }}</flux:heading>
                 <flux:input wire:model="contactEmail" :label="__('Email')" type="email" />
                 <flux:input wire:model="contactPhone" :label="__('Phone')" />
-            </div>
-
-            <div class="space-y-4">
-                <div class="flex items-center justify-between gap-3">
-                    <flux:heading size="sm">{{ __('Team members') }}</flux:heading>
-                    <flux:button type="button" size="sm" wire:click="addMember" data-test="add-team-member">{{ __('Add member') }}</flux:button>
-                </div>
-
-                @foreach ($team as $index => $member)
-                    <div class="space-y-4 rounded-xl border border-border p-5" wire:key="member-{{ $member['id'] }}" data-test="team-member-editor">
-                        <div class="flex flex-wrap items-start justify-between gap-3">
-                            <div class="flex items-center gap-3">
-                                <img
-                                    src="{{ \App\Support\Marketing\AboutPageContent::photoUrl($member['photo']) }}"
-                                    alt=""
-                                    class="size-16 rounded-xl object-cover"
-                                >
-                                <div>
-                                    <flux:text class="font-medium">{{ $member['name'][$contentLocale] ?: $member['name']['ar'] ?: __('New member') }}</flux:text>
-                                    <flux:text class="text-sm text-muted-foreground">{{ $member['role'][$contentLocale] ?: $member['role']['ar'] }}</flux:text>
-                                </div>
-                            </div>
-                            <div class="flex flex-wrap gap-2">
-                                <flux:button type="button" size="sm" variant="ghost" wire:click="moveMember('{{ $member['id'] }}', -1)">{{ __('Move up') }}</flux:button>
-                                <flux:button type="button" size="sm" variant="ghost" wire:click="moveMember('{{ $member['id'] }}', 1)">{{ __('Move down') }}</flux:button>
-                                <flux:button type="button" size="sm" variant="danger" wire:click="removeMember('{{ $member['id'] }}')">{{ __('Remove') }}</flux:button>
-                            </div>
-                        </div>
-
-                        <flux:input type="file" wire:model="photos.{{ $member['id'] }}" accept="image/*" :label="__('Photo')" :description="__('PNG or JPG up to 2 MB.')" />
-
-                        <div class="grid gap-4 md:grid-cols-2">
-                            <flux:input wire:model="team.{{ $index }}.name.ar" :label="__('Name in Arabic')" />
-                            <flux:input wire:model="team.{{ $index }}.name.en" :label="__('Name in English')" />
-                            <flux:input wire:model="team.{{ $index }}.role.ar" :label="__('Role in Arabic')" />
-                            <flux:input wire:model="team.{{ $index }}.role.en" :label="__('Role in English')" />
-                        </div>
-                        <flux:textarea wire:model="team.{{ $index }}.focus.ar" :label="__('Focus in Arabic')" rows="2" />
-                        <flux:textarea wire:model="team.{{ $index }}.focus.en" :label="__('Focus in English')" rows="2" />
-                    </div>
-                @endforeach
             </div>
 
             <div class="flex justify-end">

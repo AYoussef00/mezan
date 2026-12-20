@@ -8,8 +8,8 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 
 /**
- * Editable public About page copy and team. Defaults come from the language
- * files and marketing config until a site admin saves an override.
+ * Editable public About page copy, CEO message, and uploaded photos.
+ * Defaults come from the language files and marketing config until a site admin saves an override.
  */
 final class AboutPageContent
 {
@@ -55,11 +55,7 @@ final class AboutPageContent
             'value_local_body',
             'value_care_title',
             'value_care_body',
-            'team_eyebrow',
-            'team_title',
-            'team_lede',
-            'team_count',
-            'team_photo_alt',
+            'ceo_photo_alt',
             'work_eyebrow',
             'work_title',
             'work_body',
@@ -79,7 +75,15 @@ final class AboutPageContent
      *     seo: array{title: array{ar: string, en: string}, description: array{ar: string, en: string}},
      *     copy: array<string, array{ar: string, en: string}>,
      *     contact: array{email: string, phone: string},
-     *     team: list<array{id: string, photo: string, name: array{ar: string, en: string}, role: array{ar: string, en: string}, focus: array{ar: string, en: string}}>
+     *     ceo: array{
+     *         photo: string,
+     *         name: array{ar: string, en: string},
+     *         role: array{ar: string, en: string},
+     *         eyebrow: array{ar: string, en: string},
+     *         headline: array{ar: string, en: string},
+     *         message: array{ar: string, en: string}
+     *     },
+     *     media: array{hero_photo: string}
      * }
      */
     public static function get(): array
@@ -120,30 +124,42 @@ final class AboutPageContent
     }
 
     /**
-     * @return list<array{id: string, photo: string, name: string, role: string, focus: string, photo_url: string}>
+     * @return array{photo: string, photo_url: string, name: string, role: string, eyebrow: string, headline: string, message: string, paragraphs: list<string>}
      */
-    public static function team(?string $locale = null): array
+    public static function ceo(?string $locale = null): array
     {
         $locale = self::locale($locale);
-        $members = [];
+        $ceo = self::get()['ceo'];
 
-        foreach (self::get()['team'] as $member) {
-            $name = (string) (($member['name'][$locale] ?? '') ?: ($member['name']['ar'] ?? ''));
-            if ($name === '') {
-                continue;
-            }
+        $message = (string) (($ceo['message'][$locale] ?? '') ?: ($ceo['message']['ar'] ?? ''));
+        $paragraphs = array_values(array_filter(
+            array_map('trim', preg_split('/\R{2,}/', $message) ?: []),
+            fn (string $p): bool => $p !== '',
+        ));
 
-            $members[] = [
-                'id' => (string) $member['id'],
-                'photo' => (string) $member['photo'],
-                'photo_url' => self::photoUrl((string) $member['photo']),
-                'name' => $name,
-                'role' => (string) (($member['role'][$locale] ?? '') ?: ($member['role']['ar'] ?? '')),
-                'focus' => (string) (($member['focus'][$locale] ?? '') ?: ($member['focus']['ar'] ?? '')),
-            ];
-        }
+        return [
+            'photo' => (string) $ceo['photo'],
+            'photo_url' => self::photoUrl((string) $ceo['photo']),
+            'name' => (string) (($ceo['name'][$locale] ?? '') ?: ($ceo['name']['ar'] ?? '')),
+            'role' => (string) (($ceo['role'][$locale] ?? '') ?: ($ceo['role']['ar'] ?? '')),
+            'eyebrow' => (string) (($ceo['eyebrow'][$locale] ?? '') ?: ($ceo['eyebrow']['ar'] ?? '')),
+            'headline' => (string) (($ceo['headline'][$locale] ?? '') ?: ($ceo['headline']['ar'] ?? '')),
+            'message' => $message,
+            'paragraphs' => $paragraphs,
+        ];
+    }
 
-        return $members;
+    /**
+     * @return array{hero_photo: string, hero_photo_url: string}
+     */
+    public static function media(): array
+    {
+        $heroPhoto = (string) (self::get()['media']['hero_photo'] ?? '');
+
+        return [
+            'hero_photo' => $heroPhoto,
+            'hero_photo_url' => $heroPhoto !== '' ? self::photoUrl($heroPhoto) : '',
+        ];
     }
 
     /**
@@ -176,7 +192,8 @@ final class AboutPageContent
 
     public static function isUploadedPhoto(string $photo): bool
     {
-        return str_starts_with($photo, 'marketing/team/upload-');
+        return str_starts_with($photo, 'marketing/about/upload-')
+            || str_starts_with($photo, 'marketing/team/upload-');
     }
 
     /**
@@ -184,7 +201,15 @@ final class AboutPageContent
      *     seo: array{title: array{ar: string, en: string}, description: array{ar: string, en: string}},
      *     copy: array<string, array{ar: string, en: string}>,
      *     contact: array{email: string, phone: string},
-     *     team: list<array{id: string, photo: string, name: array{ar: string, en: string}, role: array{ar: string, en: string}, focus: array{ar: string, en: string}}>
+     *     ceo: array{
+     *         photo: string,
+     *         name: array{ar: string, en: string},
+     *         role: array{ar: string, en: string},
+     *         eyebrow: array{ar: string, en: string},
+     *         headline: array{ar: string, en: string},
+     *         message: array{ar: string, en: string}
+     *     },
+     *     media: array{hero_photo: string}
      * }
      */
     public static function defaults(): array
@@ -198,29 +223,12 @@ final class AboutPageContent
             ];
         }
 
-        $team = [];
-        foreach (config('marketing.team', []) as $index => $member) {
-            if (! is_array($member)) {
-                continue;
-            }
-
-            $team[] = [
-                'id' => 'seed-'.$index,
-                'photo' => (string) ($member['photo'] ?? ''),
-                'name' => [
-                    'ar' => (string) ($member['name']['ar'] ?? ''),
-                    'en' => (string) ($member['name']['en'] ?? ''),
-                ],
-                'role' => [
-                    'ar' => (string) ($member['role']['ar'] ?? ''),
-                    'en' => (string) ($member['role']['en'] ?? ''),
-                ],
-                'focus' => [
-                    'ar' => (string) ($member['focus']['ar'] ?? ''),
-                    'en' => (string) ($member['focus']['en'] ?? ''),
-                ],
-            ];
-        }
+        $firstMember = config('marketing.team.0', []);
+        $ceoPhoto = is_array($firstMember) ? (string) ($firstMember['photo'] ?? '') : '';
+        $ceoNameAr = is_array($firstMember) ? (string) ($firstMember['name']['ar'] ?? 'فيصل الحربي') : 'فيصل الحربي';
+        $ceoNameEn = is_array($firstMember) ? (string) ($firstMember['name']['en'] ?? 'Faisal Al-Harbi') : 'Faisal Al-Harbi';
+        $ceoRoleAr = is_array($firstMember) ? (string) ($firstMember['role']['ar'] ?? 'الرئيس التنفيذي') : 'الرئيس التنفيذي';
+        $ceoRoleEn = is_array($firstMember) ? (string) ($firstMember['role']['en'] ?? 'Chief Executive Officer') : 'Chief Executive Officer';
 
         return [
             'seo' => [
@@ -229,8 +237,8 @@ final class AboutPageContent
                     'en' => 'About us | mezan',
                 ],
                 'description' => [
-                    'ar' => 'تعرّف على mezan وفريق العمل: رسالتنا، قيمنا، والأشخاص اللي يبنون نظام المحاسبة السحابي للمنشآت في السعودية.',
-                    'en' => 'Meet mezan and the team: our mission, values, and the people building cloud accounting for businesses in Saudi Arabia.',
+                    'ar' => 'تعرّف على mezan: رسالتنا، رؤيتنا، وكلمة الرئيس التنفيذي حول بناء منصة المحاسبة السحابية للمنشآت في السعودية.',
+                    'en' => 'Meet mezan: our mission, vision, and a word from our CEO on building cloud accounting for businesses in Saudi Arabia.',
                 ],
             ],
             'copy' => $copy,
@@ -238,11 +246,30 @@ final class AboutPageContent
                 'email' => (string) config('seo.contact_email'),
                 'phone' => (string) config('seo.contact_phone'),
             ],
-            'team' => $team,
+            'ceo' => [
+                'photo' => $ceoPhoto,
+                'name' => ['ar' => $ceoNameAr, 'en' => $ceoNameEn],
+                'role' => ['ar' => $ceoRoleAr, 'en' => $ceoRoleEn],
+                'eyebrow' => [
+                    'ar' => (string) trans('marketing.about.ceo_eyebrow', [], 'ar'),
+                    'en' => (string) trans('marketing.about.ceo_eyebrow', [], 'en'),
+                ],
+                'headline' => [
+                    'ar' => (string) trans('marketing.about.ceo_headline', [], 'ar'),
+                    'en' => (string) trans('marketing.about.ceo_headline', [], 'en'),
+                ],
+                'message' => [
+                    'ar' => (string) trans('marketing.about.ceo_message', [], 'ar'),
+                    'en' => (string) trans('marketing.about.ceo_message', [], 'en'),
+                ],
+            ],
+            'media' => [
+                'hero_photo' => '',
+            ],
         ];
     }
 
-    public static function newMemberId(): string
+    public static function newUploadId(): string
     {
         return (string) Str::uuid();
     }
@@ -254,7 +281,15 @@ final class AboutPageContent
      *     seo: array{title: array{ar: string, en: string}, description: array{ar: string, en: string}},
      *     copy: array<string, array{ar: string, en: string}>,
      *     contact: array{email: string, phone: string},
-     *     team: list<array{id: string, photo: string, name: array{ar: string, en: string}, role: array{ar: string, en: string}, focus: array{ar: string, en: string}}>
+     *     ceo: array{
+     *         photo: string,
+     *         name: array{ar: string, en: string},
+     *         role: array{ar: string, en: string},
+     *         eyebrow: array{ar: string, en: string},
+     *         headline: array{ar: string, en: string},
+     *         message: array{ar: string, en: string}
+     *     },
+     *     media: array{hero_photo: string}
      * }
      */
     private static function merge(array $defaults, array $saved): array
@@ -286,31 +321,23 @@ final class AboutPageContent
             }
         }
 
-        if (isset($saved['team']) && is_array($saved['team'])) {
-            $team = [];
-            foreach ($saved['team'] as $member) {
-                if (! is_array($member)) {
-                    continue;
-                }
-
-                $team[] = [
-                    'id' => is_string($member['id'] ?? null) && $member['id'] !== '' ? $member['id'] : self::newMemberId(),
-                    'photo' => is_string($member['photo'] ?? null) ? $member['photo'] : '',
-                    'name' => [
-                        'ar' => (string) ($member['name']['ar'] ?? ''),
-                        'en' => (string) ($member['name']['en'] ?? ''),
-                    ],
-                    'role' => [
-                        'ar' => (string) ($member['role']['ar'] ?? ''),
-                        'en' => (string) ($member['role']['en'] ?? ''),
-                    ],
-                    'focus' => [
-                        'ar' => (string) ($member['focus']['ar'] ?? ''),
-                        'en' => (string) ($member['focus']['en'] ?? ''),
-                    ],
-                ];
+        if (isset($saved['ceo']) && is_array($saved['ceo'])) {
+            if (is_string($saved['ceo']['photo'] ?? null)) {
+                $merged['ceo']['photo'] = $saved['ceo']['photo'];
             }
-            $merged['team'] = $team;
+
+            foreach (['name', 'role', 'eyebrow', 'headline', 'message'] as $field) {
+                foreach (['ar', 'en'] as $locale) {
+                    $value = $saved['ceo'][$field][$locale] ?? null;
+                    if (is_string($value)) {
+                        $merged['ceo'][$field][$locale] = $value;
+                    }
+                }
+            }
+        }
+
+        if (isset($saved['media']) && is_array($saved['media']) && is_string($saved['media']['hero_photo'] ?? null)) {
+            $merged['media']['hero_photo'] = $saved['media']['hero_photo'];
         }
 
         return $merged;

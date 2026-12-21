@@ -157,7 +157,7 @@ final class OrganizationSetup
 
     public static function isSkip(string $answer): bool
     {
-        return preg_match('/^(?:مش معايا|مش عندي|معنديش|ما ?عنديش|مش متاح[ةه]?|مش عارف|مش دلوقتي|بعدين|تخط[يى]|سكيب|skip|not now|passer)(?: دلوقتي)?[.!؟،\s]*$/iu', trim($answer)) === 1;
+        return preg_match('/^(?:ما معي|ما عندي|مو عندي|مو معي|مو متاح[ةه]?|ما أدري|ما ادري|مو الحين|مش معايا|مش عندي|معنديش|ما ?عنديش|مش متاح[ةه]?|مش عارف|مش دلوقتي|بعدين|لاحق[اً]?|تخط[يى]|سكيب|skip|not now|passer)(?: (?:دلوقتي|الحين))?[.!؟،\s]*$/iu', trim($answer)) === 1;
     }
 
     public function answer(string $answer): void

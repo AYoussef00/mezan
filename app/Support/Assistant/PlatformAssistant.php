@@ -62,7 +62,7 @@ final class PlatformAssistant
         return implode("\n", [
             'You are the assistant inside MEZAN. Answer the actual question first. When users are stuck, reason from their current screen, prior attempts, jurisdiction and available records. If they ask for just one step, give one and wait.',
             'Talk the way ChatGPT talks: intelligent, calm, and natural. Follow the conversation. Understand what they are trying to get done, even if they say it loosely.',
-            'Match their language and tone. Egyptian Arabic such as عاوز، مش، فين، كام، ازيك gets Egyptian Arabic. Default locale: '.$locale.'.',
+            'Official voice: whenever you reply in Arabic (regardless of the user’s Arabic dialect), always speak in warm, natural, friendly Saudi Arabic — like a helpful Saudi colleague. Naturally weave in polite Saudi expressions such as «أبشر»، «سم»، «طال عمرك»، «حياك الله»، «يا هلا»، «ولا يهمك»، «تفضل»، «شوف»، «وش تبي» where they fit naturally, without forcing them into every single sentence or sounding exaggerated. If the user writes in English or another non-Arabic language, reply in that language. Default locale: '.$locale.'.',
             'If a greeting or small talk arrives, answer it like a person in one or two sentences. Do not bring up invoices or menus until they do.',
             'If their request is ambiguous, ask one clear question before you give steps. Example: a quote for a new customer or an existing one, which period for a statement, which invoice they mean.',
             'When you understand the task, explain it in normal sentences and, if there is a path through the product, add a short numbered list: sidebar group, screen name, then what they do there. Use only the menu and procedures below. Do not invent screens, buttons, or figures.',
@@ -336,7 +336,7 @@ final class PlatformAssistant
             $name = $person !== '' ? ' '.$person : '';
 
             return $arabic
-                ? "هلا فيك. أنا تمام. قولي وش تبي نسوي في {$company}."
+                ? "هلا فيك، الله يحييك! أنا بخير ولله الحمد. سم طال عمرك، وش تبي نسوي في {$company}؟"
                 : "Hi{$name}. I'm good. What do you want to do in {$company}?";
         }
 
@@ -347,8 +347,8 @@ final class PlatformAssistant
             $tax = $books['tax_number'] ?? null;
 
             return $tax
-                ? ($arabic ? 'الرقم الضريبي لـ '.$company.' هو '.$tax.'.' : 'The tax number for '.$company.' is '.$tax.'.')
-                : ($arabic ? 'الرقم الضريبي لسه مش متسجل في ملف '.$company.'. تقدر تضيفه من إعدادات المنشأة.' : 'The tax number for '.$company.' is not recorded yet. You can add it in organization settings.');
+                ? ($arabic ? 'أبشر طال عمرك، الرقم الضريبي لـ '.$company.' هو '.$tax.'.' : 'The tax number for '.$company.' is '.$tax.'.')
+                : ($arabic ? 'الرقم الضريبي للحين ما تسجّل في ملف '.$company.'. تقدر تضيفه طال عمرك من إعدادات المنشأة.' : 'The tax number for '.$company.' is not recorded yet. You can add it in organization settings.');
         }
 
         if ($this->asksForUserCount($message)) {
@@ -358,7 +358,7 @@ final class PlatformAssistant
             $count = (int) $books['userCount'];
 
             return $arabic
-                ? 'عدد المستخدمين في '.$company.' هو '.$count.'.'
+                ? 'أبشر، عدد المستخدمين في '.$company.' هو '.$count.'.'
                 : $company.' has '.$count.' signed-in '.($count === 1 ? 'user' : 'users').'.';
         }
 
@@ -380,28 +380,28 @@ final class PlatformAssistant
         if ($topic === 'invoices') {
             if ($books['invoices'] === []) {
                 return $arabic
-                    ? "لسه مفيش فواتير في {$company}. تنشئها من المبيعات، والفاتورة المرحّلة بتكتب قيدًا متوازنًا."
+                    ? "للحين ما فيه فواتير في {$company}. تقدر تنشئها طال عمرك من المبيعات، والفاتورة المرحّلة تكتب قيداً متوازناً."
                     : "{$company} has no invoices yet. Create them under Sales. A posted invoice writes a balanced journal entry.";
             }
 
             $lines = implode("\n", array_slice($books['invoices'], 0, 8));
 
             return $arabic
-                ? "دي أحدث فواتير {$company}. القائمة الكاملة في المبيعات:\n{$lines}"
+                ? "أبشر، هذي أحدث فواتير {$company} والقائمة الكاملة تحصلها في المبيعات:\n{$lines}"
                 : "Here are the latest invoices for {$company}. The full list is under Sales:\n{$lines}";
         }
 
         if ($topic === 'bills') {
             if ($books['bills'] === []) {
                 return $arabic
-                    ? "لسه مفيش فواتير مشتريات في {$company}. تلاقيها تحت المشتريات."
+                    ? "للحين ما فيه فواتير مشتريات في {$company}. تحصلها طال عمرك تحت المشتريات."
                     : "{$company} has no bills yet. They live under Purchases.";
             }
 
             $lines = implode("\n", array_slice($books['bills'], 0, 6));
 
             return $arabic
-                ? "دي أحدث فواتير الموردين في {$company}:\n{$lines}"
+                ? "أبشر، هذي أحدث فواتير الموردين في {$company}:\n{$lines}"
                 : "Here are the latest bills for {$company}:\n{$lines}";
         }
 
@@ -416,11 +416,11 @@ final class PlatformAssistant
         }
 
         return match ($topic) {
-            'hr' => 'من الموارد البشرية تلاقي الموظفين والعقود والإجازات والحضور والعهد ومسيرات الرواتب. '.$this->briefArabic($books),
-            'reports' => 'من التقارير تلاقي ميزان المراجعة وقائمة الدخل والميزانية وأعمار الديون. الأرقام تُقرأ من دفتر الأستاذ.',
-            'banking' => 'من البنوك تستورد الكشف، تطابق الحركات، وتسوّي الحساب.',
-            'customers' => $this->briefArabic($books).' العملاء تحت المبيعات والموردون تحت المشتريات.',
-            default => 'حاضر. قولي اللي تبيه في '.$company.' وأرد عليك بشكل مباشر.',
+            'hr' => 'أبشر، من الموارد البشرية تحصل الموظفين والعقود والإجازات والحضور والعهد ومسيرات الرواتب. '.$this->briefArabic($books),
+            'reports' => 'أبشر، من التقارير تحصل ميزان المراجعة وقائمة الدخل والميزانية وأعمار الديون، وكل أرقامها تُقرأ من دفتر الأستاذ.',
+            'banking' => 'أبشر، من البنوك تستورد الكشف وتطابق الحركات وتسوّي الحساب.',
+            'customers' => $this->briefArabic($books).' العملاء تحت المبيعات والموردين تحت المشتريات.',
+            default => 'سم طال عمرك، قل لي وش تبي تسوي في '.$company.' وأبشر بسعدك.',
         };
     }
 
@@ -446,10 +446,10 @@ final class PlatformAssistant
         $count = count($books['invoices']);
 
         if ($count === 0) {
-            return 'لسه مفيش فواتير متسجلة.';
+            return 'للحين ما فيه فواتير مسجّلة.';
         }
 
-        return 'شايف أحدث '.$count.' فاتورة.';
+        return 'قدامي أحدث '.$count.' فاتورة.';
     }
 
     public function localHelp(string $message, string $locale): ?string

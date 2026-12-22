@@ -6,16 +6,15 @@
  */
 return [
 
-    'site_name' => 'mezan',
+    'site_name' => 'ميزان | mezan',
     'site_name_en' => 'mezan',
-    'default_title' => 'برنامج محاسبة سحابي للشركات في السعودية | mezan',
-    'default_description' => 'mezan نظام محاسبي سحابي يساعد المنشآت في السعودية على إدارة الحسابات والفواتير والمبيعات والمشتريات ومتابعة التقارير المالية من مكان واحد.',
+    'default_title' => 'ميزان (mezan) | برنامج محاسبة سحابي وفوترة إلكترونية للشركات في السعودية',
+    'default_description' => 'ميزان برنامج محاسبة سحابي متكامل للشركات والمنشآت في السعودية: الفوترة الإلكترونية، القيود المحاسبية، ضريبة القيمة المضافة، المخزون، نقاط البيع، والتقارير المالية. جرّبه مجاناً 14 يوماً.',
 
     /*
     | Absolute path under /public. Prefer a dedicated 1200×630 asset when available.
-    | Until then the wordmark is used so og:image is never empty.
     */
-    'og_image' => env('SEO_OG_IMAGE', '/logo/mezan-wordmark-v4.png'),
+    'og_image' => env('SEO_OG_IMAGE', '/marketing/screenshots/live/ar/dashboard.jpg'),
 
     'twitter_card' => 'summary_large_image',
     'og_locale' => 'ar_SA',

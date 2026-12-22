@@ -28,7 +28,7 @@
     ];
 @endphp
 
-<footer class="mezan-site-footer">
+<footer id="contact" class="mezan-site-footer">
     <div class="mx-auto max-w-7xl px-5 lg:px-8">
         <div class="mezan-footer-cta">
             <div>

@@ -30,13 +30,15 @@
         ],
     ];
 
+    $inLanguage = app()->getLocale() === 'en' ? 'en' : 'ar-SA';
+
     $website = [
         '@type' => 'WebSite',
         '@id' => $websiteId,
         'url' => $homeUrl,
         'name' => $siteName,
         'alternateName' => $siteNameEn,
-        'inLanguage' => 'ar',
+        'inLanguage' => $inLanguage,
         'publisher' => ['@id' => $orgId],
     ];
 
@@ -46,10 +48,27 @@
         'name' => $siteName,
         'alternateName' => $siteNameEn,
         'applicationCategory' => 'BusinessApplication',
+        'applicationSubCategory' => 'AccountingSoftware',
         'operatingSystem' => 'Web',
         'url' => $homeUrl,
         'description' => (string) config('seo.default_description'),
-        'inLanguage' => 'ar',
+        'inLanguage' => ['ar-SA', 'en'],
+        'areaServed' => 'SA',
+        'screenshot' => CanonicalUrl::to('/marketing/screenshots/live/ar/dashboard.jpg'),
+        'offers' => [
+            '@type' => 'Offer',
+            'price' => '0',
+            'priceCurrency' => 'SAR',
+            'description' => '14-day free trial without credit card',
+        ],
+        'featureList' => [
+            'المحاسبة السحابية والقيود الآلية',
+            'الفوترة الإلكترونية ومتابعة المستحقات',
+            'ضريبة القيمة المضافة وإقراراتها',
+            'نقاط البيع والمخزون والمستودعات',
+            'الموارد البشرية والرواتب',
+            'تعدد الشركات والفروع والتقارير المالية الفورية',
+        ],
         'provider' => ['@id' => $orgId],
     ];
 
@@ -59,7 +78,7 @@
         'url' => $canonical,
         'name' => $title,
         'description' => $description,
-        'inLanguage' => 'ar',
+        'inLanguage' => $inLanguage,
         'isPartOf' => ['@id' => $websiteId],
         'about' => ['@id' => ($seo['slug'] ?? '') === 'about' ? $orgId : $appId],
         'publisher' => ['@id' => $orgId],

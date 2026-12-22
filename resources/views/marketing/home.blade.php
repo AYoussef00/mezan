@@ -577,7 +577,7 @@
                 </div>
 
                 <div class="mt-9 text-center">
-                    <a href="#register" class="mezan-sectors__cta group">
+                    <a href="{{ $registerUrl }}" class="mezan-sectors__cta group">
                         <span>{{ __('marketing.sectors.cta') }}</span>
                         @include('marketing.partials.icon', ['name' => $ctaArrow, 'class' => $ctaArrowMotion])
                     </a>

@@ -1,6 +1,7 @@
 <?php
 
 use App\Support\Marketing\AboutPageContent;
+use App\Support\Marketing\ClientLogos;
 use Flux\Flux;
 use Illuminate\Support\Facades\File;
 use Livewire\Attributes\Title;
@@ -53,6 +54,12 @@ new #[Title('Site management')] class extends Component {
     public ?TemporaryUploadedFile $ceoPhoto = null;
 
     public ?TemporaryUploadedFile $heroPhoto = null;
+
+    /** @var list<string> */
+    public array $clientLogos = [];
+
+    /** @var list<TemporaryUploadedFile> */
+    public array $clientLogoUploads = [];
 
     public function mount(): void
     {
@@ -148,6 +155,43 @@ new #[Title('Site management')] class extends Component {
 
         $this->media['hero_photo'] = '';
         $this->heroPhoto = null;
+    }
+
+    public function updatedClientLogoUploads(): void
+    {
+        abort_unless(auth()->user()?->site_admin, 404);
+
+        $this->validate([
+            'clientLogoUploads.*' => ['required', 'file', 'mimes:png,jpg,jpeg,webp,svg', 'max:2048'],
+        ]);
+
+        foreach ($this->clientLogoUploads as $upload) {
+            if ($upload instanceof TemporaryUploadedFile) {
+                $this->clientLogos[] = ClientLogos::store($upload);
+            }
+        }
+
+        ClientLogos::save($this->clientLogos);
+        $this->clientLogoUploads = [];
+        $this->clientLogos = ClientLogos::all();
+
+        Flux::toast(variant: 'success', text: __('Saved.'));
+    }
+
+    public function removeClientLogo(int $index): void
+    {
+        abort_unless(auth()->user()?->site_admin, 404);
+
+        if (! isset($this->clientLogos[$index])) {
+            return;
+        }
+
+        ClientLogos::delete($this->clientLogos[$index]);
+        unset($this->clientLogos[$index]);
+        $this->clientLogos = array_values($this->clientLogos);
+        ClientLogos::save($this->clientLogos);
+
+        Flux::toast(variant: 'success', text: __('Saved.'));
     }
 
     /**
@@ -267,6 +311,7 @@ new #[Title('Site management')] class extends Component {
         $this->contactPhone = $content['contact']['phone'];
         $this->ceo = $content['ceo'];
         $this->media = $content['media'];
+        $this->clientLogos = ClientLogos::all();
     }
 
     private function storePhoto(TemporaryUploadedFile $upload, string $previous): string
@@ -308,6 +353,45 @@ new #[Title('Site management')] class extends Component {
                 <flux:button href="{{ route('marketing.about', ['lang' => $contentLocale]) }}" target="_blank" variant="ghost" size="sm">
                     {{ __('View About page') }}
                 </flux:button>
+            </div>
+
+            {{-- Client company logos --}}
+            <div class="space-y-4 rounded-xl border border-border p-5" data-test="client-logos-editor">
+                <flux:heading size="sm">{{ __('Client company logos') }}</flux:heading>
+                <flux:text class="text-sm text-muted-foreground">{{ __('Upload client company logos to display in the scrolling strip under the homepage hero.') }}</flux:text>
+
+                <flux:input
+                    type="file"
+                    wire:model="clientLogoUploads"
+                    accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                    multiple
+                    :label="__('Upload logos')"
+                    :description="__('PNG, JPG, WebP, or SVG up to 2 MB each.')"
+                />
+
+                @if (count($clientLogos) > 0)
+                    <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+                        @foreach ($clientLogos as $index => $logoPath)
+                            <div
+                                wire:key="client-logo-{{ $index }}-{{ md5($logoPath) }}"
+                                class="group relative flex h-24 items-center justify-center rounded-xl border border-border bg-white p-3"
+                            >
+                                <img
+                                    src="{{ asset($logoPath) }}"
+                                    alt=""
+                                    class="max-h-14 max-w-full object-contain"
+                                >
+                                <button
+                                    type="button"
+                                    wire:click="removeClientLogo({{ $index }})"
+                                    class="absolute end-1.5 top-1.5 inline-flex size-6 items-center justify-center rounded-full bg-red-600 text-xs font-bold text-white opacity-90 transition hover:opacity-100"
+                                    title="{{ __('Remove') }}"
+                                    aria-label="{{ __('Remove') }}"
+                                >&times;</button>
+                            </div>
+                        @endforeach
+                    </div>
+                @endif
             </div>
 
             <div class="space-y-4 rounded-xl border border-border p-5">

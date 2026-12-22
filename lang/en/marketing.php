@@ -527,7 +527,7 @@ return [
         'hero_primary' => 'Explore the platform',
         'hero_secondary' => 'Message from our CEO',
         'hero_statement_title' => 'Because every number matters.',
-        'hero_statement_body' => 'Our name comes from mizan, the Arabic word for a balance scale, a symbol of precision, fairness, and equilibrium. That is what we aim for in everything we build: a balance between accounting rigor and a simple experience.',
+        'hero_statement_body' => 'Our name comes from Mezan, the Arabic word for a balance scale, a symbol of precision, fairness, and equilibrium. That is what we aim for in everything we build: a balance between accounting rigor and a simple experience.',
 
         'who_eyebrow' => 'Who we are',
         'who_title' => 'A Saudi accounting platform, designed for the way businesses here work.',

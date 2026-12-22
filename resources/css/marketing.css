@@ -110,6 +110,15 @@
         font-family: var(--font-display);
         letter-spacing: -0.01em;
     }
+
+    body.mezan-font-readex {
+        --font-sans: 'Readex Pro', system-ui, sans-serif;
+        --font-display: 'Readex Pro', system-ui, sans-serif;
+    }
+}
+
+body.mezan-font-readex :where(.font-sans, .font-display, button, input, select, textarea) {
+    font-family: 'Readex Pro', system-ui, sans-serif;
 }
 
 @utility pattern-geo {
@@ -4943,5 +4952,204 @@ html[dir='rtl'] .mezan-faq__badge {
     .mezan-accent-dot,
     .mezan-step-mark {
         animation: none !important;
+    }
+}
+
+/* Sticky mobile CTA (shown by marketing.js after the hero CTAs scroll away) */
+.mezan-mobile-cta {
+    display: none;
+}
+
+/* Phone layout */
+@media (max-width: 639px) {
+    .mezan-qnav-shell {
+        transition: transform 0.3s ease;
+    }
+
+    body.mezan-promo-on .mezan-qnav-shell[data-scrolled='true']:not([data-open='true']) {
+        transform: translateY(-76px);
+    }
+
+    html:has(body.mezan-promo-on) {
+        scroll-padding-top: 72px;
+    }
+    .mezan-pains,
+    .mezan-fatin,
+    .mezan-suite,
+    .mezan-sectors,
+    .mezan-proof,
+    .mezan-faq {
+        padding-block: 2.75rem;
+    }
+
+    .mezan-banner-cta {
+        padding-block: 1.5rem 2.5rem;
+    }
+
+    /* Hero badge wraps instead of truncating */
+    .mezan-hero__badge {
+        border-radius: 18px;
+        font-size: 12px;
+        text-align: start;
+    }
+
+    .mezan-hero__badge-text {
+        white-space: normal;
+        line-height: 1.55;
+    }
+
+    /* Fatin pills: even 2×2 grid */
+    .mezan-fatin__pills {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+    }
+
+    .mezan-fatin__pills li {
+        justify-content: center;
+        padding: 8px 10px;
+        font-size: 12px;
+        text-align: center;
+    }
+
+    /* Product suite: small cards become a compact 2-column grid */
+    .mezan-suite__grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+    }
+
+    .mezan-suite__card--feature,
+    .mezan-suite__card--ai,
+    .mezan-suite__card--strip {
+        grid-column: span 2;
+    }
+
+    .mezan-suite__card:not(.mezan-suite__card--feature, .mezan-suite__card--ai, .mezan-suite__card--strip) {
+        padding: 16px 14px;
+    }
+
+    .mezan-suite__card:not(.mezan-suite__card--feature, .mezan-suite__card--ai, .mezan-suite__card--strip) h3 {
+        font-size: 14.5px;
+        line-height: 1.5;
+    }
+
+    .mezan-suite__card:not(.mezan-suite__card--feature, .mezan-suite__card--ai, .mezan-suite__card--strip) p {
+        font-size: 12.5px;
+        line-height: 1.75;
+    }
+
+    .mezan-suite__card:not(.mezan-suite__card--feature, .mezan-suite__card--ai, .mezan-suite__card--strip) .mezan-suite__more {
+        margin-top: auto;
+        padding-top: 10px;
+    }
+
+    .mezan-suite__receipt,
+    .mezan-suite__stock,
+    .mezan-suite__sliders,
+    .mezan-suite__pipe,
+    .mezan-suite__tiles,
+    .mezan-suite__vat {
+        display: none;
+    }
+
+    /* Sectors: swipeable carousel with the next card peeking in */
+    .mezan-sectors__grid {
+        grid-template-columns: none;
+        grid-auto-flow: column;
+        grid-auto-columns: 74%;
+        gap: 12px;
+        margin-inline: -1.25rem;
+        padding: 4px 1.25rem 14px;
+        overflow-x: auto;
+        overscroll-behavior-x: contain;
+        scroll-padding-inline: 1.25rem;
+        scroll-snap-type: x mandatory;
+        scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .mezan-sectors__grid::-webkit-scrollbar {
+        display: none;
+    }
+
+    .mezan-sectors__card {
+        aspect-ratio: 4 / 5;
+        scroll-snap-align: start;
+    }
+
+    /* Banner CTA: full-width buttons, footnote without dangling bullets */
+    .mezan-banner-cta__box {
+        padding: 40px 20px;
+        border-radius: 20px;
+    }
+
+    .mezan-banner-cta__actions {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .mezan-banner-cta__btn {
+        width: 100%;
+    }
+
+    .mezan-banner-cta__meta {
+        gap: 6px 14px;
+    }
+
+    .mezan-banner-cta__meta i {
+        display: none;
+    }
+
+    .mezan-mobile-cta {
+        position: fixed;
+        inset-inline: 0;
+        bottom: 0;
+        z-index: 40;
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 6px;
+        padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+        border-top: 1px solid color-mix(in srgb, var(--mezan-ink) 8%, transparent);
+        background: color-mix(in srgb, #fff 92%, transparent);
+        backdrop-filter: blur(12px);
+        box-shadow: 0 -12px 30px -18px color-mix(in srgb, var(--mezan-ink) 40%, transparent);
+        visibility: hidden;
+        transform: translateY(110%);
+        transition: transform 0.3s ease, visibility 0s linear 0.3s;
+    }
+
+    .mezan-mobile-cta.is-shown {
+        visibility: visible;
+        transform: none;
+        transition: transform 0.3s ease, visibility 0s;
+    }
+
+    .mezan-mobile-cta__btn {
+        display: inline-flex;
+        height: 46px;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        border-radius: 12px;
+        background: linear-gradient(135deg, #16c995, var(--mezan-emerald));
+        color: #fff;
+        font-size: 14.5px;
+        font-weight: 700;
+        box-shadow: 0 10px 24px -12px color-mix(in srgb, var(--mezan-emerald) 80%, transparent);
+    }
+
+    .mezan-mobile-cta__note {
+        font-size: 11px;
+        text-align: center;
+        color: color-mix(in srgb, var(--mezan-ink) 55%, transparent);
+    }
+}
+
+@media (max-width: 639px) and (prefers-reduced-motion: reduce) {
+    .mezan-qnav-shell,
+    .mezan-mobile-cta,
+    .mezan-mobile-cta.is-shown {
+        transition: none;
     }
 }

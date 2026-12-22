@@ -30,6 +30,7 @@
 
 <footer id="contact" class="mezan-site-footer">
     <div class="mx-auto max-w-7xl px-5 lg:px-8">
+        @if ($showFooterCta ?? true)
         <div class="mezan-footer-cta">
             <div>
                 <p class="text-xs font-semibold tracking-wide text-primary">{{ __('marketing.footer.cta_eyebrow') }}</p>
@@ -45,9 +46,10 @@
                 </a>
             </div>
         </div>
+        @endif
 
-        <div class="grid gap-10 py-12 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.4fr)_1fr_1fr_1.1fr]">
-            <div>
+        <div class="grid grid-cols-2 gap-x-6 gap-y-10 py-12 lg:grid-cols-[minmax(0,1.4fr)_1fr_1fr_1.1fr]">
+            <div class="col-span-2 lg:col-span-1">
                 <a href="{{ $homeUrl }}" aria-label="{{ __('marketing.brand_home') }}">
                     @include('marketing.partials.logo')
                 </a>
@@ -73,7 +75,7 @@
                 </ul>
             </div>
 
-            <div>
+            <div class="col-span-2 lg:col-span-1">
                 <h2 class="text-sm font-semibold text-navy">{{ __('marketing.footer.contact') }}</h2>
                 <ul class="mt-4 space-y-3 text-sm text-muted-foreground">
                     <li>
@@ -84,9 +86,9 @@
                             href="#contact"
                             class="mezan-footer-link"
                             dir="ltr"
+                            data-mezan-email
                             data-u="{{ $emailUser }}"
                             data-d="{{ $emailDomain }}"
-                            onclick="this.href='mai'+'lto:'+this.dataset.u+'@'+this.dataset.d"
                         ><span>{{ $emailUser }}</span>&#64;<span>{{ $emailDomain }}</span></a>
                     </li>
                     <li>

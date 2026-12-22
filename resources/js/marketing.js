@@ -428,6 +428,47 @@ function initCtaTracking() {
     });
 }
 
+function initEmailLinks() {
+    document.querySelectorAll('[data-mezan-email]').forEach((link) => {
+        const { u, d } = link.dataset;
+        if (u && d) {
+            link.href = `mailto:${u}@${d}`;
+        }
+    });
+}
+
+function initMobileCta() {
+    const bar = document.querySelector('[data-mezan-mobile-cta]');
+    const hero = document.querySelector('.mezan-hero__ctas');
+    if (!bar || !hero || !('IntersectionObserver' in window)) {
+        return;
+    }
+
+    const blockers = [document.querySelector('.mezan-banner-cta'), document.querySelector('.mezan-site-footer')].filter(Boolean);
+    const state = { heroGone: false, blocked: new Set() };
+
+    const render = () => {
+        bar.classList.toggle('is-shown', state.heroGone && state.blocked.size === 0);
+    };
+
+    new IntersectionObserver(([entry]) => {
+        state.heroGone = !entry.isIntersecting && entry.boundingClientRect.top < 0;
+        render();
+    }).observe(hero);
+
+    const blockObserver = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+            if (entry.isIntersecting) {
+                state.blocked.add(entry.target);
+            } else {
+                state.blocked.delete(entry.target);
+            }
+        });
+        render();
+    });
+    blockers.forEach((el) => blockObserver.observe(el));
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     initNav();
     initPromoBar();
@@ -436,4 +477,6 @@ document.addEventListener('DOMContentLoaded', () => {
     initContactForm();
     initHeroProgress();
     initCtaTracking();
+    initEmailLinks();
+    initMobileCta();
 });

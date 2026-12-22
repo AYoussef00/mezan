@@ -48,12 +48,14 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png">
     <link rel="preload" as="image" href="{{ asset('marketing/screenshots/live/'.$shotLocale.'/dashboard.webp') }}" type="image/webp" fetchpriority="high">
 
-    {{-- Fonts are self-hosted via Vite/Bunny (see vite.config.js). Avoid Google Fonts CDN for CSP + LCP. --}}
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@160..700&display=swap" rel="stylesheet">
 
     @vite(['resources/css/marketing.css', 'resources/js/marketing.js'])
 
 </head>
-<body @class(['min-h-screen overflow-x-clip bg-white antialiased', 'mezan-promo-on' => ! request()->cookies->has('mezan_promo_closed')])>
+<body @class(['mezan-font-readex min-h-screen overflow-x-clip bg-white antialiased', 'mezan-promo-on' => ! request()->cookies->has('mezan_promo_closed')])>
     @if (trim((string) config('seo.google_tag_manager_id')) !== '')
         <noscript><iframe src="https://www.googletagmanager.com/ns.html?id={{ config('seo.google_tag_manager_id') }}" height="0" width="0" style="display:none;visibility:hidden" title="GTM"></iframe></noscript>
     @endif
@@ -699,6 +701,14 @@
         </section>
     </main>
 
-    @include('marketing.partials.site-footer')
+    <div class="mezan-mobile-cta" data-mezan-mobile-cta>
+        <a href="{{ $registerUrl }}" data-mezan-cta="mobile_sticky" class="mezan-mobile-cta__btn">
+            <span>{{ __('marketing.banner_cta.primary') }}</span>
+            @include('marketing.partials.icon', ['name' => $ctaArrow, 'class' => 'size-4'])
+        </a>
+        <p class="mezan-mobile-cta__note">{{ __('marketing.banner_cta.meta_1') }} · {{ __('marketing.banner_cta.meta_2') }}</p>
+    </div>
+
+    @include('marketing.partials.site-footer', ['showFooterCta' => false])
 </body>
 </html>

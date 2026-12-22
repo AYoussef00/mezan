@@ -21,7 +21,7 @@ it('serves homepage with unique seo tags and json-ld', function () {
         ->assertSee('"@type":"FAQPage"', false)
         ->assertSee('"@type":"SoftwareApplication"', false)
         ->assertSee('og:image', false)
-        ->assertDontSee('fonts.googleapis.com', false);
+        ->assertSee('family=Readex+Pro', false);
 });
 
 it('serves robots.txt with an absolute sitemap directive', function () {

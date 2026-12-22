@@ -77,7 +77,17 @@
                 <h2 class="text-sm font-semibold text-navy">{{ __('marketing.footer.contact') }}</h2>
                 <ul class="mt-4 space-y-3 text-sm text-muted-foreground">
                     <li>
-                        <a href="mailto:{{ $contactEmail }}" class="mezan-footer-link" dir="ltr">{{ $contactEmail }}</a>
+                        @php
+                            [$emailUser, $emailDomain] = array_pad(explode('@', $contactEmail, 2), 2, '');
+                        @endphp
+                        <a
+                            href="#contact"
+                            class="mezan-footer-link"
+                            dir="ltr"
+                            data-u="{{ $emailUser }}"
+                            data-d="{{ $emailDomain }}"
+                            onclick="this.href='mai'+'lto:'+this.dataset.u+'@'+this.dataset.d"
+                        ><span>{{ $emailUser }}</span>&#64;<span>{{ $emailDomain }}</span></a>
                     </li>
                     <li>
                         <a href="{{ $phoneHref }}" class="mezan-footer-link" dir="ltr">{{ $contactPhone }}</a>

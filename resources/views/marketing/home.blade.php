@@ -46,6 +46,7 @@
     <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+    <link rel="preload" as="image" href="{{ asset('marketing/screenshots/live/'.$shotLocale.'/dashboard.webp') }}" type="image/webp" fetchpriority="high">
 
     {{-- Fonts are self-hosted via Vite/Bunny (see vite.config.js). Avoid Google Fonts CDN for CSP + LCP. --}}
 
@@ -110,10 +111,10 @@
                     </div>
                     <div class="mezan-hero__screen">
                         <img
-                            src="{{ $liveShot('dashboard') }}"
+                            src="{{ asset('marketing/screenshots/live/'.$shotLocale.'/dashboard.webp') }}"
                             alt="{{ __('marketing.features.alt_dashboard') }}"
-                            width="1800"
-                            height="1200"
+                            width="1120"
+                            height="747"
                             fetchpriority="high"
                             decoding="async"
                         >
@@ -230,10 +231,10 @@
                 <div class="mezan-pains__visual mezan-reveal" data-mezan-reveal data-delay="120">
                     <div class="mezan-pains__photo">
                         <img
-                            src="{{ asset('marketing/home/pain-placeholder.jpg') }}"
+                            src="{{ asset('marketing/home/pain-placeholder.webp') }}"
                             alt="{{ __('marketing.pains.image_alt') }}"
-                            width="1200"
-                            height="1200"
+                            width="560"
+                            height="560"
                             loading="lazy"
                             decoding="async"
                         >
@@ -553,12 +554,12 @@
 
                 <div class="mezan-sectors__grid">
                     @foreach ($sectorCards as $sector)
-                        <a href="#register" class="mezan-sectors__card group">
+                        <a href="{{ $registerUrl }}" class="mezan-sectors__card group">
                             <img
-                                src="{{ asset('marketing/sectors/'.$sector['key'].'.jpg') }}"
+                                src="{{ asset('marketing/sectors/'.$sector['key'].'.webp') }}"
                                 alt="{{ __('marketing.sectors.'.$sector['key'].'_title') }}"
-                                width="700"
-                                height="700"
+                                width="520"
+                                height="347"
                                 loading="lazy"
                                 decoding="async"
                             >

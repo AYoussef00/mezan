@@ -140,6 +140,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->encryptCookies(except: [
             'sidebar_groups',
+            'mezan_promo_closed',
         ]);
 
         // Stripe verifies webhooks by signature, not a session CSRF token.

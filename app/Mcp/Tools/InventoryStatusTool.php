@@ -4,9 +4,10 @@ namespace App\Mcp\Tools;
 
 use App\Enums\Section;
 use App\Mcp\Concerns\AnswersBusinessQuestions;
-use App\Services\Reporting\InventoryReportBuilder;
+use App\Models\Item;
+use App\Services\Inventory\InventoryLookup;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
-use Illuminate\Support\Collection;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
@@ -17,7 +18,7 @@ class InventoryStatusTool extends Tool
 
     protected string $title = 'Inventory status';
 
-    protected string $description = 'A current snapshot of inventory-tracked items: quantity on hand, the reorder point, and which items are at or below their reorder point and should be restocked. Set low_only to see only items needing attention. This is read-only and all figures are in the company\'s home currency.';
+    protected string $description = 'Read stock by visible warehouse: on hand, reserved, available, incoming in transit, and reorder point. Set low_only for available quantities at or below reorder point. In-transit quantities require visibility of both sites and are not available stock.';
 
     public function handle(Request $request): Response
     {
@@ -31,8 +32,21 @@ class InventoryStatusTool extends Tool
 
         $lowOnly = (bool) $request->get('low_only', false);
 
-        /** @var Collection<int, array{item_id: int<0, max>, name: string, sku: ?string, qty_on_hand: float, reorder_point: ?float, unit_cost_cents: int, below_reorder: bool}> $items */
-        $items = app(InventoryReportBuilder::class)->stockStatus($this->company());
+        $warehouse = $request->get('warehouse_id');
+        $search = $request->get('search', '');
+        if (($warehouse !== null && (! is_int($warehouse) || $warehouse < 1)) || ! is_string($search) || mb_strlen($search) > 120) {
+            return Response::error('Provide a positive integer warehouse_id and a search of at most 120 characters.');
+        }
+        try {
+            $lookup = InventoryLookup::forMcp($this->company());
+            if ($lookup->warehouses->isEmpty()) {
+                throw new AuthorizationException;
+            }
+            $items = $lookup->balances($warehouse, trim($search))->orderBy('site.code')->orderBy('items.name')->get()
+                ->map(fn (Item $row) => $lookup->describe($row, includeCost: true));
+        } catch (AuthorizationException) {
+            return Response::error('You do not have access to inventory for this warehouse.');
+        }
 
         $lowCount = $items->where('below_reorder', true)->count();
 
@@ -43,7 +57,7 @@ class InventoryStatusTool extends Tool
         if ($items->isEmpty()) {
             $message = $lowOnly
                 ? "No inventory-tracked items are at or below their reorder point for {$this->company()->name}."
-                : "{$this->company()->name} has no inventory-tracked items.";
+                : "{$this->company()->name} has no inventory-tracked items matching this selection.";
 
             return Response::text($message);
         }
@@ -55,7 +69,7 @@ class InventoryStatusTool extends Tool
         $lines = [$heading, ''];
 
         foreach ($items as $item) {
-            $qty = (float) $item['qty_on_hand'];
+            $qty = (float) $item['on_hand'];
             $reorder = $item['reorder_point'];
             $sku = $item['sku'] !== null && $item['sku'] !== '' ? " [{$item['sku']}]" : '';
 
@@ -65,12 +79,15 @@ class InventoryStatusTool extends Tool
 
             $flag = $item['below_reorder'] ? ' — REORDER' : '';
 
-            $lines[] = "• {$item['name']}{$sku}: {$qty} on hand, {$reorderLabel}, unit cost {$this->money($item['unit_cost_cents'])}{$flag}";
+            $cost = isset($item['value_cents']) ? ', stock value '.$this->money($item['value_cents']) : '';
+            $lines[] = "• {$item['warehouse_name']} [{$item['warehouse_code']}, warehouse_id {$item['warehouse_id']}] — "
+                ."{$item['name']}{$sku}: {$qty} on hand, {$item['reserved']} reserved, {$item['available']} available, "
+                ."{$item['in_transit']} incoming in transit, {$reorderLabel}{$cost}{$flag}";
         }
 
         if (! $lowOnly && $lowCount === 0) {
             $lines[] = '';
-            $lines[] = 'All items are above their reorder point.';
+            $lines[] = 'No restock alerts for this selection.';
         }
 
         return Response::text(implode("\n", $lines));
@@ -82,6 +99,8 @@ class InventoryStatusTool extends Tool
     public function schema(JsonSchema $schema): array
     {
         return [
+            'warehouse_id' => $schema->integer()->description('Limit to one visible warehouse by its numeric ID.'),
+            'search' => $schema->string()->description('Item name, SKU, exact barcode, warehouse name or code.'),
             'low_only' => $schema->boolean()
                 ->description('When true, list only items at or below their reorder point (default false, which lists every inventory-tracked item).'),
         ];

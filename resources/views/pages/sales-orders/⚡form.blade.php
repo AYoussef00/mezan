@@ -2,6 +2,7 @@
 
 use App\Actions\Sales\SaveSalesOrder;
 use App\Livewire\Concerns\GuardsEditLockedForm;
+use App\Livewire\Concerns\SelectsSalesWarehouse;
 use App\Models\Account;
 use App\Models\Classification;
 use App\Models\Company;
@@ -27,6 +28,7 @@ use Livewire\Component;
 new #[Title('Sales Order')] class extends Component
 {
     use GuardsEditLockedForm;
+    use SelectsSalesWarehouse;
 
     public Company $company;
 
@@ -113,6 +115,7 @@ new #[Title('Sales Order')] class extends Component
 
             $this->lines = $salesOrder->lines->map(fn ($l) => [
                 'item_id' => $l->item_id,
+                'warehouse_id' => $l->warehouse_id,
                 'account_id' => $l->account_id,
                 'description' => $l->description ?? '',
                 'service_date' => $l->service_date?->toDateString() ?? '',
@@ -143,6 +146,7 @@ new #[Title('Sales Order')] class extends Component
     {
         return [
             'item_id' => null,
+            'warehouse_id' => null,
             'account_id' => null,
             'description' => '',
             'service_date' => '',
@@ -359,6 +363,7 @@ new #[Title('Sales Order')] class extends Component
             'customer_message' => ['nullable', 'string'],
             'lines' => ['array', 'min:1'],
             'lines.*.item_id' => ['nullable', 'integer', Rule::exists('items', 'id')->where('company_id', $companyId)],
+            'lines.*.warehouse_id' => ['nullable', 'integer', Rule::exists('warehouses', 'id')->where('company_id', $companyId)],
             'lines.*.account_id' => ['required', 'integer', Rule::exists('accounts', 'id')->where('company_id', $companyId)],
             'lines.*.description' => ['nullable', 'string'],
             'lines.*.service_date' => ['nullable', 'date'],
@@ -387,6 +392,7 @@ new #[Title('Sales Order')] class extends Component
             'customer_message' => $validated['customer_message'] ?: null,
             'lines' => array_map(fn (array $line): array => [
                 'item_id' => $line['item_id'] ?? null,
+                'warehouse_id' => $this->lineWarehouseId($line),
                 'account_id' => $line['account_id'],
                 'description' => $line['description'] ?? '',
                 'service_date' => ($line['service_date'] ?? '') ?: null,
@@ -664,6 +670,7 @@ new #[Title('Sales Order')] class extends Component
                             <td class="block px-2 py-1 lg:table-cell lg:py-2">
                                 <span class="mb-1 block text-xs font-medium text-muted-foreground lg:hidden">{{ __('Description') }}</span>
                                 <flux:input wire:model="lines.{{ $i }}.description" />
+                                @include('pages.sales-stock.warehouse')
                             </td>
                             <td class="block px-2 py-1 lg:table-cell lg:py-2">
                                 <span class="mb-1 block text-xs font-medium text-muted-foreground lg:hidden">{{ __('Service date') }}</span>

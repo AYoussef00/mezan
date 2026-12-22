@@ -27,13 +27,13 @@ final class FulfillSalesOrder
      */
     public function handle(SalesOrder $salesOrder, array $lineQuantities): Invoice
     {
-        if (! $salesOrder->effectiveStatus()->canFulfill()) {
-            throw new PostingValidationException(__('This sales order cannot be fulfilled.'));
-        }
-
         return DB::transaction(function () use ($salesOrder, $lineQuantities): Invoice {
-            $salesOrder->loadMissing('lines.invoiceLines.invoice');
             $company = app('current_company');
+            $salesOrder = SalesOrderReservations::lock($company->id, $salesOrder->id);
+            $salesOrder->load('lines.invoiceLines.invoice');
+            if (! $salesOrder->effectiveStatus()->canFulfill()) {
+                throw new PostingValidationException(__('This sales order cannot be fulfilled.'));
+            }
 
             $invoiceLines = [];
 
@@ -54,6 +54,7 @@ final class FulfillSalesOrder
                 // discounts, dimensions, and service dates survive fulfillment.
                 $invoiceLines[] = [
                     'item_id' => $line->item_id,
+                    'warehouse_id' => $line->warehouse_id,
                     'sales_order_line_id' => $line->id,
                     'account_id' => $line->account_id,
                     'description' => $line->description,

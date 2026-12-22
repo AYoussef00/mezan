@@ -18,14 +18,19 @@ final class FinancialRestore
     ];
 
     /** @var array<string, string> */
-    private array $sourceTables;
+    private array $sourceTables = [];
 
     /** @var array<string, bool> */
     private array $financialTables = [];
 
     public function __construct(private readonly int $companyId, private readonly IdMapper $ids)
     {
-        $this->sourceTables = array_column(BackupTableRegistry::tables(), 'table', 'model');
+        foreach (BackupTableRegistry::tables() as $entry) {
+            $this->sourceTables[$entry['model']] = $entry['table'];
+            if ($entry['group'] === 'inventory') {
+                $this->financialTables[$entry['table']] = true;
+            }
+        }
         foreach (BackupTableRegistry::FINANCIAL_HEADERS as $header => $child) {
             $this->financialTables[$header] = true;
             if ($child) {
@@ -57,7 +62,22 @@ final class FinancialRestore
                 || ($table === 'journal_entries' && in_array($column, ['reverses_entry_id', 'reversed_by_entry_id'], true))) {
                 continue;
             }
-            $payload[$column] = $this->mapped($parent, $original[$column]);
+            $payload[$column] = $this->ids->requireId($parent, $original[$column]);
+        }
+
+        if ($table === 'stock_movements') {
+            // source_line_id has no *_type of its own. For transfers the
+            // event is the source, but the line belongs to its transfer.
+            $source = $this->sourceTables[$original['source_type'] ?? ''] ?? null;
+            $lines = $source === 'stock_transfer_events'
+                ? 'stock_transfer_lines'
+                : (BackupTableRegistry::FINANCIAL_HEADERS[$source][0] ?? null);
+            if (isset($original['source_id'])) {
+                $payload['source_id'] = $source ? $this->ids->requireId($source, $original['source_id']) : null;
+            }
+            if (isset($original['source_line_id'])) {
+                $payload['source_line_id'] = $lines ? $this->ids->requireId($lines, $original['source_line_id']) : null;
+            }
         }
 
         if ($table === 'journal_lines') {
@@ -91,18 +111,18 @@ final class FinancialRestore
      */
     public function seal(string $table, array $original, array $payload): void
     {
-        $id = $this->mapped($table, $original['id']);
+        $id = $this->ids->requireId($table, $original['id']);
         $values = $this->sealValues($payload);
         if ($table === 'journal_entries') {
             foreach (['reverses_entry_id', 'reversed_by_entry_id'] as $key) {
                 if (isset($original[$key])) {
-                    $values[$key] = $this->mapped($table, $original[$key]);
+                    $values[$key] = $this->ids->requireId($table, $original[$key]);
                 }
             }
             if (isset($original['source_id'])) {
                 $source = $this->sourceTables[$original['source_type'] ?? ''] ?? null;
                 // Excluded staging data (e.g. bank imports) has no local id.
-                $values['source_id'] = $source ? $this->mapped($source, $original['source_id']) : null;
+                $values['source_id'] = $source ? $this->ids->requireId($source, $original['source_id']) : null;
             }
         }
 
@@ -117,17 +137,5 @@ final class FinancialRestore
     private function sealValues(array $payload): array
     {
         return array_intersect_key($payload, array_flip(self::SEAL_COLUMNS));
-    }
-
-    private function mapped(string $table, mixed $oldId): int
-    {
-        if (is_int($oldId) || (is_string($oldId) && ctype_digit($oldId))) {
-            $id = $this->ids->get($table, (int) $oldId);
-            if ($id !== null) {
-                return $id;
-            }
-        }
-
-        throw new BundleValidationException("Unresolved financial reference to {$table}.");
     }
 }

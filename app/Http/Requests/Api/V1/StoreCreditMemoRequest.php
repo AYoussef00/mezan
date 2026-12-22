@@ -42,6 +42,7 @@ class StoreCreditMemoRequest extends FormRequest
                     ->where('is_employee', true),
             ],
             'credit_memo_date' => ['required', 'date'],
+            'source_invoice_id' => ['nullable', 'integer', $inCompany('invoices')],
             'memo' => ['nullable', 'string'],
 
             'lines' => ['required', 'array', 'min:1', 'max:1000'],
@@ -51,6 +52,9 @@ class StoreCreditMemoRequest extends FormRequest
             'lines.*.unit_price_cents' => ['required', 'integer', 'min:0', 'max:999999999999'],
             'lines.*.account_id' => ['required', 'integer', $inCompany('accounts')],
             'lines.*.item_id' => ['nullable', 'integer', $inCompany('items')],
+            'lines.*.warehouse_id' => ['nullable', 'integer', $inCompany('warehouses')],
+            'lines.*.source_invoice_line_id' => ['nullable', 'integer', 'min:1'],
+            'lines.*.return_to_stock' => ['sometimes', 'boolean'],
             'lines.*.tax_code_id' => ['nullable', 'integer', $inCompany('tax_codes')],
             'lines.*.secondary_tax_code_id' => ['nullable', 'integer', $inCompany('tax_codes')],
         ];

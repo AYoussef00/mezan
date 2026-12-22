@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 #[Fillable([
-    'recurring_document_id', 'company_id', 'item_id', 'account_id', 'description', 'service_date',
+    'recurring_document_id', 'company_id', 'item_id', 'warehouse_id', 'account_id', 'description', 'service_date',
     'quantity', 'unit_price_cents', 'line_discount_cents', 'line_discount_pct', 'tax_code_id', 'secondary_tax_code_id', 'line_order',
     'class_id', 'location_id', 'fund_id',
 ])]
@@ -38,6 +38,12 @@ class RecurringDocumentLine extends Model
     public function item(): BelongsTo
     {
         return $this->belongsTo(Item::class);
+    }
+
+    /** @return BelongsTo<Warehouse, $this> */
+    public function warehouse(): BelongsTo
+    {
+        return $this->belongsTo(Warehouse::class);
     }
 
     /**

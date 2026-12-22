@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 #[Fillable([
-    'sales_receipt_id', 'item_id', 'account_id', 'description', 'service_date',
+    'sales_receipt_id', 'item_id', 'source_line_id', 'warehouse_id', 'account_id', 'description', 'service_date',
     'quantity', 'unit_price_cents', 'line_discount_cents', 'line_discount_pct', 'tax_code_id', 'secondary_tax_code_id', 'secondary_tax_cents',
     'line_subtotal_cents', 'line_tax_cents', 'line_total_cents', 'line_order',
     'class_id', 'location_id', 'fund_id',
@@ -36,6 +36,11 @@ class SalesReceiptLine extends Model
     public function item(): BelongsTo
     {
         return $this->belongsTo(Item::class);
+    }
+
+    public function warehouse(): BelongsTo
+    {
+        return $this->belongsTo(Warehouse::class);
     }
 
     /**

@@ -22,10 +22,11 @@ it('every parent FK references a table earlier in BackupTableRegistry order', fu
         $orderIndex[$entry['table']] = $i;
     }
 
-    // The companies row's own account-FK columns are handled by an explicit
+    // The companies row's default account and site FKs are handled by an explicit
     // post-loop UPDATE in CompanyImporter::import() (predates DEFERRED_FK_COLUMNS).
     // They're legitimately deferred — the shell-create strips them.
     $companiesDeferred = [
+        'default_warehouse_id',
         'default_inventory_asset_account_id',
         'default_cogs_account_id',
         'exchange_gain_loss_account_id',

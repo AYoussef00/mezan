@@ -24,7 +24,9 @@ class StockAdjustment extends Model
      */
     public function lines(): HasMany
     {
-        return $this->hasMany(StockAdjustmentLine::class);
+        return $this->hasMany(StockAdjustmentLine::class)
+            ->select('stock_adjustment_lines.*')
+            ->selectSub(StockAdjustmentLine::originalSite(), 'original_site');
     }
 
     /**

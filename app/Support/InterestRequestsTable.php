@@ -32,9 +32,12 @@ final class InterestRequestsTable
             $table->string('phone', 32);
             $table->string('email');
             $table->string('activity');
-            $table->string('team_size');
-            $table->json('needs');
+            $table->string('team_size')->nullable();
+            $table->json('needs')->nullable();
+            $table->json('details')->nullable();
+            $table->json('attribution')->nullable();
             $table->string('status')->default('new');
+            $table->string('source', 60)->default('website');
             $table->string('ip_address', 45)->nullable();
             $table->text('user_agent')->nullable();
             $table->timestamp('reviewed_at')->nullable();
@@ -42,6 +45,7 @@ final class InterestRequestsTable
 
             $table->index('status');
             $table->index('created_at');
+            $table->index(['source', 'created_at']);
         });
     }
 }

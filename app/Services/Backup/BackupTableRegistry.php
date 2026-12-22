@@ -57,8 +57,10 @@ use App\Models\InvoiceSetting;
 use App\Models\InvoiceTemplate;
 use App\Models\InvoiceTemplateLine;
 use App\Models\Item;
+use App\Models\ItemBarcode;
 use App\Models\ItemCategory;
 use App\Models\ItemComponent;
+use App\Models\ItemUnit;
 use App\Models\JournalEntry;
 use App\Models\JournalEntryTemplate;
 use App\Models\JournalEntryTemplateLine;
@@ -89,6 +91,9 @@ use App\Models\PayRunLineContribution;
 use App\Models\PayRunLineDeduction;
 use App\Models\PayRunLineEarning;
 use App\Models\PayRunLineManualEarning;
+use App\Models\PosCashMovement;
+use App\Models\PosRegister;
+use App\Models\PosSession;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseOrderLine;
 use App\Models\ReceiptApplication;
@@ -106,10 +111,19 @@ use App\Models\SalesOrder;
 use App\Models\SalesOrderLine;
 use App\Models\SalesReceipt;
 use App\Models\SalesReceiptLine;
+use App\Models\SalesReceiptPayment;
 use App\Models\StockAdjustment;
 use App\Models\StockAdjustmentLine;
+use App\Models\StockBalance;
+use App\Models\StockCount;
+use App\Models\StockCountLine;
 use App\Models\StockLayer;
 use App\Models\StockMovement;
+use App\Models\StockShipmentAllocation;
+use App\Models\StockShipmentLine;
+use App\Models\StockTransfer;
+use App\Models\StockTransferEvent;
+use App\Models\StockTransferLine;
 use App\Models\TaxAgency;
 use App\Models\TaxCode;
 use App\Models\TaxReturn;
@@ -123,6 +137,8 @@ use App\Models\Transfer;
 use App\Models\UserPreference;
 use App\Models\VendorCredit;
 use App\Models\VendorCreditLine;
+use App\Models\Warehouse;
+use App\Models\WarehouseMember;
 use App\Models\WorkersCompSetting;
 use App\Services\OpeningBalances\OpeningBalanceDetail;
 use Illuminate\Database\Eloquent\Model;
@@ -183,6 +199,8 @@ final class BackupTableRegistry
             ['table' => 'report_sections', 'model' => ReportSection::class, 'group' => 'core'],
             ['table' => 'classifications', 'model' => Classification::class, 'group' => 'core'],
             ['table' => 'locations', 'model' => Location::class, 'group' => 'core'],
+            // Sites depend on locations and are referenced by sales and purchase lines.
+            ['table' => 'warehouses', 'model' => Warehouse::class, 'group' => 'inventory'],
             ['table' => 'funds', 'model' => Fund::class, 'group' => 'core'],
             ['table' => 'payment_terms', 'model' => PaymentTerm::class, 'group' => 'core'],
             ['table' => 'payment_methods', 'model' => PaymentMethod::class, 'group' => 'core'],
@@ -198,6 +216,8 @@ final class BackupTableRegistry
             ['table' => 'items', 'model' => Item::class, 'group' => 'core'],
             // item_components after items (both FKs target items).
             ['table' => 'item_components', 'model' => ItemComponent::class, 'group' => 'core'],
+            ['table' => 'item_units', 'model' => ItemUnit::class, 'group' => 'inventory'],
+            ['table' => 'item_barcodes', 'model' => ItemBarcode::class, 'group' => 'inventory'],
             // membership_levels FK accounts/payment_terms/tax_codes (all above).
             ['table' => 'membership_levels', 'model' => MembershipLevel::class, 'group' => 'core'],
             // members FK contacts + membership_levels (above); recurring_document_id
@@ -220,7 +240,6 @@ final class BackupTableRegistry
             // on insert rather than in the post-loop UPDATE pass. Grouped with
             // the user affordances for the restore preview.
             ['table' => 'company_api_keys', 'model' => CompanyApiKey::class, 'group' => 'user_affordances'],
-            ['table' => 'accounting_audit_logs', 'model' => AccountingAuditLog::class, 'group' => 'gl'],
             ['table' => 'currency_revaluations', 'model' => CurrencyRevaluation::class, 'group' => 'gl'],
             // Opening Balances workspace: states FK journal_entries (above) and
             // rows FK states + accounts, so states restore before rows.
@@ -268,8 +287,13 @@ final class BackupTableRegistry
             ['table' => 'receipt_applications', 'model' => ReceiptApplication::class, 'group' => 'sales'],
             // Pay-now sales receipts. Exported before deposits so a UF-parked
             // receipt that a deposit_line references resolves on restore.
+            // Registers and their shifts precede the POS receipts that name them.
+            ['table' => 'pos_registers', 'model' => PosRegister::class, 'group' => 'sales'],
+            ['table' => 'pos_sessions', 'model' => PosSession::class, 'group' => 'sales'],
             ['table' => 'sales_receipts', 'model' => SalesReceipt::class, 'group' => 'sales'],
             ['table' => 'sales_receipt_lines', 'model' => SalesReceiptLine::class, 'group' => 'sales'],
+            ['table' => 'sales_receipt_payments', 'model' => SalesReceiptPayment::class, 'group' => 'sales'],
+            ['table' => 'pos_cash_movements', 'model' => PosCashMovement::class, 'group' => 'sales'],
             ['table' => 'deposits', 'model' => Deposit::class, 'group' => 'sales'],
             ['table' => 'deposit_lines', 'model' => DepositLine::class, 'group' => 'sales'],
             ['table' => 'donation_receipts', 'model' => DonationReceipt::class, 'group' => 'sales'],
@@ -303,11 +327,19 @@ final class BackupTableRegistry
             ['table' => 'transfers', 'model' => Transfer::class, 'group' => 'purchases'],
 
             // === Inventory ===
-            // stock_movements is the source of layers; layers reference movements.
-            ['table' => 'stock_movements', 'model' => StockMovement::class, 'group' => 'inventory'],
-            ['table' => 'stock_layers', 'model' => StockLayer::class, 'group' => 'inventory'],
+            ['table' => 'stock_balances', 'model' => StockBalance::class, 'group' => 'inventory'],
             ['table' => 'stock_adjustments', 'model' => StockAdjustment::class, 'group' => 'inventory'],
             ['table' => 'stock_adjustment_lines', 'model' => StockAdjustmentLine::class, 'group' => 'inventory'],
+            ['table' => 'stock_counts', 'model' => StockCount::class, 'group' => 'inventory'],
+            ['table' => 'stock_count_lines', 'model' => StockCountLine::class, 'group' => 'inventory'],
+            ['table' => 'stock_transfers', 'model' => StockTransfer::class, 'group' => 'inventory'],
+            ['table' => 'stock_transfer_lines', 'model' => StockTransferLine::class, 'group' => 'inventory'],
+            ['table' => 'stock_transfer_events', 'model' => StockTransferEvent::class, 'group' => 'inventory'],
+            // Movement sources precede movements; shipment portions depend on movements and layers.
+            ['table' => 'stock_movements', 'model' => StockMovement::class, 'group' => 'inventory'],
+            ['table' => 'stock_layers', 'model' => StockLayer::class, 'group' => 'inventory'],
+            ['table' => 'stock_shipment_lines', 'model' => StockShipmentLine::class, 'group' => 'inventory'],
+            ['table' => 'stock_shipment_allocations', 'model' => StockShipmentAllocation::class, 'group' => 'inventory'],
 
             // === Tax / Reconciliation / Assets ===
             ['table' => 'tax_returns', 'model' => TaxReturn::class, 'group' => 'tax'],
@@ -387,12 +419,15 @@ final class BackupTableRegistry
             ['table' => 'daily_insights', 'model' => DailyInsight::class, 'group' => 'user_affordances'],
             // Membership uses table `company_members`. Phase 2 will re-link to users via email-match.
             ['table' => 'company_members', 'model' => Membership::class, 'group' => 'user_affordances'],
+            ['table' => 'warehouse_members', 'model' => WarehouseMember::class, 'group' => 'inventory'],
             ['table' => 'company_invitations', 'model' => CompanyInvitation::class, 'group' => 'user_affordances'],
             // Agentic-MCP propose→confirm proposals. FK company_api_keys (GL group)
             // and journal_entries (GL group, earlier), so it follows both.
             ['table' => 'mcp_write_proposals', 'model' => McpWriteProposal::class, 'group' => 'user_affordances'],
 
             // === Polymorphic (must come last — references rows in any of the above) ===
+            // Resolve inventory subjects before rebuilding the immutable audit chain.
+            ['table' => 'accounting_audit_logs', 'model' => AccountingAuditLog::class, 'group' => 'gl'],
             // document_folders precedes attachments: a repository document is an
             // Attachment whose attachable is a folder, so the folder ids must be
             // registered in IdMapper before the attachments polymorphic remap runs.

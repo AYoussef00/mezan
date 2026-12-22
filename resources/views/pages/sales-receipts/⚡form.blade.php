@@ -8,6 +8,8 @@ use App\Exceptions\Posting\PeriodLockedException;
 use App\Livewire\Concerns\EditsDraftDocument;
 use App\Livewire\Concerns\GuardsEditLockedForm;
 use App\Livewire\Concerns\HandlesPeriodLockOverride;
+use App\Livewire\Concerns\ScansSalesBarcodes;
+use App\Livewire\Concerns\SelectsSalesWarehouse;
 use App\Models\Account;
 use App\Models\Company;
 use App\Models\Contact;
@@ -34,6 +36,8 @@ new #[Title('Sales receipt')] class extends Component {
     use EditsDraftDocument;
     use GuardsEditLockedForm;
     use HandlesPeriodLockOverride;
+    use ScansSalesBarcodes;
+    use SelectsSalesWarehouse;
 
     public Company $company;
 
@@ -78,6 +82,14 @@ new #[Title('Sales receipt')] class extends Component {
                 return;
             }
 
+            // A register receipt was already handed to the customer as printed;
+            // it is posted from the shifts page, never re-edited.
+            if ($receipt->pos_register_id !== null) {
+                $this->redirectRoute('sales-receipts.show', ['company' => $this->company->slug, 'receipt' => $receipt->id], navigate: true);
+
+                return;
+            }
+
             $this->receipt = $receipt->load('lines');
             $this->contact_id = $receipt->contact_id;
             $this->sales_receipt_no = $receipt->sales_receipt_no;
@@ -89,6 +101,7 @@ new #[Title('Sales receipt')] class extends Component {
 
             $this->lines = $receipt->lines->map(fn ($l) => [
                 'item_id' => $l->item_id,
+                'warehouse_id' => $l->warehouse_id,
                 'account_id' => $l->account_id,
                 'description' => $l->description ?? '',
                 'quantity' => Quantity::format($l->quantity),
@@ -122,6 +135,7 @@ new #[Title('Sales receipt')] class extends Component {
     {
         return [
             'item_id' => null,
+            'warehouse_id' => null,
             'account_id' => $this->company->invoiceSettingsOrNew()->activeDefaultSalesAccountId(),
             'description' => '',
             'quantity' => '1',
@@ -213,9 +227,10 @@ new #[Title('Sales receipt')] class extends Component {
 
             $line = $this->emptyLine();
             $line['item_id'] = $comp->id;
+            $line['warehouse_id'] = $this->lines[$i]['warehouse_id'] ?? null;
             $line['account_id'] = $comp->income_account_id;
             $line['description'] = $comp->description ?? $comp->name;
-            $line['quantity'] = Quantity::format($component->quantity);
+            $line['quantity'] = Quantity::format(bcmul($component->quantity, (string) ($this->lines[$i]['quantity'] ?: '1'), 4));
             $line['unit_price'] = Money::fromCents((int) $comp->default_price_cents)->toDecimalString();
             [$line['tax_code_id'], $line['secondary_tax_code_id']] = TaxCode::defaultsForSales($comp->default_tax_code_id, $comp->default_secondary_tax_code_id);
 
@@ -379,6 +394,7 @@ new #[Title('Sales receipt')] class extends Component {
             'memo' => ['nullable', 'string'],
             'lines' => ['array', 'min:1'],
             'lines.*.item_id' => ['nullable', 'integer', Rule::exists('items', 'id')->where('company_id', $companyId)],
+            'lines.*.warehouse_id' => ['nullable', 'integer', Rule::exists('warehouses', 'id')->where('company_id', $companyId)],
             'lines.*.account_id' => ['required', 'integer', Rule::exists('accounts', 'id')->where('company_id', $companyId)],
             'lines.*.description' => ['nullable', 'string'],
             'lines.*.quantity' => ['required', 'numeric', 'min:0'],
@@ -398,6 +414,7 @@ new #[Title('Sales receipt')] class extends Component {
             'memo' => $validated['memo'] ?: null,
             'lines' => array_map(fn (array $line): array => [
                 'item_id' => $line['item_id'] ?? null,
+                'warehouse_id' => $this->lineWarehouseId($line),
                 'account_id' => $line['account_id'],
                 'description' => $line['description'] ?? '',
                 'quantity' => $line['quantity'],
@@ -571,6 +588,7 @@ new #[Title('Sales receipt')] class extends Component {
 
         <flux:input wire:model="memo" :label="__('Memo')" />
 
+        @include('pages.sales-stock.barcode')
         <div class="overflow-x-auto rounded-lg border border-border">
             <table
                 class="w-full text-sm"
@@ -620,6 +638,7 @@ new #[Title('Sales receipt')] class extends Component {
                             <td class="block px-2 py-1 lg:table-cell lg:py-2">
                                 <span class="mb-1 block text-xs font-medium text-muted-foreground lg:hidden">{{ __('Description') }}</span>
                                 <flux:input wire:model="lines.{{ $i }}.description" />
+                                @include('pages.sales-stock.warehouse')
                             </td>
                             <td class="block px-2 py-1 lg:table-cell lg:py-2">
                                 <span class="mb-1 block text-xs font-medium text-muted-foreground lg:hidden">{{ __('Account') }}</span>

@@ -65,7 +65,7 @@ class ChequePoster
 
             $this->taxLockGuard->ensureNotFiled(
                 (int) $cheque->company_id,
-                $cheque->lines->pluck('tax_code_id')->all(),
+                $cheque->lines->pluck('tax_code_id')->merge($cheque->lines->pluck('secondary_tax_code_id'))->all(),
                 CarbonImmutable::parse($cheque->cheque_date),
             );
 

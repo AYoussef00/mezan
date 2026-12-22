@@ -8,10 +8,13 @@ use App\Http\Requests\Api\V1\StoreStockAdjustmentRequest;
 use App\Http\Requests\Api\V1\UpdateStockAdjustmentRequest;
 use App\Http\Resources\Api\V1\StockAdjustmentResource;
 use App\Models\StockAdjustment;
+use App\Services\Inventory\StockAdjustmentAccess;
+use App\Services\Posting\PostingGuard;
 use App\Services\Posting\StockAdjustmentPoster;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Support\Facades\DB;
 
 class StockAdjustmentController extends ApiController
 {
@@ -21,7 +24,10 @@ class StockAdjustmentController extends ApiController
 
     public function index(Request $request): AnonymousResourceCollection
     {
-        $query = StockAdjustment::query()->with('lines');
+        $query = StockAdjustmentAccess::visible($this->company())->with('lines');
+        if ($request->filled('warehouse_id')) {
+            $query->whereHas('lines', fn ($lines) => StockAdjustmentAccess::filterSites($lines, [$request->integer('warehouse_id')]));
+        }
 
         $this->applyApiListFilters($query, $request, [
             'status_column' => null,
@@ -35,7 +41,9 @@ class StockAdjustmentController extends ApiController
 
     public function show(StockAdjustment $stockAdjustment): StockAdjustmentResource
     {
-        return new StockAdjustmentResource($stockAdjustment->load('lines'));
+        StockAdjustmentAccess::authorize($stockAdjustment->load('lines'), 'view');
+
+        return new StockAdjustmentResource($stockAdjustment);
     }
 
     public function store(StoreStockAdjustmentRequest $request): JsonResponse
@@ -60,6 +68,8 @@ class StockAdjustmentController extends ApiController
      */
     public function update(UpdateStockAdjustmentRequest $request, StockAdjustment $stockAdjustment): StockAdjustmentResource
     {
+        StockAdjustmentAccess::authorize($stockAdjustment);
+
         if ($stockAdjustment->voided_at !== null) {
             $this->conflict('A voided stock adjustment cannot be edited.');
         }
@@ -78,6 +88,8 @@ class StockAdjustmentController extends ApiController
      */
     public function post(StockAdjustment $stockAdjustment): StockAdjustmentResource
     {
+        StockAdjustmentAccess::authorize($stockAdjustment);
+
         if ($stockAdjustment->voided_at !== null) {
             $this->conflict('A voided stock adjustment cannot be posted.');
         }
@@ -100,6 +112,8 @@ class StockAdjustmentController extends ApiController
      */
     public function destroy(StockAdjustment $stockAdjustment): JsonResponse
     {
+        StockAdjustmentAccess::authorize($stockAdjustment);
+
         if ($stockAdjustment->voided_at !== null) {
             $this->conflict('Stock adjustment is already voided.');
         }
@@ -110,8 +124,12 @@ class StockAdjustmentController extends ApiController
             return (new StockAdjustmentResource($stockAdjustment->fresh(['lines'])))->response()->setStatusCode(200);
         }
 
-        $stockAdjustment->lines()->delete();
-        $stockAdjustment->delete();
+        DB::transaction(function () use ($stockAdjustment) {
+            PostingGuard::lockDraft($stockAdjustment);
+            StockAdjustmentAccess::authorize($stockAdjustment->load('lines'));
+            $stockAdjustment->lines()->delete();
+            $stockAdjustment->delete();
+        });
 
         return response()->json(null, 204);
     }

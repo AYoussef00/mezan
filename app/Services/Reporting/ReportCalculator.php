@@ -124,6 +124,44 @@ class ReportCalculator
     }
 
     /**
+     * Accrual P&L activity in one query per period, with the same shape as
+     * CashBasisCalculator::periodChangesByAccount(). Both exclude closing
+     * entries. Include historical accounts; each report selects its own rows.
+     *
+     * @return array<int, int> account_id => natural-balance cents
+     */
+    public function periodChangesByAccount(
+        Company $company,
+        CarbonInterface $start,
+        CarbonInterface $end,
+        ?int $classId = null,
+        ?int $locationId = null,
+        ?int $fundId = null,
+    ): array {
+        $query = JournalLine::query()
+            ->join('accounts', 'accounts.id', '=', 'journal_lines.account_id')
+            ->where('accounts.company_id', $company->id)
+            ->whereIn('accounts.type', [AccountType::Income->value, AccountType::Expense->value])
+            ->where('journal_lines.is_posted', true)
+            ->whereBetween('journal_lines.entry_date', [$start, $end])
+            ->when($classId !== null, fn ($q) => $q->where('journal_lines.class_id', $classId))
+            ->when($locationId !== null, fn ($q) => $q->where('journal_lines.location_id', $locationId))
+            ->when($fundId !== null, fn ($q) => $q->where('journal_lines.fund_id', $fundId))
+            ->groupBy('journal_lines.account_id', 'accounts.normal_balance')
+            ->selectRaw('journal_lines.account_id, accounts.normal_balance, SUM(journal_lines.debit_cents - journal_lines.credit_cents) AS signed_total');
+
+        $this->excludeClosingEntries($query);
+
+        $changes = [];
+        foreach ($query->toBase()->get() as $row) {
+            $signed = (int) $row->signed_total;
+            $changes[(int) $row->account_id] = $row->normal_balance === NormalBalance::Debit->value ? $signed : -$signed;
+        }
+
+        return $changes;
+    }
+
+    /**
      * Raw (debit − credit) balance as of the end of the given date, with NO
      * natural-balance conversion. Positive = net debit. Used to combine accounts
      * across companies where the *target line's* type — not the source account's —
@@ -500,8 +538,20 @@ class ReportCalculator
         $retainedEarnings = $accounts->first(fn (Account $a) => $a->subtype === AccountSubtype::RetainedEarnings);
         $priorEarnings = $this->priorRetainedEarnings($company, $asOf);
 
-        return $accounts->map(function (Account $a) use ($company, $asOf, $retainedEarnings, $priorEarnings) {
-            $balance = $this->reportingBalanceAsOf($company, $a, $asOf);
+        // Keep closing entries here: the trial balance is a ledger view, unlike the P&L.
+        $balances = JournalLine::query()
+            ->join('accounts as a', 'a.id', '=', 'journal_lines.account_id')
+            ->where('a.company_id', $company->id)
+            ->where('journal_lines.is_posted', true)
+            ->where('journal_lines.entry_date', '<=', $asOf)
+            ->where(fn ($q) => $q->whereNotIn('a.type', [AccountType::Income->value, AccountType::Expense->value])
+                ->orWhere('journal_lines.entry_date', '>=', $this->fiscalYearStart($company, $asOf)))
+            ->groupBy('journal_lines.account_id')
+            ->selectRaw('journal_lines.account_id, SUM(journal_lines.debit_cents - journal_lines.credit_cents) as net')
+            ->toBase()->pluck('net', 'account_id');
+
+        return $accounts->map(function (Account $a) use ($balances, $retainedEarnings, $priorEarnings) {
+            $balance = $this->signedToNatural($a, (int) $balances->get($a->id, 0));
 
             if ($retainedEarnings !== null && $a->id === $retainedEarnings->id) {
                 $balance += $priorEarnings;
@@ -793,13 +843,7 @@ class ReportCalculator
             ];
         });
 
-        $totals = JournalLine::query()
-            ->where('is_posted', true)
-            ->whereBetween('entry_date', [$start, $end])
-            ->when($classId !== null, fn ($q) => $q->where('class_id', $classId))
-            ->when($locationId !== null, fn ($q) => $q->where('location_id', $locationId))
-            ->selectRaw('COALESCE(SUM(debit_cents), 0) as d, COALESCE(SUM(credit_cents), 0) as c, COUNT(*) as n')
-            ->first();
+        $totals = $this->allAccountsTotals($start, $end, $classId, $locationId);
 
         return [
             'entries' => $entries,
@@ -809,6 +853,20 @@ class ReportCalculator
             'entry_count' => $paginator->total(),
             'line_count' => (int) $totals->n,
         ];
+    }
+
+    /** JournalLine has no company scope. Use the same parent selection as the displayed rows. */
+    private function allAccountsTotals(CarbonInterface $start, CarbonInterface $end, ?int $classId, ?int $locationId): object
+    {
+        $entries = JournalEntry::query()->select('id')->where('is_posted', true)
+            ->whereBetween('entry_date', [$start, $end]);
+
+        return JournalLine::query()
+            ->whereIn('journal_entry_id', $entries)
+            ->when($classId !== null, fn ($q) => $q->where('class_id', $classId))
+            ->when($locationId !== null, fn ($q) => $q->where('location_id', $locationId))
+            ->selectRaw('COALESCE(SUM(debit_cents), 0) as d, COALESCE(SUM(credit_cents), 0) as c, COUNT(*) as n')
+            ->toBase()->first();
     }
 
     /**
@@ -909,13 +967,7 @@ class ReportCalculator
      */
     public function generalLedgerAllAccountsStreamReport(CarbonInterface $start, CarbonInterface $end, ?int $classId = null, ?int $locationId = null): array
     {
-        $totals = JournalLine::query()
-            ->where('is_posted', true)
-            ->whereBetween('entry_date', [$start, $end])
-            ->when($classId !== null, fn ($q) => $q->where('class_id', $classId))
-            ->when($locationId !== null, fn ($q) => $q->where('location_id', $locationId))
-            ->selectRaw('COALESCE(SUM(debit_cents), 0) as d, COALESCE(SUM(credit_cents), 0) as c, COUNT(*) as n')
-            ->first();
+        $totals = $this->allAccountsTotals($start, $end, $classId, $locationId);
 
         // With a dimension filter, count only entries that have at least one matching line.
         $entryCount = (int) JournalEntry::query()

@@ -13,7 +13,10 @@ export default defineConfig({
                 'resources/css/marketing.css',
                 'resources/js/app.js',
                 'resources/js/marketing.js',
+                'resources/js/campaign.js',
                 'resources/js/passkeys.js',
+                'resources/css/pos.css',
+                'resources/js/pos/app.js',
             ],
             refresh: true,
             fonts: [

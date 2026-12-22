@@ -11,7 +11,7 @@
     $ogImagePath = (string) config('seo.og_image');
     $ogImage = str_starts_with($ogImagePath, 'http') ? $ogImagePath : CanonicalUrl::to($ogImagePath);
     $siteName = (string) config('seo.site_name');
-    $robots = (string) config('seo.robots');
+    $robots = (string) ($seo['robots'] ?? config('seo.robots'));
     $ogLocale = (string) config('seo.og_locale');
 @endphp
 <title>{{ $title }}</title>

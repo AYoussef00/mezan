@@ -80,7 +80,7 @@ new #[Title('Income Statement')] class extends Component
     #[Computed]
     public function report(): array
     {
-        $calc = app(ReportCalculator::class);
+        $calc = $this->isCashBasis() ? app(CashBasisCalculator::class) : app(ReportCalculator::class);
 
         $start = CarbonImmutable::parse($this->startDate);
         $end = CarbonImmutable::parse($this->endDate);
@@ -109,27 +109,14 @@ new #[Title('Income Statement')] class extends Component
         $totals = ['income' => 0, 'cogs' => 0, 'expense' => 0];
         $priorTotals = ['income' => 0, 'cogs' => 0, 'expense' => 0];
 
-        // Cash basis swaps the per-account accrual activity for the payment-
-        // timed figures; the row shape (and everything downstream — sections,
-        // comparison, chart, exports) is unchanged.
-        $cashCurrent = null;
-        $cashPrior = null;
-
-        if ($this->isCashBasis()) {
-            $cashCalc = app(CashBasisCalculator::class);
-            $cashCurrent = $cashCalc->periodChangesByAccount($this->company, $start, $end, $classId, $locationId, $fundId);
-            $cashPrior = $priorRange !== null
-                ? $cashCalc->periodChangesByAccount($this->company, $priorRange[0], $priorRange[1], $classId, $locationId, $fundId)
-                : [];
-        }
+        $currentChanges = $calc->periodChangesByAccount($this->company, $start, $end, $classId, $locationId, $fundId);
+        $priorChanges = $priorRange !== null
+            ? $calc->periodChangesByAccount($this->company, $priorRange[0], $priorRange[1], $classId, $locationId, $fundId)
+            : [];
 
         foreach ($accounts as $account) {
-            $current = $cashCurrent !== null
-                ? ($cashCurrent[$account->id] ?? 0)
-                : $calc->periodChange($account, $start, $end, $classId, $locationId, $fundId, excludeClosing: true);
-            $prior = $priorRange === null ? 0 : ($cashPrior !== null
-                ? ($cashPrior[$account->id] ?? 0)
-                : $calc->periodChange($account, $priorRange[0], $priorRange[1], $classId, $locationId, $fundId, excludeClosing: true));
+            $current = $currentChanges[$account->id] ?? 0;
+            $prior = $priorChanges[$account->id] ?? 0;
 
             if ($current === 0 && $prior === 0) {
                 continue;

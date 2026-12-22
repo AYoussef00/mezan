@@ -38,6 +38,8 @@ class SalesOrderResource extends JsonResource
                 'unit_price_cents' => (int) $line->unit_price_cents,
                 'account_id' => $line->account_id,
                 'item_id' => $line->item_id,
+                'warehouse_id' => $line->warehouse_id,
+                'reserved_quantity' => (string) $line->reserved_quantity,
                 'tax_code_id' => $line->tax_code_id,
                 'secondary_tax_code_id' => $line->secondary_tax_code_id,
                 'line_subtotal_cents' => (int) $line->line_subtotal_cents,

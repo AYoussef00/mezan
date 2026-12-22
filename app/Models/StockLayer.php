@@ -8,8 +8,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 #[Fillable([
-    'company_id', 'item_id', 'stock_movement_id',
-    'qty_remaining', 'unit_cost_cents',
+    'company_id', 'warehouse_id', 'item_id', 'stock_movement_id',
+    'qty_remaining', 'unit_cost_cents', 'value_remaining_cents',
 ])]
 class StockLayer extends Model
 {
@@ -38,6 +38,7 @@ class StockLayer extends Model
     {
         return [
             'qty_remaining' => 'decimal:4',
+            'value_remaining_cents' => 'integer',
             'unit_cost_cents' => 'integer',
         ];
     }

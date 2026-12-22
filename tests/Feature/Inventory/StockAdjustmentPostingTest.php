@@ -133,13 +133,16 @@ it('voids a stock adjustment and reverses its movements', function () {
     $this->item->refresh();
     expect((float) $this->item->qty_on_hand_cached)->toBe(50.0);
 
-    $this->poster->void($adj->fresh());
+    $this->poster->void($adj->fresh(), $this->today->addMonth());
 
     $this->item->refresh();
     expect((float) $this->item->qty_on_hand_cached)->toBe(0.0);
 
     // Original movement + reversal movement.
     expect(StockMovement::query()->where('item_id', $this->item->id)->count())->toBe(2);
+    $undo = StockMovement::whereNotNull('reversal_of_movement_id')->sole();
+    expect($undo->journal_entry_id)->toBe($adj->fresh()->journalEntry->reversed_by_entry_id)
+        ->and($undo->movement_date->toDateString())->toBe('2026-06-20');
 });
 
 it('refuses to post when an item is not tracked', function () {

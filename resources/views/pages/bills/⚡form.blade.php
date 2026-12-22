@@ -8,6 +8,7 @@ use App\Exceptions\Posting\PeriodLockedException;
 use App\Livewire\Concerns\EditsDraftDocument;
 use App\Livewire\Concerns\GuardsEditLockedForm;
 use App\Livewire\Concerns\HandlesPeriodLockOverride;
+use App\Livewire\Concerns\InteractsWithPurchaseStock;
 use App\Models\Account;
 use App\Models\Attachment;
 use App\Models\Bill;
@@ -44,7 +45,10 @@ new #[Title('Bill')] class extends Component
     use EditsDraftDocument;
     use GuardsEditLockedForm;
     use HandlesPeriodLockOverride;
+    use InteractsWithPurchaseStock;
     use WithFileUploads;
+
+    protected const WAREHOUSE_ABILITY = 'receive';
 
     public Company $company;
 
@@ -120,6 +124,8 @@ new #[Title('Bill')] class extends Component
 
             $this->lines = $bill->lines->map(fn ($l) => [
                 'item_id' => $l->item_id,
+                'warehouse_id' => $l->warehouse_id,
+                'purchase_order_line_id' => $l->purchase_order_line_id,
                 'account_id' => $l->account_id,
                 'description' => $l->description ?? '',
                 'quantity' => Quantity::format($l->quantity),
@@ -179,6 +185,8 @@ new #[Title('Bill')] class extends Component
 
         $lines = $source->lines->map(fn ($l) => [
             'item_id' => $l->item_id,
+            'warehouse_id' => $l->warehouse_id,
+            'purchase_order_line_id' => null,
             'account_id' => $l->account_id,
             'description' => $l->description ?? '',
             'quantity' => Quantity::format($l->quantity),
@@ -214,6 +222,8 @@ new #[Title('Bill')] class extends Component
     {
         return [
             'item_id' => null,
+            'warehouse_id' => null,
+            'purchase_order_line_id' => null,
             'account_id' => null,
             'description' => '',
             'quantity' => '1',
@@ -281,6 +291,9 @@ new #[Title('Bill')] class extends Component
 
         $i = (int) explode('.', $key)[0];
         $itemId = $value;
+        if (empty($this->lines[$i]['purchase_order_line_id'])) {
+            $this->lines[$i]['warehouse_id'] = null;
+        }
 
         if ($itemId) {
             $item = Item::find($itemId);
@@ -546,6 +559,8 @@ new #[Title('Bill')] class extends Component
             'memo' => ['nullable', 'string'],
             'lines' => ['array', 'min:1'],
             'lines.*.item_id' => ['nullable', 'integer', Rule::exists('items', 'id')->where('company_id', $companyId)],
+            'lines.*.warehouse_id' => ['nullable', 'integer', Rule::exists('warehouses', 'id')->where('company_id', $companyId)],
+            'lines.*.purchase_order_line_id' => ['nullable', 'integer', 'min:1'],
             'lines.*.account_id' => ['required', 'integer', Rule::exists('accounts', 'id')->where('company_id', $companyId)],
             'lines.*.description' => ['nullable', 'string'],
             'lines.*.quantity' => ['required', 'numeric', 'min:0'],
@@ -571,6 +586,8 @@ new #[Title('Bill')] class extends Component
             'memo' => $validated['memo'] ?: null,
             'lines' => array_map(fn ($line) => [
                 'item_id' => $line['item_id'] ?? null,
+                'warehouse_id' => ($line['warehouse_id'] ?? null) ?: null,
+                'purchase_order_line_id' => $line['purchase_order_line_id'] ?? null,
                 'account_id' => $line['account_id'],
                 'description' => $line['description'] ?? '',
                 'quantity' => $line['quantity'],
@@ -662,9 +679,10 @@ new #[Title('Bill')] class extends Component
             ->where('is_active', true)
             ->with('category:id,name')
             ->orderBy('name')
-            ->get(['id', 'name', 'sku', 'item_category_id'])
+            ->get(['id', 'name', 'sku', 'item_category_id', 'track_inventory'])
             ->map(fn (Item $i): array => [
                 'id' => $i->id,
+                'track_inventory' => $i->track_inventory,
                 'name' => $i->name,
                 'sku' => $i->sku,
                 'category' => $i->category?->name,
@@ -811,6 +829,10 @@ new #[Title('Bill')] class extends Component
 
         <flux:input wire:model="memo" :label="__('Memo')" />
 
+        @unless ($bill?->purchase_order_id)
+            <x-purchase-stock.scanner />
+        @endunless
+
         <div class="overflow-x-auto rounded-lg border border-border">
             <table
                 class="w-full text-sm"
@@ -861,7 +883,14 @@ new #[Title('Bill')] class extends Component
                         <tr wire:key="line-{{ $i }}" data-test="bill-line-row" class="block border-b border-border p-3 lg:table-row lg:border-0 lg:p-0">
                             <td class="block px-2 py-1 lg:table-cell lg:py-2">
                                 <span class="mb-1 block text-xs font-medium text-muted-foreground lg:hidden">{{ __('Item') }}</span>
-                                <x-line-item-combo :index="$i" :items="$this->itemOptions" />
+                                @if (!empty($line['purchase_order_line_id']))
+                                    {{ data_get($this->itemOptions->firstWhere('id', $line['item_id']), 'name', '—') }}
+                                @else
+                                    <x-line-item-combo :index="$i" :items="$this->itemOptions" />
+                                @endif
+                                @if ($this->trackedPurchaseItems->has($line['item_id'] ?? null))
+                                    <x-purchase-stock.line :index="$i" :line="$line" :warehouses="$this->purchaseWarehouses" />
+                                @endif
                             </td>
                             <td class="block px-2 py-1 lg:table-cell lg:py-2">
                                 <span class="mb-1 block text-xs font-medium text-muted-foreground lg:hidden">{{ __('Description') }}</span>

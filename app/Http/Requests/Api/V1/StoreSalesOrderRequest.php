@@ -43,6 +43,7 @@ class StoreSalesOrderRequest extends FormRequest
             'lines.*.unit_price_cents' => ['required', 'integer', 'min:0', 'max:999999999999'],
             'lines.*.account_id' => ['required', 'integer', $inCompany('accounts')],
             'lines.*.item_id' => ['nullable', 'integer', $inCompany('items')],
+            'lines.*.warehouse_id' => ['nullable', 'integer', $inCompany('warehouses')],
             'lines.*.tax_code_id' => ['nullable', 'integer', $inCompany('tax_codes')],
             'lines.*.secondary_tax_code_id' => ['nullable', 'integer', $inCompany('tax_codes')],
         ];

@@ -48,11 +48,11 @@ use ZipArchive;
  *     apply model casts, so columns with an `encrypted` cast,
  *     which the bundle carries as plaintext, are encrypted first with this
  *     instance's key ({@see self::encryptColumns()}).
- *  6. Re-updates the Company row with account FKs that didn't exist when
+ *  6. Re-updates the Company row with account and warehouse FKs that didn't exist when
  *     the shell was created.
  *  7. Imports attachment blobs onto the target disk, then the company logo.
  *  8. Verifies inserted counts against the manifest.
- *  9. Inserts the importing user's Owner Membership LAST — a half-built
+ *  9. Inserts the importing user's Owner Membership and grants LAST — a half-built
  *     restore must never leave a user with an Owner card.
  *
  * On any throw the transaction rolls back (Company shell included), the
@@ -161,7 +161,11 @@ final class CompanyImporter
             // users.json → [oldUserId => newUserId] map.
             $bundleUsers = $this->readBundleUsers($extractedDir);
             $remap = $this->userRemap->build($bundleUsers, $restore->requestedBy);
-            $userIdMap = $remap['map'];
+            // RowTransformer handles attribution fallback itself. Keep only
+            // genuine matches here so privileges never follow that fallback.
+            $userIdMap = array_column(array_filter(
+                $remap['matches'], static fn (array $match): bool => $match['match'] === 'email'
+            ), 'target_user_id', 'old_id');
 
             // Read the original (untransformed) Company row from the bundle once;
             // we'll need it both for the shell create AND for the post-loop account-id
@@ -200,9 +204,9 @@ final class CompanyImporter
             // logo_path comes back attached after the AttachmentImporter logo pass.
             $shellRow['logo_path'] = null;
 
-            // Strip account-FK columns from the shell insert — they reference
-            // accounts we haven't restored yet. Re-applied after the table loop.
+            // The company defaults reference rows we haven't restored yet.
             foreach ([
+                'default_warehouse_id',
                 'default_inventory_asset_account_id',
                 'default_cogs_account_id',
                 'exchange_gain_loss_account_id',
@@ -250,6 +254,12 @@ final class CompanyImporter
 
                 app()->instance('current_company', $newCompany);
 
+                $inventory = new InventoryRestore(
+                    $newCompanyId,
+                    $idMapper,
+                    singleSite: ! isset($manifestTables['warehouses']) && ! is_file($extractedDir.'/data/warehouses.jsonl'),
+                );
+                $ownerGrants = [];
                 $rowTransformer = new RowTransformer(
                     idMapper: $idMapper,
                     userIdMap: $userIdMap,
@@ -261,6 +271,9 @@ final class CompanyImporter
                     $extractedDir,
                     $correctGifiCodes,
                     $rowTransformer,
+                    $inventory,
+                    &$ownerGrants,
+                    $restore,
                     $idMapper,
                     $newCompany,
                     $manifestTables,
@@ -323,6 +336,15 @@ final class CompanyImporter
                             }
 
                             $payload = $financial->stage($tableName, $row, $payload);
+                            $payload = $inventory->stage($tableName, $payload);
+                            if ($tableName === 'warehouse_members' && $payload['user_id'] === (int) $restore->requested_by_user_id) {
+                                // The composite membership FK cannot be satisfied
+                                // until this user's final Owner insert.
+                                $ownerGrants[] = $payload;
+                                $inserted++;
+
+                                continue;
+                            }
                             $newId = (int) DB::table($tableName)->insertGetId($payload);
 
                             if ($result['old_id'] !== null) {
@@ -364,7 +386,9 @@ final class CompanyImporter
                         }
                     }
 
-                    // Re-update the new Company shell with the account-FK columns
+                    $inventory->finish();
+
+                    // Re-update the new Company shell with the default FK columns
                     // that the row transformer can NOW resolve via the populated
                     // IdMapper (default_inventory_asset_account_id, etc.).
                     $companyUpdate = $rowTransformer->transform('companies', $rawCompanyRow);
@@ -460,6 +484,9 @@ final class CompanyImporter
                     'user_id' => $restore->requested_by_user_id,
                     'role' => CompanyRole::Owner,
                 ]);
+                foreach ($ownerGrants as $grant) {
+                    DB::table('warehouse_members')->insert($grant);
+                }
 
                 return $newCompany;
             });

@@ -156,6 +156,7 @@ class CompanyObserver
             PaymentMethod::withoutGlobalScopes()->create([
                 'company_id' => $company->id,
                 'name' => $row['name'],
+                'kind' => $row['is_cheque'] ? 'other' : PaymentMethod::defaultKind($row['name'], $row['is_card'] ?? false),
                 'is_cheque' => $row['is_cheque'],
                 'is_card' => $row['is_card'] ?? false,
                 'is_active' => true,

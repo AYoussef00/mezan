@@ -6,6 +6,7 @@ use App\Enums\AuditAction;
 use App\Enums\TransferStatus;
 use App\Exceptions\Posting\AlreadyPostedException;
 use App\Exceptions\Posting\PeriodLockedException;
+use App\Exceptions\Posting\PostingValidationException;
 use App\Models\JournalEntry;
 use App\Models\Transfer;
 use App\Services\Audit\AccountingAuditRecorder;
@@ -158,17 +159,27 @@ class TransferPoster
         $fromIsForeign = $fromCur !== null && ! $company->isHomeCurrency($fromCur);
         $toIsForeign = $toCur !== null && ! $company->isHomeCurrency($toCur);
 
-        $fromRate = $fromIsForeign ? $this->lockRate($transfer, 'from', (string) $fromCur) : '1';
-        $toRate = $toIsForeign ? $this->lockRate($transfer, 'to', (string) $toCur) : '1';
+        $fromCurrency = $fromIsForeign ? mb_strtoupper((string) $fromCur) : null;
+        $toCurrency = $toIsForeign ? mb_strtoupper((string) $toCur) : null;
 
         $fromForeign = (int) $transfer->from_amount_cents;
         $toForeign = (int) $transfer->to_amount_cents;
 
+        // A same-currency shortfall is not an exchange loss. Never plug a
+        // mismatched amount or locked rate into the company's FX account.
+        if ($fromCurrency === $toCurrency && $fromForeign !== $toForeign) {
+            throw new PostingValidationException(__('Transfer amounts must match when both accounts use the same currency.'));
+        }
+
+        $fromRate = $fromIsForeign ? $this->lockRate($transfer, 'from', (string) $fromCur) : '1';
+        $toRate = $toIsForeign ? $this->lockRate($transfer, 'to', (string) $toCur) : '1';
+
+        if ($fromCurrency === $toCurrency && bccomp($fromRate, $toRate, 8) !== 0) {
+            throw new PostingValidationException(__('Transfer rates must match when both accounts use the same currency.'));
+        }
+
         $fromHome = Currency::toHomeCents($fromForeign, $fromRate);
         $toHome = Currency::toHomeCents($toForeign, $toRate);
-
-        $fromCurrency = $fromIsForeign ? mb_strtoupper((string) $fromCur) : null;
-        $toCurrency = $toIsForeign ? mb_strtoupper((string) $toCur) : null;
 
         $order = 0;
 

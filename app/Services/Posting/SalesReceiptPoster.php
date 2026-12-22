@@ -2,11 +2,12 @@
 
 namespace App\Services\Posting;
 
+use App\Actions\Sales\SalesReceiptRefunds;
 use App\Enums\AuditAction;
 use App\Enums\SalesReceiptStatus;
-use App\Exceptions\Inventory\InsufficientStockException;
 use App\Exceptions\Posting\PeriodLockedException;
 use App\Exceptions\Posting\PostedRecordLockedException;
+use App\Exceptions\Posting\PostingValidationException;
 use App\Models\Account;
 use App\Models\JournalEntry;
 use App\Models\SalesReceipt;
@@ -16,6 +17,7 @@ use App\Services\Audit\AuditMute;
 use App\Services\Currency\ExchangeRateService;
 use App\Services\Inventory\InventoryCostingFactory;
 use App\Services\Inventory\MovementContext;
+use App\Services\Inventory\WarehouseAccess;
 use App\Services\Tax\TaxPeriodLockGuard;
 use App\Support\Banking\BankLineMemo;
 use App\Support\Currency;
@@ -64,7 +66,7 @@ class SalesReceiptPoster
 
             $this->taxLockGuard->ensureNotFiled(
                 (int) $receipt->company_id,
-                $receipt->lines->pluck('tax_code_id')->all(),
+                $receipt->lines->flatMap(fn ($line) => [$line->tax_code_id, $line->secondary_tax_code_id]),
                 CarbonImmutable::parse($receipt->receipt_date),
             );
 
@@ -73,8 +75,6 @@ class SalesReceiptPoster
             if ($receipt->lines->isEmpty() || $receipt->total_cents <= 0) {
                 throw new RuntimeException('Sales receipt has no lines or zero total; cannot post.');
             }
-
-            $this->preflightStockCheck($receipt);
 
             $entry = JournalEntry::create([
                 'entry_no' => $this->entryNumbers->next($receipt->company),
@@ -133,7 +133,8 @@ class SalesReceiptPoster
     public function void(SalesReceipt $receipt, ?CarbonImmutable $voidDate = null): void
     {
         DB::transaction(fn () => AuditMute::silence(function () use ($receipt, $voidDate) {
-            $receipt->loadMissing('journalEntry', 'company');
+            PostingGuard::lock($receipt);
+            $receipt->load('journalEntry', 'company');
 
             if (! $receipt->journal_entry_id) {
                 throw new RuntimeException('Sales receipt is not posted.');
@@ -143,9 +144,12 @@ class SalesReceiptPoster
                 throw new RuntimeException('Sales receipt is already voided.');
             }
 
-            $this->reverseStockMovements($receipt, $receipt->journalEntry);
+            if (! $receipt->isRefund() && SalesReceiptRefunds::hasLiveRefunds($receipt)) {
+                throw new PostingValidationException(__('pos.errors.void_refunded'));
+            }
 
-            $this->journalPoster->void($receipt->journalEntry, $voidDate, "Void of sales receipt {$receipt->sales_receipt_no}");
+            $reversal = $this->journalPoster->void($receipt->journalEntry, $voidDate, "Void of sales receipt {$receipt->sales_receipt_no}");
+            $this->reverseStockMovements($receipt, $reversal);
 
             $receipt->forceFill([
                 'status' => SalesReceiptStatus::Void,
@@ -169,7 +173,7 @@ class SalesReceiptPoster
 
     protected function entryMemo(SalesReceipt $receipt): string
     {
-        $memo = 'Sales receipt '.$receipt->sales_receipt_no;
+        $memo = ($receipt->isRefund() ? 'Refund receipt ' : 'Sales receipt ').$receipt->sales_receipt_no;
 
         if ($receipt->contact) {
             $memo .= ' — '.$receipt->contact->display_name;
@@ -192,15 +196,20 @@ class SalesReceiptPoster
 
         $totalForeign = (int) $receipt->total_cents;
         $cashHome = Currency::toHomeCents($totalForeign, $rate);
+        // A refund pays the money back out: every leg flips side.
+        $refund = $receipt->isRefund();
 
-        $entry->lines()->create([
-            'account_id' => $receipt->deposit_to_account_id,
-            'debit_cents' => $cashHome,
-            'credit_cents' => 0,
-            'memo' => BankLineMemo::forSource($receipt),
-            'line_order' => $order++,
-            ...Currency::lineMemo($currency, $rate, $totalForeign, 0),
-        ]);
+        foreach ($this->settlementLegs($receipt, $isForeign) as $accountId => $foreignCents) {
+            $home = $isForeign ? $cashHome : $foreignCents;
+            $entry->lines()->create([
+                'account_id' => $accountId,
+                'debit_cents' => $refund ? 0 : $home,
+                'credit_cents' => $refund ? $home : 0,
+                'memo' => BankLineMemo::forSource($receipt),
+                'line_order' => $order++,
+                ...Currency::lineMemo($currency, $rate, $refund ? 0 : $foreignCents, $refund ? $foreignCents : 0),
+            ]);
+        }
 
         /** @var list<array{account_id: int, class_id: ?int, location_id: ?int, foreign: int, home: int, memo: ?string}> $legs */
         $legs = [];
@@ -222,13 +231,13 @@ class SalesReceiptPoster
         foreach ($legs as $leg) {
             $entry->lines()->create([
                 'account_id' => $leg['account_id'],
-                'debit_cents' => 0,
-                'credit_cents' => $leg['home'],
+                'debit_cents' => $refund ? $leg['home'] : 0,
+                'credit_cents' => $refund ? 0 : $leg['home'],
                 'memo' => $leg['memo'],
                 'line_order' => $order++,
                 'class_id' => $leg['class_id'],
                 'location_id' => $leg['location_id'],
-                ...Currency::lineMemo($currency, $rate, 0, $leg['foreign']),
+                ...Currency::lineMemo($currency, $rate, $refund ? $leg['foreign'] : 0, $refund ? 0 : $leg['foreign']),
             ]);
         }
 
@@ -237,6 +246,36 @@ class SalesReceiptPoster
         }
 
         return $order;
+    }
+
+    /**
+     * Where the money lands: one leg per tender account for a split-tender
+     * receipt, else the single deposit-to account.
+     *
+     * @return array<int, int> account id => cents
+     */
+    protected function settlementLegs(SalesReceipt $receipt, bool $isForeign): array
+    {
+        $payments = $receipt->payments()->get();
+        if ($payments->isEmpty()) {
+            return [(int) $receipt->deposit_to_account_id => (int) $receipt->total_cents];
+        }
+
+        if ($isForeign) {
+            throw new PostingValidationException(__('pos.errors.foreign_split'));
+        }
+
+        if ((int) $payments->sum('amount_cents') !== (int) $receipt->total_cents
+            || $payments->contains(fn ($payment) => (int) $payment->amount_cents <= 0)) {
+            throw new PostingValidationException(__('pos.errors.tender_mismatch'));
+        }
+
+        $legs = [];
+        foreach ($payments as $payment) {
+            $legs[(int) $payment->account_id] = ($legs[(int) $payment->account_id] ?? 0) + (int) $payment->amount_cents;
+        }
+
+        return $legs;
     }
 
     /**
@@ -301,41 +340,16 @@ class SalesReceiptPoster
     }
 
     /**
-     * Before writing any stock movements, verify each tracked-item line can be
-     * filled from current on-hand. Throws so no JE is created.
-     */
-    protected function preflightStockCheck(SalesReceipt $receipt): void
-    {
-        $byItem = [];
-
-        foreach ($receipt->lines as $line) {
-            $item = $line->item;
-            if (! $item?->track_inventory) {
-                continue;
-            }
-            $byItem[$item->id] ??= ['item' => $item, 'qty' => 0.0];
-            $byItem[$item->id]['qty'] += (float) $line->quantity;
-        }
-
-        foreach ($byItem as $row) {
-            $available = (float) $row['item']->fresh()->qty_on_hand_cached;
-            if ($row['qty'] - $available > 0.00001) {
-                throw InsufficientStockException::for(
-                    $row['item'],
-                    (string) $row['qty'],
-                    (string) $row['item']->qty_on_hand_cached,
-                );
-            }
-        }
-    }
-
-    /**
      * For each tracked-inventory line record a stock issue and accumulate cost
      * grouped by (cogs_account, inventory_account, class, location), then write
      * the COGS/Inventory journal lines. Returns the next line_order.
      */
     protected function writeCogsAndIssues(SalesReceipt $receipt, JournalEntry $entry, int $order): int
     {
+        if ($receipt->isRefund()) {
+            return $this->writeRefundReturns($receipt, $entry, $order);
+        }
+
         $costing = $this->costingFactory->for($receipt->company);
         $byPair = [];
 
@@ -355,6 +369,10 @@ class SalesReceiptPoster
                 throw new RuntimeException("Item '{$item->name}' is tracked but missing COGS or Inventory account configuration.");
             }
 
+            $warehouse = WarehouseAccess::resolve($receipt->company_id, $line->warehouse_id, 'issue');
+            if (! $line->warehouse_id) {
+                $line->update(['warehouse_id' => $warehouse->id]);
+            }
             $ctx = MovementContext::for(
                 $receipt->receipt_date,
                 SalesReceipt::class,
@@ -362,6 +380,7 @@ class SalesReceiptPoster
                 $line->id,
                 $entry->id,
                 "Sales receipt {$receipt->sales_receipt_no}",
+                warehouseId: $warehouse->id,
             );
 
             $result = $costing->recordIssue($item, (string) $line->quantity, $ctx);
@@ -399,18 +418,88 @@ class SalesReceiptPoster
         return $order;
     }
 
-    protected function reverseStockMovements(SalesReceipt $receipt, JournalEntry $entry): void
+    /**
+     * A refund puts tracked goods back on the shelf they left, at the cost the
+     * original sale took out (DR Inventory / CR COGS).
+     */
+    protected function writeRefundReturns(SalesReceipt $receipt, JournalEntry $entry, int $order): int
+    {
+        $original = SalesReceiptRefunds::original($receipt);
+        $costing = $this->costingFactory->for($receipt->company);
+        $byPair = [];
+
+        foreach ($receipt->lines as $line) {
+            $item = $line->item;
+            if (! $item?->track_inventory || bccomp((string) $line->quantity, '0', 4) <= 0) {
+                continue;
+            }
+
+            $cogsAccountId = (int) ($item->cogs_account_id ?? $receipt->company->default_cogs_account_id ?? 0);
+            $invAccountId = (int) ($item->inventory_asset_account_id ?? $receipt->company->default_inventory_asset_account_id ?? 0);
+            if (! $cogsAccountId || ! $invAccountId) {
+                throw new RuntimeException("Item '{$item->name}' is tracked but missing COGS or Inventory account configuration.");
+            }
+
+            $cost = SalesReceiptRefunds::cost($receipt, $line, $original);
+            $warehouse = WarehouseAccess::resolve($receipt->company_id, $line->warehouse_id, 'receive');
+            $costing->recordReceipt($item, (string) $line->quantity, (int) round($cost / (float) $line->quantity), MovementContext::for(
+                $receipt->receipt_date,
+                SalesReceipt::class,
+                $receipt->id,
+                $line->id,
+                $entry->id,
+                "Refund {$receipt->sales_receipt_no}",
+                warehouseId: $warehouse->id,
+                totalCostCents: $cost,
+            ));
+
+            $key = $cogsAccountId.':'.$invAccountId.':'.($line->class_id ?? '').':'.($line->location_id ?? '');
+            $byPair[$key] ??= ['cogs' => $cogsAccountId, 'inv' => $invAccountId, 'class_id' => $line->class_id, 'location_id' => $line->location_id, 'cost' => 0];
+            $byPair[$key]['cost'] += $cost;
+        }
+
+        foreach ($byPair as $pair) {
+            if ($pair['cost'] === 0) {
+                continue;
+            }
+
+            $entry->lines()->create([
+                'account_id' => $pair['inv'],
+                'debit_cents' => $pair['cost'],
+                'credit_cents' => 0,
+                'memo' => 'Inventory returned',
+                'line_order' => $order++,
+                'class_id' => $pair['class_id'],
+                'location_id' => $pair['location_id'],
+            ]);
+            $entry->lines()->create([
+                'account_id' => $pair['cogs'],
+                'debit_cents' => 0,
+                'credit_cents' => $pair['cost'],
+                'memo' => 'COGS reversed',
+                'line_order' => $order++,
+                'class_id' => $pair['class_id'],
+                'location_id' => $pair['location_id'],
+            ]);
+        }
+
+        return $order;
+    }
+
+    protected function reverseStockMovements(SalesReceipt $receipt, JournalEntry $reversal): void
     {
         $costing = $this->costingFactory->for($receipt->company);
 
         $movements = StockMovement::query()
-            ->where('journal_entry_id', $entry->id)
+            ->where('company_id', $receipt->company_id)
+            ->where('journal_entry_id', $receipt->journal_entry_id)
             ->whereNull('reversal_of_movement_id')
             ->orderByDesc('id')
             ->get();
 
         foreach ($movements as $movement) {
-            $costing->reverse($movement);
+            WarehouseAccess::resolve($receipt->company_id, $movement->warehouse_id, 'receive');
+            $costing->reverse($movement, MovementContext::for($reversal->entry_date, journalEntryId: $reversal->id));
         }
     }
 }

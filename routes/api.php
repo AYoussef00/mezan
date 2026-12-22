@@ -99,4 +99,7 @@ Route::middleware(['throttle:api', 'auth.api_key'])
         $resource('assets', 'asset', AssetController::class, 'accounting');
         $resource('asset-categories', 'assetCategory', AssetCategoryController::class, 'accounting');
         $resource('stock-adjustments', 'stockAdjustment', StockAdjustmentController::class, 'inventory', ['post']);
+        require __DIR__.'/inventory-reads-api.php';
+        require __DIR__.'/inventory-transfers-api.php';
+        require __DIR__.'/inventory-counts-api.php';
     });

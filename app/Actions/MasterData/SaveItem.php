@@ -2,10 +2,12 @@
 
 namespace App\Actions\MasterData;
 
+use App\Actions\Inventory\SaveItemCodes;
 use App\Enums\ItemType;
 use App\Enums\StockAdjustmentReason;
 use App\Models\Item;
 use App\Models\StockAdjustment;
+use App\Services\Inventory\OpeningStock;
 use App\Services\Posting\StockAdjustmentPoster;
 use Illuminate\Support\Facades\DB;
 
@@ -35,6 +37,8 @@ use Illuminate\Support\Facades\DB;
  *   reorder_point:              ?numeric-string|float|null
  *   opening_qty:                ?float (only honored on first enabling tracking)
  *   opening_cost_cents:         ?int
+ *   opening_warehouse_id:       ?int
+ *   base_unit, units, barcode, barcode_type, barcodes: see SaveItemCodes::rules()
  */
 final class SaveItem
 {
@@ -47,6 +51,14 @@ final class SaveItem
     {
         return DB::transaction(function () use ($data, $item): Item {
             $company = app('current_company');
+            if ($item?->exists) {
+                $item = Item::where('company_id', $company->id)->lockForUpdate()->findOrFail($item->id);
+                // Barcode-only PATCH requests must not clear unrelated item settings.
+                $data += $item->only([
+                    'name', 'income_account_id', 'sku', 'description', 'item_category_id', 'expense_account_id',
+                    'default_tax_code_id', 'default_secondary_tax_code_id', 'default_price_cents', 'reorder_point',
+                ]);
+            }
 
             // `type` is authoritative when given (the Livewire form sends it);
             // the API still sends track_inventory, from which we derive a type.
@@ -57,8 +69,15 @@ final class SaveItem
             if ($type !== null) {
                 $tracking = $type->tracksInventory();
             } else {
-                $tracking = (bool) ($data['track_inventory'] ?? false);
+                $tracking = (bool) ($data['track_inventory'] ?? $item?->track_inventory ?? false);
                 $type = $tracking ? ItemType::Inventory : ItemType::Service;
+                if (! $tracking && ! $item?->track_inventory && $item?->type) {
+                    $type = $item->type;
+                }
+            }
+
+            if ($item?->track_inventory && ! $tracking) {
+                OpeningStock::assertEmpty($item);
             }
 
             $payload = [
@@ -73,8 +92,8 @@ final class SaveItem
                 'default_secondary_tax_code_id' => $data['default_secondary_tax_code_id'] ?? null,
                 'default_price_cents' => (int) ($data['default_price_cents'] ?? 0),
                 'track_inventory' => $tracking,
-                'inventory_asset_account_id' => $tracking ? ($data['inventory_asset_account_id'] ?? null) : null,
-                'cogs_account_id' => $tracking ? ($data['cogs_account_id'] ?? null) : null,
+                'inventory_asset_account_id' => $tracking ? ($data['inventory_asset_account_id'] ?? $item?->inventory_asset_account_id) : null,
+                'cogs_account_id' => $tracking ? ($data['cogs_account_id'] ?? $item?->cogs_account_id) : null,
                 'reorder_point' => isset($data['reorder_point']) && $data['reorder_point'] !== '' ? $data['reorder_point'] : null,
             ];
 
@@ -90,9 +109,11 @@ final class SaveItem
                 $item = Item::create($payload + ['is_active' => $data['is_active'] ?? true]);
             }
 
-            // Bundle components: always cleared first so an item that is no longer a
-            // bundle drops any it used to carry, then rebuilt for a bundle.
-            $item->components()->delete();
+            app(SaveItemCodes::class)->handle($item, $data);
+
+            if ($type !== ItemType::Bundle || array_key_exists('components', $data)) {
+                $item->components()->delete();
+            }
 
             if ($type === ItemType::Bundle) {
                 foreach (array_values($data['components'] ?? []) as $index => $component) {
@@ -108,9 +129,10 @@ final class SaveItem
                 }
             }
 
-            $openingQty = (float) ($data['opening_qty'] ?? 0);
+            $openingQty = $data['opening_qty'] ?? 0;
 
             if ($tracking && ! $wasTrackedBefore && $openingQty > 0) {
+                $warehouse = OpeningStock::warehouse($company, $data['opening_warehouse_id'] ?? $data['warehouse_id'] ?? null);
                 $adjustment = StockAdjustment::create([
                     'adjustment_no' => $this->stockPoster->nextAdjustmentNumber($company),
                     'adjustment_date' => $company->currentDateTime()->toDateString(),
@@ -120,6 +142,7 @@ final class SaveItem
 
                 $adjustment->lines()->create([
                     'item_id' => $item->id,
+                    'warehouse_id' => $warehouse->id,
                     'qty_change' => $openingQty,
                     'unit_cost_cents' => (int) ($data['opening_cost_cents'] ?? 0),
                     'line_order' => 0,

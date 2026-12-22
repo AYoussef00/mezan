@@ -10,6 +10,7 @@
         str_contains($classes, 'mezan-auth-cloud__logo') => '1.3rem',
         str_contains($classes, 'mezan-company-switcher__logo--collapsed') => '1.55rem',
         str_contains($classes, 'mezan-company-switcher__logo') => '2.1rem',
+        str_contains($classes, 'mezan-qnav__wordmark') => 'clamp(2rem, 1.6rem + 1.2vw, 2.9rem)',
         str_contains($classes, 'mezan-wordmark--header') => 'clamp(1.72rem, 1.48rem + 0.9vw, 2.35rem)',
         $mark => '1.25rem',
         default => '1.2rem',

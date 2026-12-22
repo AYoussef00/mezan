@@ -238,6 +238,11 @@ new #[Title('Sales Order')] class extends Component {
                     <tr data-test="sales-order-line">
                         <td class="px-4 py-2">
                             {{ $line->description }}
+                            @if ($line->warehouse_id && \App\Services\Inventory\WarehouseAccess::can($company, $line->warehouse_id))
+                                <div class="text-xs text-muted-foreground">
+                                    {{ $line->warehouse?->code }} · {{ __('sales_stock.reserved', ['qty' => \App\Support\Quantity::format($line->reserved_quantity)]) }}
+                                </div>
+                            @endif
                             @if ($line->service_date)
                                 <div class="text-xs text-muted-foreground">{{ __('Service date') }}: {{ \App\Support\Locales::displayDate($line->service_date) }}</div>
                             @endif

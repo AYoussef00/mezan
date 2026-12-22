@@ -21,11 +21,14 @@ use App\Http\Controllers\Invoices\PrintInvoiceController;
 use App\Http\Controllers\Invoices\PrintReceiptController;
 use App\Http\Controllers\Invoices\PrintSalesReceiptController;
 use App\Http\Controllers\Invoices\PublicInvoiceController;
+use App\Http\Controllers\Marketing\CampaignController;
 use App\Http\Controllers\MarketingLandingController;
 use App\Http\Controllers\Migration\MigrationTemplateController;
 use App\Http\Controllers\OpeningBalances\OpeningBalanceTemplateController;
 use App\Http\Controllers\Portal\PortalDocumentController;
 use App\Http\Controllers\Portal\SessionController as PortalSessionController;
+use App\Http\Controllers\Pos\PosApiController;
+use App\Http\Controllers\Pos\PosTerminalController;
 use App\Http\Controllers\Purchasing\PrintPurchaseOrderController;
 use App\Http\Controllers\Purchasing\PrintVendorCreditController;
 use App\Http\Controllers\Reports\PrintReportController;
@@ -48,6 +51,7 @@ use App\Models\Attachment;
 use App\Models\Company;
 use App\Models\DocumentFolder;
 use App\Support\Attachments\AttachmentAccess;
+use App\Support\Marketing\CampaignCatalog;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
@@ -80,6 +84,15 @@ foreach ([
 Route::post('interest-requests', [InterestRequestController::class, 'store'])
     ->middleware('throttle:10,1')
     ->name('interest-requests.store');
+
+// Paid-ads landing pages with their own lead form. Not in the sitemap.
+Route::get('campaigns/{campaign}', [CampaignController::class, 'show'])
+    ->whereIn('campaign', CampaignCatalog::slugs())
+    ->name('campaigns.show');
+Route::post('campaigns/{campaign}/leads', [CampaignController::class, 'store'])
+    ->whereIn('campaign', CampaignCatalog::slugs())
+    ->middleware('throttle:6,1')
+    ->name('campaigns.leads.store');
 
 // Public liveness probe for the daily provider FX rate fetch (rates:fetch).
 // 200 when every active foreign currency pair is fresh, 503 when any is stale.
@@ -260,6 +273,23 @@ Route::prefix('{company}')
         Route::livewire('sales-receipts/{receipt}', 'pages::sales-receipts.show')->name('sales-receipts.show');
         Route::get('sales-receipts/{receipt}/print', PrintSalesReceiptController::class)->name('sales-receipts.print');
         Route::livewire('sales-receipts/{receipt}/edit', 'pages::sales-receipts.form')->name('sales-receipts.edit');
+
+        // Point of sale: the offline-capable cashier app and its back office.
+        Route::prefix('pos')->name('pos.')->group(function () {
+            Route::get('terminal', [PosTerminalController::class, 'show'])->name('terminal');
+            Route::get('manifest.webmanifest', [PosTerminalController::class, 'manifest'])->name('manifest');
+            Route::get('sw.js', [PosTerminalController::class, 'worker'])->name('worker');
+            Route::middleware('throttle:240,1')->prefix('api')->name('api.')->group(function () {
+                Route::get('registers', [PosApiController::class, 'registers'])->name('registers');
+                Route::post('pair', [PosApiController::class, 'pair'])->name('pair');
+                Route::get('bootstrap', [PosApiController::class, 'bootstrap'])->name('bootstrap');
+                Route::post('sync', [PosApiController::class, 'sync'])->name('sync');
+                Route::get('receipts/{number}', [PosApiController::class, 'receipt'])->name('receipt');
+                Route::get('sessions/{session}/report', [PosApiController::class, 'report'])->name('report');
+            });
+            Route::livewire('registers', 'pages::pos.registers')->name('registers.index');
+            Route::livewire('sessions', 'pages::pos.sessions')->name('sessions.index');
+        });
 
         // Recurring invoices & bills
         Route::livewire('recurring', 'pages::recurring.index')->name('recurring.index');
@@ -493,6 +523,10 @@ Route::prefix('{company}')
 
         // Inventory
         Route::livewire('inventory', 'pages::inventory.index')->name('inventory.index');
+        Route::livewire('inventory/warehouses', 'pages::inventory.warehouses')->name('inventory.warehouses.index');
+        Route::livewire('inventory/transfers', 'pages::inventory.transfers')->name('inventory.transfers.index');
+        Route::livewire('inventory/counts', 'pages::inventory.counts')->name('inventory.counts.index');
+        Route::livewire('inventory/barcodes', 'pages::inventory.barcodes')->name('inventory.barcodes.index');
         Route::livewire('inventory/adjustments', 'pages::inventory.adjustments')->name('inventory.adjustments.index');
         Route::livewire('inventory/items/{item}', 'pages::inventory.item-history')->name('inventory.item-history');
 

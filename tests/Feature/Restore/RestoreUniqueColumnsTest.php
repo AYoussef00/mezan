@@ -15,8 +15,11 @@ use App\Models\Contact;
 use App\Models\CustomerReceipt;
 use App\Models\McpWriteProposal;
 use App\Models\Membership;
+use App\Models\PosRegister;
 use App\Models\User;
 use App\Services\Backup\CompanyExporter;
+use App\Services\Pos\PosAccounts;
+use App\Services\Pos\PosDevices;
 use App\Services\Restore\CompanyImporter;
 use App\Services\Restore\RowTransformer;
 use Illuminate\Support\Facades\DB;
@@ -224,6 +227,10 @@ it('restores one backup twice next to the original without repeating a globally 
     ]);
     uniqueColumnsStripeReceipt($this->company, 'pi_3TwiceRestored');
     uniqueColumnsProposal($this->owner, 'journal_entry', McpProposalStatus::Pending);
+    PosDevices::pair(PosRegister::create([
+        'company_id' => $this->company->id, 'name' => 'Counter', 'code' => 'R01',
+        'cash_account_id' => PosAccounts::drawer($this->company, 'R01', 'Counter'),
+    ]), 'Tablet');
 
     $restorePath = uniqueColumnsBackup($this->owner);
     $first = uniqueColumnsRestore($this->owner, $restorePath);

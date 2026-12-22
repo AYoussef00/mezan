@@ -3,18 +3,21 @@
 namespace App\Services\Posting;
 
 use App\Actions\Sales\ReleaseEstimateFromInvoice;
+use App\Actions\Sales\SalesOrderReservations;
 use App\Enums\AccountSubtype;
 use App\Enums\AuditAction;
+use App\Enums\CreditMemoStatus;
 use App\Enums\InvoiceStatus;
 use App\Enums\JurisdictionCapability;
 use App\Enums\ReceiptStatus;
 use App\Enums\ZatcaSubmissionStatus;
-use App\Exceptions\Inventory\InsufficientStockException;
 use App\Exceptions\Posting\PeriodLockedException;
 use App\Exceptions\Posting\PostedRecordLockedException;
+use App\Exceptions\Posting\PostingValidationException;
 use App\Jobs\Zatca\SubmitZatcaInvoiceJob;
 use App\Models\Account;
 use App\Models\Company;
+use App\Models\CreditMemo;
 use App\Models\CustomerReceipt;
 use App\Models\Invoice;
 use App\Models\JournalEntry;
@@ -25,6 +28,7 @@ use App\Services\Audit\AuditMute;
 use App\Services\Currency\ExchangeRateService;
 use App\Services\Inventory\InventoryCostingFactory;
 use App\Services\Inventory\MovementContext;
+use App\Services\Inventory\WarehouseAccess;
 use App\Services\Tax\TaxPeriodLockGuard;
 use App\Support\Currency;
 use Carbon\CarbonImmutable;
@@ -69,7 +73,7 @@ class InvoicePoster
 
             $this->taxLockGuard->ensureNotFiled(
                 (int) $invoice->company_id,
-                $invoice->lines->pluck('tax_code_id')->all(),
+                $invoice->lines->flatMap(fn ($line) => [$line->tax_code_id, $line->secondary_tax_code_id]),
                 CarbonImmutable::parse($invoice->invoice_date),
             );
 
@@ -79,7 +83,7 @@ class InvoicePoster
                 throw new RuntimeException('Invoice has no lines or zero total; cannot post.');
             }
 
-            $this->preflightStockCheck($invoice);
+            SalesOrderReservations::validateInvoice($invoice);
 
             $entry = JournalEntry::create([
                 'entry_no' => $this->entryNumbers->next($invoice->company),
@@ -168,7 +172,8 @@ class InvoicePoster
     public function void(Invoice $invoice, ?CarbonImmutable $voidDate = null): void
     {
         DB::transaction(fn () => AuditMute::silence(function () use ($invoice, $voidDate) {
-            $invoice->loadMissing('journalEntry', 'company');
+            PostingGuard::lock($invoice);
+            $invoice->load('journalEntry', 'company', 'lines');
 
             if (! $invoice->journal_entry_id) {
                 throw new RuntimeException('Invoice is not posted.');
@@ -182,9 +187,14 @@ class InvoicePoster
                 throw new RuntimeException('Cannot void an invoice with applied payments. Unapply receipts first.');
             }
 
-            $this->reverseStockMovementsForInvoice($invoice, $invoice->journalEntry);
+            if (CreditMemo::query()->where('source_invoice_id', $invoice->id)
+                ->where('status', CreditMemoStatus::Posted->value)->lockForUpdate()->first()) {
+                throw new PostingValidationException(__('sales_stock.void_credits_first'));
+            }
 
-            $this->journalPoster->void($invoice->journalEntry, $voidDate, "Void of invoice {$invoice->invoice_no}");
+            $reversal = $this->journalPoster->void($invoice->journalEntry, $voidDate, "Void of invoice {$invoice->invoice_no}");
+            $this->reverseStockMovementsForInvoice($invoice, $reversal);
+            SalesOrderReservations::restore($invoice);
 
             $invoice->forceFill([
                 'status' => InvoiceStatus::Void,
@@ -468,35 +478,6 @@ class InvoicePoster
     }
 
     /**
-     * Before writing any stock movements, verify each tracked-item line can be filled
-     * from current on-hand. Throws InsufficientStockException so no JE is created.
-     */
-    protected function preflightStockCheck(Invoice $invoice): void
-    {
-        $byItem = [];
-
-        foreach ($invoice->lines as $line) {
-            $item = $line->item;
-            if (! $item?->track_inventory) {
-                continue;
-            }
-            $byItem[$item->id] ??= ['item' => $item, 'qty' => 0.0];
-            $byItem[$item->id]['qty'] += (float) $line->quantity;
-        }
-
-        foreach ($byItem as $row) {
-            $available = (float) $row['item']->fresh()->qty_on_hand_cached;
-            if ($row['qty'] - $available > 0.00001) {
-                throw InsufficientStockException::for(
-                    $row['item'],
-                    (string) $row['qty'],
-                    (string) $row['item']->qty_on_hand_cached,
-                );
-            }
-        }
-    }
-
-    /**
      * For each tracked-inventory line: record a stock issue (consuming layers / avg
      * cost) and accumulate the cost grouped by (cogs_account, inventory_account)
      * pair. Then write the COGS/Inventory journal lines. Returns the next line_order.
@@ -522,6 +503,10 @@ class InvoicePoster
                 throw new RuntimeException("Item '{$item->name}' is tracked but missing COGS or Inventory account configuration.");
             }
 
+            $warehouse = WarehouseAccess::resolve($invoice->company_id, $line->warehouse_id, 'issue');
+            if (! $line->warehouse_id) {
+                $line->update(['warehouse_id' => $warehouse->id]);
+            }
             $ctx = MovementContext::for(
                 $invoice->invoice_date,
                 Invoice::class,
@@ -529,8 +514,14 @@ class InvoicePoster
                 $line->id,
                 $entry->id,
                 "Invoice {$invoice->invoice_no}",
+                warehouseId: $warehouse->id,
             );
 
+            // The costing engine checks free stock under the balance lock.
+            // A failed issue rolls this release back with the rest of the post.
+            if ($line->sales_order_line_id) {
+                SalesOrderReservations::release($line->salesOrderLine, $line->quantity);
+            }
             $result = $costing->recordIssue($item, (string) $line->quantity, $ctx);
 
             $key = $cogsAccountId.':'.$invAccountId.':'.($line->class_id ?? '').':'.($line->location_id ?? '');
@@ -566,18 +557,20 @@ class InvoicePoster
         return $order;
     }
 
-    protected function reverseStockMovementsForInvoice(Invoice $invoice, JournalEntry $entry): void
+    protected function reverseStockMovementsForInvoice(Invoice $invoice, JournalEntry $reversal): void
     {
         $costing = $this->costingFactory->for($invoice->company);
 
         $movements = StockMovement::query()
-            ->where('journal_entry_id', $entry->id)
+            ->where('company_id', $invoice->company_id)
+            ->where('journal_entry_id', $invoice->journal_entry_id)
             ->whereNull('reversal_of_movement_id')
             ->orderByDesc('id')
             ->get();
 
         foreach ($movements as $movement) {
-            $costing->reverse($movement);
+            WarehouseAccess::resolve($invoice->company_id, $movement->warehouse_id, 'receive');
+            $costing->reverse($movement, MovementContext::for($reversal->entry_date, journalEntryId: $reversal->id));
         }
     }
 

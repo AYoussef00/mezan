@@ -15,6 +15,7 @@ use App\Models\StockLayer;
 use App\Models\StockMovement;
 use App\Services\Posting\BillPoster;
 use App\Services\Posting\CreditMemoPoster;
+use App\Services\Posting\ExpensePoster;
 use App\Services\Posting\InvoicePoster;
 use App\Services\Reporting\InventoryReportBuilder;
 use App\Services\Reporting\SalesPurchaseReportBuilder;
@@ -366,10 +367,10 @@ it('includes pay-now expenses in purchases by vendor but not by item', function 
         'payee_contact_id' => $vendor->id,
         'payee_name' => 'Direct Supplier',
         'amount_cents' => 2520,
-        'status' => 'posted',
-        'posted_at' => now(),
+        'status' => 'draft',
     ]);
     $expense->lines()->create(['account_id' => $this->expense->id, 'amount_cents' => 2520, 'line_order' => 0]);
+    app(ExpensePoster::class)->post($expense);
 
     $byVendor = app(SalesPurchaseReportBuilder::class)->purchasesByDimension($this->company, $this->start, $this->end, 'contact');
     $filtered = app(SalesPurchaseReportBuilder::class)->purchasesByDimension($this->company, $this->start, $this->end, 'contact', contactId: $vendor->id);

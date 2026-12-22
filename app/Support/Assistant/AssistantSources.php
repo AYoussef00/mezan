@@ -9,8 +9,10 @@ use App\Models\Bill;
 use App\Models\Company;
 use App\Models\Contact;
 use App\Models\Invoice;
+use App\Models\Item;
 use App\Models\User;
 use App\Scopes\CompanyScope;
+use App\Services\Inventory\InventoryLookup;
 use App\Services\Reporting\ReportCalculator;
 use App\Support\Onboarding\CompanySetupChecklist;
 use App\Support\Translation\KeyExtractor;
@@ -30,6 +32,9 @@ final class AssistantSources
         'accounts' => Section::Accounting,
         'organization' => Section::Settings,
         'profit' => Section::Reports,
+        'receivables' => Section::Customers,
+        'payables' => Section::Vendors,
+        'inventory' => Section::Inventory,
     ];
 
     public function __construct(private User $user, private ?Company $company)
@@ -47,7 +52,7 @@ final class AssistantSources
         $tools = [$this->tool('read_handbook', 'Consult an actual product guide. Select a chapter and use short English keywords, even for Arabic questions. Sales invoices are in customers, purchases in vendors.', array_keys($this->chapters))];
         $records = array_filter(self::RECORDS, fn ($section) => $this->allowed($section));
         if ($records) {
-            $tools[] = $this->tool('lookup', 'Read up to 12 matching records from the current organization. Search by document number, account code or contact name. Empty query for latest entries. organization includes setup checklist and missing steps. profit uses a query of YYYY-MM-DD/YYYY-MM-DD (inclusive), empty for current fiscal YTD. Amounts in cents, divide by 100.', array_keys($records));
+            $tools[] = $this->tool('lookup', 'Read up to 12 matching records in this organization by document number, account code or contact name. Empty query for latest entries. inventory: item name, SKU, exact barcode or warehouse; stock per visible warehouse. organization: setup checklist. profit: YYYY-MM-DD/YYYY-MM-DD inclusive, empty for current fiscal YTD. receivables / payables: ALL outstanding sales invoices / vendor bills grouped by currency including overdue subset, empty query only. Not a net control account balance. Monetary fields in cents; divide by 100.', array_keys($records));
         }
 
         return $tools;
@@ -89,7 +94,23 @@ final class AssistantSources
     {
         return $this->company && $this->company->sectionEnabled($section)
             && $this->user->canAccessSection($this->company, $section)
+            && ($section !== Section::Inventory || $this->company->usesInventory())
             && ($section !== Section::Settings || $this->user->can('update', $this->company));
+    }
+
+    public function inventory(string $query): array
+    {
+        if (! $this->allowed(Section::Inventory) || mb_strlen($query) > 120) {
+            return [];
+        }
+
+        $lookup = InventoryLookup::forMember($this->company, $this->user);
+        if ($lookup->warehouses->isEmpty()) {
+            return [];
+        }
+
+        return $lookup->balances(search: $query)->orderBy('items.name')->orderBy('site.code')
+            ->limit(12)->get()->map(fn (Item $row) => $lookup->describe($row, includeCost: true))->all();
     }
 
     private function handbook(string $topic, string $query): string
@@ -127,8 +148,15 @@ final class AssistantSources
     private function lookup(string $topic, string $query): array
     {
         $company = $this->company;
+        if ($topic === 'inventory') {
+            return $this->inventory($query);
+        }
         if ($topic === 'profit') {
             return $this->profit($company, $query);
+        }
+        if (in_array($topic, ['receivables', 'payables'], true)) {
+            return $query === '' ? $this->outstanding($company, $topic === 'receivables')
+                : ['error' => 'Only current, organization-wide invoice totals are supported.'];
         }
         if ($topic === 'organization') {
             $items = CompanySetupChecklist::for($company)->items();
@@ -182,6 +210,22 @@ final class AssistantSources
             ])->all();
     }
 
+    /** Current open documents only. Credits not applied to a document are not payments. */
+    private function outstanding(Company $company, bool $sales): array
+    {
+        $today = $company->currentDateTime()->toDateString();
+        $model = $sales ? Invoice::class : Bill::class;
+        $due = 'total_cents - amount_paid_cents - reconciled_cents';
+        $rows = $model::withoutGlobalScope(CompanyScope::class)->where('company_id', $company->id)
+            ->when(! $sales, fn ($q) => $q->vendor())->openWithBalance()
+            ->selectRaw("COALESCE(NULLIF(currency_code, ''), ?) AS currency, COUNT(*) AS documents, SUM($due) AS outstanding_cents", [$company->currency_code])
+            ->selectRaw("SUM(CASE WHEN due_date < ? THEN $due ELSE 0 END) AS overdue_cents", [$today])
+            ->selectRaw('SUM(CASE WHEN due_date < ? THEN 1 ELSE 0 END) AS overdue_documents', [$today])
+            ->groupBy('currency')->orderBy('currency')->toBase()->get();
+
+        return ['as_of' => $today, 'currencies' => $rows->all()];
+    }
+
     private function profit(Company $company, string $period): array
     {
         $reports = app(ReportCalculator::class);
@@ -198,8 +242,8 @@ final class AssistantSources
             $start = CarbonImmutable::parse($from);
             $end = CarbonImmutable::parse($through);
         }
-        $income = $reports->totalForType($company, AccountType::Income, $start, $end);
-        $expenses = $reports->totalForType($company, AccountType::Expense, $start, $end);
+        $income = $reports->totalForType($company, AccountType::Income, $start, $end, excludeClosing: true);
+        $expenses = $reports->totalForType($company, AccountType::Expense, $start, $end, excludeClosing: true);
 
         return [
             'basis' => 'posted ledger, accrual', 'currency' => $company->currency_code,

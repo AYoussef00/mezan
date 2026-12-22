@@ -123,6 +123,8 @@ new #[Title('Bill')] class extends Component {
     <x-edit-lock.banner :lock="$this->editLockBanner" />
     @php
         $isDraft = $bill->status === BillStatus::Draft && $bill->journal_entry_id === null && $bill->posted_at === null;
+        $warehouses = $bill->lines->whereNotNull('warehouse_id')->isEmpty()
+            ? collect() : \App\Services\Inventory\WarehouseAccess::visible($company)->keyBy('id');
     @endphp
     @unless ($isDraft)
         <x-posted-document-lock />
@@ -182,6 +184,11 @@ new #[Title('Bill')] class extends Component {
                     <flux:menu.item icon="document-duplicate" :href="route('bills.create', ['company' => $company->slug, 'from' => $bill->id])" wire:navigate data-test="duplicate-bill-button">
                         {{ __('Duplicate') }}
                     </flux:menu.item>
+                    @if ($bill->bill_type === BillType::Vendor && !in_array($bill->status, [BillStatus::Draft, BillStatus::Void], true))
+                        <flux:menu.item icon="arrow-uturn-left" :href="route('vendor-credits.create', ['company' => $company->slug, 'bill' => $bill->id])" wire:navigate data-test="credit-bill-button">
+                            {{ __('purchase_stock.create_credit') }}
+                        </flux:menu.item>
+                    @endif
                     @if ($bill->status !== BillStatus::Void && $bill->status !== BillStatus::Draft && $bill->bill_type === BillType::Vendor && $bill->balanceCents() > 0 && $this->reconcilableCents > 0)
                         <flux:menu.item
                             icon="check-circle"
@@ -219,7 +226,12 @@ new #[Title('Bill')] class extends Component {
             <tbody class="divide-y divide-border">
                 @foreach ($bill->lines as $line)
                     <tr>
-                        <td class="px-4 py-2">{{ $line->description }}</td>
+                        <td class="px-4 py-2">
+                            {{ $line->description }}
+                            @if ($warehouse = $warehouses->get($line->warehouse_id))
+                                <div class="text-xs text-muted-foreground">{{ $warehouse->code }} — {{ $warehouse->name }}</div>
+                            @endif
+                        </td>
                         <td class="px-4 py-2 text-muted-foreground">{{ optional($line->account)->code }} — {{ optional($line->account)->displayName() }}</td>
                         <td class="px-4 py-2 text-right">{{ rtrim(rtrim((string) $line->quantity, '0'), '.') }}</td>
                         <td class="px-4 py-2 text-right font-mono">{{ number_format($line->unit_price_cents / 100, 2) }}</td>

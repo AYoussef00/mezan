@@ -28,15 +28,20 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 #[Fillable([
     'company_id', 'contact_id', 'sales_receipt_no', 'receipt_date',
     'deposit_to_account_id', 'payment_method_id', 'reference',
-    'status', 'subtotal_cents', 'tax_cents', 'total_cents',
-    'currency_code', 'fx_rate', 'home_total_cents',
-    'memo',
+    'status', 'kind', 'refund_of_sales_receipt_id', 'subtotal_cents', 'tax_cents', 'total_cents',
+    'prices_include_tax', 'currency_code', 'fx_rate', 'home_total_cents',
+    'memo', 'pos_register_id', 'pos_session_id', 'client_uuid', 'device_sequence',
+    'issued_at', 'change_cents', 'uuid', 'zatca_qr', 'pos_sync_error',
     'posted_at', 'posted_by_user_id',
     'voided_at', 'voided_by_user_id', 'journal_entry_id',
 ])]
 class SalesReceipt extends Model
 {
     use BelongsToCompany, GuardsPostedDeletion, SoftDeletes;
+
+    public const KIND_SALE = 'sale';
+
+    public const KIND_REFUND = 'refund';
 
     /**
      * @return BelongsTo<Contact, $this>
@@ -68,6 +73,43 @@ class SalesReceipt extends Model
     public function lines(): HasMany
     {
         return $this->hasMany(SalesReceiptLine::class)->orderBy('line_order');
+    }
+
+    /**
+     * @return HasMany<SalesReceiptPayment, $this>
+     */
+    public function payments(): HasMany
+    {
+        return $this->hasMany(SalesReceiptPayment::class)->orderBy('line_order');
+    }
+
+    public function register(): BelongsTo
+    {
+        return $this->belongsTo(PosRegister::class, 'pos_register_id');
+    }
+
+    public function session(): BelongsTo
+    {
+        return $this->belongsTo(PosSession::class, 'pos_session_id');
+    }
+
+    /**
+     * @return BelongsTo<SalesReceipt, $this>
+     */
+    public function refundOf(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'refund_of_sales_receipt_id');
+    }
+
+    public function isRefund(): bool
+    {
+        return $this->kind === self::KIND_REFUND;
+    }
+
+    /** +1 for a sale, -1 for a refund: the direction reports and VAT returns apply. */
+    public function sign(): int
+    {
+        return $this->isRefund() ? -1 : 1;
     }
 
     /**
@@ -126,6 +168,10 @@ class SalesReceipt extends Model
             'tax_cents' => 'integer',
             'total_cents' => 'integer',
             'home_total_cents' => 'integer',
+            'prices_include_tax' => 'boolean',
+            'device_sequence' => 'integer',
+            'issued_at' => 'datetime',
+            'change_cents' => 'integer',
             'posted_at' => 'datetime',
             'voided_at' => 'datetime',
         ];

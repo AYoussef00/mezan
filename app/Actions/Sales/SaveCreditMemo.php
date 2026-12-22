@@ -6,6 +6,7 @@ use App\Enums\CreditMemoStatus;
 use App\Models\Company;
 use App\Models\Contact;
 use App\Models\CreditMemo;
+use App\Models\InvoiceLine;
 use App\Models\TaxCode;
 use App\Services\Posting\CreditMemoPoster;
 use App\Services\Posting\DocumentNumberGenerator;
@@ -51,6 +52,7 @@ final class SaveCreditMemo
             }
 
             $company = app('current_company');
+            $previous = $memo?->source_invoice_id ? $memo->lines()->get()->all() : [];
 
             $header = [
                 'contact_id' => $data['contact_id'],
@@ -62,6 +64,9 @@ final class SaveCreditMemo
 
             if (array_key_exists('source_invoice_id', $data)) {
                 $header['source_invoice_id'] = $data['source_invoice_id'] ?: null;
+            } elseif (! $memo?->source_invoice_id && ($sourceId = collect($data['lines'])->pluck('source_invoice_line_id')->filter()->first())) {
+                $header['source_invoice_id'] = InvoiceLine::query()->whereHas('invoice')
+                    ->whereKey($sourceId)->value('invoice_id');
             }
 
             // The number is user-editable, so a correction has to reach an existing
@@ -82,9 +87,20 @@ final class SaveCreditMemo
                 ]);
             }
 
+            $source = CreditMemoReturns::source($memo);
             $memo->lines()->delete();
 
             foreach (array_values($data['lines']) as $index => $line) {
+                // Editing the amount alone must not turn a financial credit into a receipt.
+                $old = $previous[$index] ?? null;
+                if ($old && (int) $old->item_id === (int) ($line['item_id'] ?? null)
+                    && (int) ($line['source_invoice_line_id'] ?? $old->source_invoice_line_id) === (int) $old->source_invoice_line_id) {
+                    $line += [
+                        'source_invoice_line_id' => $old->source_invoice_line_id,
+                        'return_to_stock' => $old->return_to_stock,
+                        'warehouse_id' => $old->warehouse_id,
+                    ];
+                }
                 $taxCode = isset($line['tax_code_id'])
                     ? TaxCode::withoutGlobalScopes()->where('company_id', $company->id)->find($line['tax_code_id'])
                     : null;
@@ -105,6 +121,7 @@ final class SaveCreditMemo
                 );
 
                 $memo->lines()->create([
+                    ...CreditMemoReturns::fields($source, $line),
                     'description' => $line['description'] ?? null,
                     'service_date' => ! empty($line['service_date'])
                         ? CarbonImmutable::parse($line['service_date'])->toDateString()

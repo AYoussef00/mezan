@@ -93,6 +93,23 @@ class Item extends Model
         return $this->hasMany(ItemComponent::class)->orderBy('line_order');
     }
 
+    /** @return HasMany<ItemUnit, $this> */
+    public function units(): HasMany
+    {
+        return $this->hasMany(ItemUnit::class)->orderByDesc('is_base')->orderBy('id');
+    }
+
+    /** @return HasMany<ItemBarcode, $this> */
+    public function barcodes(): HasMany
+    {
+        return $this->hasMany(ItemBarcode::class)->orderBy('id');
+    }
+
+    public function baseUnitName(): string
+    {
+        return $this->units->firstWhere('is_base', true)?->name ?? ItemUnit::DEFAULT_NAME;
+    }
+
     /**
      * @return HasMany<StockMovement, $this>
      */

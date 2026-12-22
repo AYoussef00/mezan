@@ -101,7 +101,7 @@ enum Section: string
         $segment = explode('.', $name)[0];
 
         return match ($segment) {
-            'customers', 'estimates', 'sales-orders', 'invoices', 'invoice-templates', 'credit-memos', 'receipts', 'sales-receipts', 'members', 'reminders' => [self::Customers],
+            'customers', 'estimates', 'sales-orders', 'invoices', 'invoice-templates', 'credit-memos', 'receipts', 'sales-receipts', 'pos', 'members', 'reminders' => [self::Customers],
             'vendors', 'bills', 'bill-payments', 'purchase-orders', 'vendor-credits', 'expenses' => [self::Vendors],
             'donations', 'donation-receipts', 'grants' => [self::Fundraising],
             'recurring' => [self::Customers, self::Vendors],

@@ -2,11 +2,14 @@
 
 namespace App\Support\Mcp;
 
+use App\Enums\Section;
 use App\Mcp\Resources\ItemsResource;
 use App\Mcp\Tools\ItemsCatalogTool;
 use App\Models\Company;
 use App\Models\Item;
+use App\Services\Inventory\InventoryLookup;
 use App\Support\Money;
+use Illuminate\Auth\Access\AuthorizationException;
 
 /**
  * Renders a company's items/products catalog as plain text for the MCP server.
@@ -18,10 +21,31 @@ class ItemsPresenter
 {
     public function render(Company $company): string
     {
-        $items = Item::query()->orderBy('name')->get();
+        // The MCP section middleware checks OAuth users; also check the
+        // creator of a personal key before disclosing the catalogue.
+        if (app()->bound('current_api_key')) {
+            $key = app('current_api_key');
+            $actor = $key->createdByUser;
+            if ((int) $key->company_id !== $company->id || ! $key->hasAbility('inventory:read')
+                || ($key->created_by_user_id !== null && ! $actor?->canAccessSection($company, Section::Lists)
+                    && ! $actor?->canAccessSection($company, Section::Inventory))) {
+                return 'You do not have access to the items catalogue.';
+            }
+        }
+        $items = Item::query()->where('company_id', $company->id)->orderBy('name')->get();
 
         if ($items->isEmpty()) {
             return "{$company->name} has no items.";
+        }
+
+        $quantities = null;
+        try {
+            $lookup = InventoryLookup::forMcp($company);
+            if ($lookup->warehouses->isNotEmpty()) {
+                $quantities = $lookup->onHandByItem();
+            }
+        } catch (AuthorizationException) {
+            // Lists-only readers may use the catalogue, not the inventory figures.
         }
 
         $lines = [
@@ -38,8 +62,10 @@ class ItemsPresenter
             $line = "• {$item->name}{$sku}: {$price}{$inactive}";
 
             if ($item->track_inventory) {
-                $qty = (float) $item->qty_on_hand_cached;
-                $line .= " — inventory-tracked, {$qty} on hand";
+                $line .= ' — inventory-tracked';
+                if ($quantities !== null) {
+                    $line .= ', '.(float) $quantities->get($item->id, 0).' on hand across visible warehouses';
+                }
             }
 
             $lines[] = $line." (API id {$item->id})";

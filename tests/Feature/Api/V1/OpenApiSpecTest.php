@@ -164,7 +164,8 @@ it('documents the 423 edit-lock response on lockable writes only', function () {
     // Every update / delete / action on a lockable resource documents 423 and
     // every non-lockable one omits it — derived from the same registry the
     // middleware uses, so the spec can't drift from it.
-    $unlockable = ['/bank-reconciliations', '/stock-adjustments', '/tax-return-payments'];
+    // Stock counts check revisions (409) instead of edit leases.
+    $unlockable = ['/bank-reconciliations', '/stock-adjustments', '/stock-counts', '/tax-return-payments'];
 
     foreach ($spec['paths'] as $path => $item) {
         if (! str_contains($path, '{')) {

@@ -218,9 +218,14 @@ new #[Title('Statement of Operations')] class extends Component
         $totals = ['income' => 0, 'cogs' => 0, 'expense' => 0];
         $priorTotals = ['income' => 0, 'cogs' => 0, 'expense' => 0];
 
+        $currentChanges = $calc->periodChangesByAccount($this->company, $start, $end, $classId, $locationId, $fundId);
+        $priorChanges = $priorRange !== null
+            ? $calc->periodChangesByAccount($this->company, $priorRange[0], $priorRange[1], $classId, $locationId, $fundId)
+            : [];
+
         foreach ($accounts as $account) {
-            $current = $calc->periodChange($account, $start, $end, $classId, $locationId, $fundId, excludeClosing: true);
-            $prior = $priorRange !== null ? $calc->periodChange($account, $priorRange[0], $priorRange[1], $classId, $locationId, $fundId, excludeClosing: true) : 0;
+            $current = $currentChanges[$account->id] ?? 0;
+            $prior = $priorChanges[$account->id] ?? 0;
 
             if ($current === 0 && $prior === 0) {
                 continue;

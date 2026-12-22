@@ -3,6 +3,8 @@
 namespace App\Http\Resources\Api\V1;
 
 use App\Models\Bill;
+use App\Services\Inventory\WarehouseAccess;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -21,6 +23,7 @@ class BillResource extends JsonResource
             'bill_no' => $this->bill_no,
             'bill_type' => $this->bill_type->value,
             'contact_id' => $this->contact_id,
+            'purchase_order_id' => $this->purchase_order_id,
             'vendor_reference' => $this->vendor_reference,
             'bill_date' => optional($this->bill_date)->toDateString(),
             'due_date' => optional($this->due_date)->toDateString(),
@@ -36,6 +39,8 @@ class BillResource extends JsonResource
             'lines' => $this->lines->map(fn ($line) => [
                 'id' => $line->id,
                 'item_id' => $line->item_id,
+                'warehouse_id' => $this->visibleWarehouseId($request, $line->warehouse_id),
+                'purchase_order_line_id' => $line->purchase_order_line_id,
                 'account_id' => $line->account_id,
                 'description' => $line->description,
                 'quantity' => (string) $line->quantity,
@@ -48,5 +53,26 @@ class BillResource extends JsonResource
                 'line_total_cents' => (int) $line->line_total_cents,
             ])->all(),
         ];
+    }
+
+    private function visibleWarehouseId(Request $request, ?int $id): ?int
+    {
+        if ($id === null) {
+            return null;
+        }
+
+        $cacheKey = "bill_warehouse.{$this->company_id}.$id";
+        if (! $request->attributes->has($cacheKey)) {
+            // Creator-less legacy keys have single-site receipt access only.
+            $legacy = app()->bound('current_api_key') && app('current_api_key')->created_by_user_id === null;
+            try {
+                WarehouseAccess::resolve($this->company_id, $id, $legacy ? 'receive' : 'view');
+                $request->attributes->set($cacheKey, $id);
+            } catch (AuthorizationException) {
+                $request->attributes->set($cacheKey, null);
+            }
+        }
+
+        return $request->attributes->get($cacheKey);
     }
 }

@@ -35,6 +35,41 @@ function initNav() {
     });
 }
 
+function initPromoBar() {
+    const bar = document.querySelector('[data-mezan-promo]');
+    if (!bar) {
+        return;
+    }
+
+    bar.querySelector('[data-mezan-promo-close]')?.addEventListener('click', () => {
+        bar.remove();
+        document.body.classList.remove('mezan-promo-on');
+        document.cookie = 'mezan_promo_closed=1; max-age=604800; path=/; SameSite=Lax';
+    });
+
+    const countdown = bar.querySelector('[data-mezan-countdown]');
+    const endsAt = Date.parse(countdown?.dataset.ends || '');
+    if (!countdown || Number.isNaN(endsAt)) {
+        return;
+    }
+
+    const units = {
+        days: countdown.querySelector('[data-unit="days"]'),
+        hours: countdown.querySelector('[data-unit="hours"]'),
+        minutes: countdown.querySelector('[data-unit="minutes"]'),
+    };
+
+    const tick = () => {
+        const left = Math.max(0, Math.floor((endsAt - Date.now()) / 1000));
+        if (units.days) units.days.textContent = String(Math.floor(left / 86400));
+        if (units.hours) units.hours.textContent = String(Math.floor((left % 86400) / 3600));
+        if (units.minutes) units.minutes.textContent = String(Math.floor((left % 3600) / 60));
+    };
+
+    tick();
+    window.setInterval(tick, 30000);
+}
+
 function initReveal() {
     document.querySelectorAll('[data-mezan-reveal]').forEach((el) => el.classList.add('is-visible'));
 }
@@ -395,6 +430,7 @@ function initCtaTracking() {
 
 document.addEventListener('DOMContentLoaded', () => {
     initNav();
+    initPromoBar();
     initReveal();
     initShowcase();
     initContactForm();

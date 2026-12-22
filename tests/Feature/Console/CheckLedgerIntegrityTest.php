@@ -63,6 +63,19 @@ it('passes on healthy books', function () {
         ->assertExitCode(0);
 });
 
+it('detects two imbalanced entries even when the company and account totals still balance', function () {
+    $invoice = Invoice::where('invoice_no', 'INV-INT')->firstOrFail();
+    $second = overpaymentInvoice($invoice->contact, 10000, now()->toDateString());
+    withoutPostedGuards(function () use ($invoice, $second) {
+        foreach ([[$invoice, 1], [$second, -1]] as [$document, $delta]) {
+            DB::table('journal_lines')->where('journal_entry_id', $document->journal_entry_id)
+                ->where('debit_cents', '>', 0)->increment('debit_cents', $delta);
+        }
+    });
+    $this->artisan('integrity:check', ['company' => $this->companyId, '--no-alert' => true])
+        ->expectsOutputToContain('2 posted entries are incomplete or unbalanced')->assertFailed();
+});
+
 it('fails and alerts when the general ledger is out of balance', function () {
     Notification::fake();
 

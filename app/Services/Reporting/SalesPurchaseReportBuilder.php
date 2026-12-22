@@ -44,7 +44,8 @@ class SalesPurchaseReportBuilder
         // Pay-now sales receipts are sales too. They carry no sales_rep, so they
         // only fold into the contact/item groupings.
         if ($groupBy !== 'sales_rep') {
-            $salesReceipts = $this->aggregate('sales_receipts', 'sales_receipt_lines', 'sales_receipt_id', 'receipt_date', $expr, $company, $start, $end, $classId, $locationId, $contactId);
+            $salesReceipts = $this->aggregate('sales_receipts', 'sales_receipt_lines', 'sales_receipt_id', 'receipt_date', $expr, $company, $start, $end, $classId, $locationId, $contactId,
+                signExpr: "CASE WHEN doc.kind = 'refund' THEN -1 ELSE 1 END");
             $sales = $this->sumAggregates($sales, $salesReceipts);
         }
 
@@ -208,6 +209,7 @@ class SalesPurchaseReportBuilder
         string $amountColumn = 'line_subtotal_cents',
         string $qtyExpr = 'line.quantity',
         bool $softDeletes = false,
+        string $signExpr = '1',
     ): Collection {
         return DB::table("{$lineTable} as line")
             ->join("{$docTable} as doc", "line.{$docFk}", '=', 'doc.id')
@@ -219,7 +221,7 @@ class SalesPurchaseReportBuilder
             ->when($locationId !== null, fn ($q) => $q->where('line.location_id', $locationId))
             ->when($contactId !== null, fn ($q) => $q->where("doc.{$contactColumn}", $contactId))
             ->groupBy(DB::raw($groupExpr))
-            ->selectRaw("{$groupExpr} as group_key, SUM(line.{$amountColumn}) as amount, SUM({$qtyExpr}) as qty")
+            ->selectRaw("{$groupExpr} as group_key, SUM({$signExpr} * line.{$amountColumn}) as amount, SUM({$signExpr} * {$qtyExpr}) as qty")
             ->get()
             ->keyBy(fn (object $row): string => $row->group_key === null ? '' : (string) $row->group_key);
     }

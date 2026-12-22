@@ -9,6 +9,7 @@ use App\Services\Posting\DocumentNumberGenerator;
 use App\Services\Posting\TaxCalculator;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Builds or updates a purchase order header and its line items, recalculating
@@ -26,7 +27,7 @@ use Illuminate\Support\Facades\DB;
  *   memo:            ?string
  *   vendor_message:  ?string
  *   lines: array<int, array{
- *     item_id: ?int, account_id: int, description: ?string,
+ *     item_id: ?int, warehouse_id?: ?int, account_id: int, description: ?string,
  *     quantity: string|int|float, unit_price_cents: int,
  *     line_discount_cents: ?int, line_discount_pct: ?string, tax_code_id: ?int,
  *     class_id: ?int, location_id: ?int
@@ -68,6 +69,11 @@ final class SavePurchaseOrder
             }
 
             if ($purchaseOrder && $purchaseOrder->exists) {
+                $purchaseOrder = PurchaseOrder::where('company_id', $company->id)
+                    ->lockForUpdate()->findOrFail($purchaseOrder->id);
+                if (! $purchaseOrder->effectiveStatus()->isEditable()) {
+                    throw ValidationException::withMessages(['lines' => __('This purchase order can no longer be edited.')]);
+                }
                 $purchaseOrder->update($header);
             } else {
                 $purchaseOrder = PurchaseOrder::create($header + [
@@ -107,6 +113,9 @@ final class SavePurchaseOrder
                     'line_discount_pct' => $line['line_discount_pct'] ?? null,
                     'account_id' => $line['account_id'],
                     'item_id' => $line['item_id'] ?? null,
+                    'warehouse_id' => PurchaseStock::draftWarehouse(
+                        $company->id, $line['item_id'] ?? null, $line['warehouse_id'] ?? null, 'receive',
+                    ),
                     'tax_code_id' => $taxCode?->id,
                     'secondary_tax_code_id' => $secondaryTaxCode?->id,
                     'line_subtotal_cents' => $totals['subtotal_cents'],

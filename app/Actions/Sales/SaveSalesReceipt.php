@@ -11,6 +11,7 @@ use App\Services\Posting\DocumentNumberGenerator;
 use App\Services\Posting\PostingGuard;
 use App\Services\Posting\SalesReceiptPoster;
 use App\Services\Posting\TaxCalculator;
+use App\Support\Tax\InclusiveTaxSplit;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
@@ -37,6 +38,12 @@ use Illuminate\Support\Facades\DB;
  */
 final class SaveSalesReceipt
 {
+    /** Header fields a point-of-sale sync may set; the form never sends them. */
+    private const POS_FIELDS = [
+        'kind', 'refund_of_sales_receipt_id', 'pos_register_id', 'pos_session_id',
+        'client_uuid', 'device_sequence', 'issued_at', 'change_cents', 'uuid', 'zatca_qr', 'pos_sync_error',
+    ];
+
     public function __construct(
         protected DocumentNumberGenerator $numbers,
         protected TaxCalculator $taxCalculator,
@@ -55,6 +62,7 @@ final class SaveSalesReceipt
             $company = app('current_company');
             $receiptDate = CarbonImmutable::parse($data['receipt_date']);
 
+            $inclusive = (bool) ($data['prices_include_tax'] ?? false);
             $header = [
                 'contact_id' => $data['contact_id'] ?? null,
                 'receipt_date' => $receiptDate->toDateString(),
@@ -62,7 +70,8 @@ final class SaveSalesReceipt
                 'payment_method_id' => $data['payment_method_id'] ?? null,
                 'reference' => $data['reference'] ?? null,
                 'memo' => $data['memo'] ?? null,
-            ];
+                'prices_include_tax' => $inclusive,
+            ] + array_intersect_key($data, array_flip(self::POS_FIELDS));
 
             // The number is user-editable, so a correction has to reach an existing
             // sales receipt too — not just the create below. filled() keeps a partial update
@@ -93,18 +102,21 @@ final class SaveSalesReceipt
                     ? TaxCode::withoutGlobalScopes()->where('company_id', $company->id)->find($line['secondary_tax_code_id'])
                     : null;
 
-                $totals = $this->taxCalculator->line(
-                    (string) $line['quantity'],
-                    (int) $line['unit_price_cents'],
-                    $taxCode,
-                    (int) ($line['line_discount_cents'] ?? 0),
-                    $line['line_discount_pct'] ?? null,
-                    0,
-                    null,
-                    $secondaryTaxCode,
-                );
+                $totals = $inclusive
+                    ? $this->inclusiveLine($line, $taxCode, $secondaryTaxCode)
+                    : $this->taxCalculator->line(
+                        (string) $line['quantity'],
+                        (int) $line['unit_price_cents'],
+                        $taxCode,
+                        (int) ($line['line_discount_cents'] ?? 0),
+                        $line['line_discount_pct'] ?? null,
+                        0,
+                        null,
+                        $secondaryTaxCode,
+                    );
 
                 $receipt->lines()->create([
+                    'source_line_id' => $line['source_line_id'] ?? null,
                     'description' => $line['description'] ?? null,
                     'service_date' => ! empty($line['service_date'])
                         ? CarbonImmutable::parse($line['service_date'])->toDateString()
@@ -115,6 +127,7 @@ final class SaveSalesReceipt
                     'line_discount_pct' => $line['line_discount_pct'] ?? null,
                     'account_id' => $line['account_id'],
                     'item_id' => $line['item_id'] ?? null,
+                    'warehouse_id' => SalesLineWarehouse::resolve($company->id, $line, $receipt->isRefund() ? 'receive' : 'issue'),
                     'tax_code_id' => $taxCode?->id,
                     'secondary_tax_code_id' => $secondaryTaxCode?->id,
                     'line_subtotal_cents' => $totals['subtotal_cents'],
@@ -128,11 +141,53 @@ final class SaveSalesReceipt
                 ]);
             }
 
+            if (array_key_exists('payments', $data)) {
+                $receipt->payments()->delete();
+                foreach (array_values($data['payments']) as $index => $payment) {
+                    $receipt->payments()->create([
+                        'payment_method_id' => $payment['payment_method_id'] ?? null,
+                        'account_id' => $payment['account_id'],
+                        'kind' => $payment['kind'],
+                        'amount_cents' => (int) $payment['amount_cents'],
+                        'tendered_cents' => isset($payment['tendered_cents']) ? (int) $payment['tendered_cents'] : null,
+                        'reference' => $payment['reference'] ?? null,
+                        'line_order' => $index,
+                    ]);
+                }
+            }
+
             $receipt->refresh();
             $receipt->recalculateTotals();
 
             return $receipt;
         });
+    }
+
+    /**
+     * A tax-inclusive line: the shelf price already contains VAT, so the
+     * discounted gross is split into net and tax with the cents kept exact.
+     *
+     * @param  array<string, mixed>  $line
+     * @return array{subtotal_cents: int, tax_cents: int, secondary_tax_cents: int, total_cents: int, discount_cents: int}
+     */
+    protected function inclusiveLine(array $line, ?TaxCode $taxCode, ?TaxCode $secondaryTaxCode): array
+    {
+        $gross = $this->taxCalculator->line(
+            (string) $line['quantity'],
+            (int) $line['unit_price_cents'],
+            null,
+            (int) ($line['line_discount_cents'] ?? 0),
+            $line['line_discount_pct'] ?? null,
+        );
+        $split = InclusiveTaxSplit::split($gross['subtotal_cents'], $taxCode, $secondaryTaxCode);
+
+        return [
+            'subtotal_cents' => $split['net_cents'],
+            'tax_cents' => $split['tax_cents'],
+            'secondary_tax_cents' => $split['secondary_tax_cents'],
+            'total_cents' => $gross['subtotal_cents'],
+            'discount_cents' => $gross['discount_cents'],
+        ];
     }
 
     /**

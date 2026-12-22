@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\Inventory\SaveStockAdjustment;
+use App\Contracts\ClientSafeException;
 use App\Enums\StockAdjustmentReason;
 use App\Models\Classification;
 use App\Models\Company;
@@ -8,9 +9,11 @@ use App\Models\Item;
 use App\Models\Location;
 use App\Models\StockAdjustment;
 use App\Rules\MoneyString;
+use App\Services\Inventory\StockAdjustmentAccess;
 use App\Services\Posting\StockAdjustmentPoster;
 use App\Support\Money;
 use Flux\Flux;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Title;
@@ -32,7 +35,7 @@ new #[Title('Stock adjustments')] class extends Component
 
     public string $f_notes = '';
 
-    /** @var array<int, array{item_id: ?int, qty_change: string, unit_cost: string, class_id: ?int, location_id: ?int}> */
+    /** @var array<int, array{item_id: ?int, warehouse_id: ?int, qty_change: string, unit_cost: string, class_id: ?int, location_id: ?int}> */
     public array $f_lines = [];
 
     public function mount(Company $company): void
@@ -44,7 +47,10 @@ new #[Title('Stock adjustments')] class extends Component
 
     public function addLine(): void
     {
-        $this->f_lines[] = ['item_id' => null, 'qty_change' => '', 'unit_cost' => '', 'class_id' => null, 'location_id' => null];
+        $this->f_lines[] = [
+            'item_id' => null, 'warehouse_id' => $this->warehouses->count() === 1 ? $this->warehouses->first()->id : null,
+            'qty_change' => '', 'unit_cost' => '', 'class_id' => null, 'location_id' => null,
+        ];
     }
 
     public function removeLine(int $index): void
@@ -56,6 +62,7 @@ new #[Title('Stock adjustments')] class extends Component
     public function openCreate(): void
     {
         $this->reset(['f_notes', 'f_lines']);
+        $this->resetValidation();
         $this->f_reason = 'recount';
         $this->f_date = $this->company->currentDateTime()->toDateString();
         $this->addLine();
@@ -70,23 +77,25 @@ new #[Title('Stock adjustments')] class extends Component
             'f_reason' => ['required', Rule::enum(StockAdjustmentReason::class)],
             'f_date' => ['required', 'date'],
             'f_notes' => ['nullable', 'string'],
-            'f_lines' => ['array', 'min:1'],
+            'f_lines' => ['required', 'array', 'min:1', 'max:1000'],
+            'f_lines.*.warehouse_id' => ['nullable', 'integer', Rule::in($this->warehouses->pluck('id')->all())],
             'f_lines.*.item_id' => ['required', 'integer', Rule::exists('items', 'id')
                 ->where('company_id', $companyId)
                 ->where('track_inventory', true)],
-            'f_lines.*.qty_change' => ['required', 'numeric', 'not_in:0'],
+            'f_lines.*.qty_change' => ['required', 'numeric', 'not_in:0', 'regex:/^[+-]?\d{1,10}(\.\d{1,4})?$/D'],
             'f_lines.*.unit_cost' => ['nullable', 'string', new MoneyString],
             'f_lines.*.class_id' => ['nullable', 'integer', Rule::exists('classifications', 'id')->where('company_id', $companyId)],
             'f_lines.*.location_id' => ['nullable', 'integer', Rule::exists('locations', 'id')->where('company_id', $companyId)],
         ]);
 
         $lines = array_map(function (array $line): array {
-            $unitCostCents = $line['unit_cost'] !== '' && $line['unit_cost'] !== null
+            $unitCostCents = isset($line['unit_cost']) && $line['unit_cost'] !== ''
                 ? Money::fromString($line['unit_cost'])->cents
                 : 0;
 
             return [
                 'item_id' => $line['item_id'],
+                'warehouse_id' => $line['warehouse_id'] ?? null,
                 'qty_change' => $line['qty_change'],
                 'unit_cost_cents' => $unitCostCents,
                 'class_id' => $line['class_id'] ?? null,
@@ -94,14 +103,22 @@ new #[Title('Stock adjustments')] class extends Component
             ];
         }, $validated['f_lines']);
 
-        $adj = app(SaveStockAdjustment::class)->handle([
-            'adjustment_date' => $validated['f_date'],
-            'reason' => $validated['f_reason'],
-            'notes' => $validated['f_notes'] ?: null,
-            'lines' => $lines,
-        ]);
+        try {
+            DB::transaction(function () use ($validated, $lines) {
+                $adj = app(SaveStockAdjustment::class)->handle([
+                    'adjustment_date' => $validated['f_date'],
+                    'reason' => $validated['f_reason'],
+                    'notes' => $validated['f_notes'] ?: null,
+                    'lines' => $lines,
+                ]);
 
-        app(StockAdjustmentPoster::class)->post($adj);
+                app(StockAdjustmentPoster::class)->post($adj);
+            });
+        } catch (ClientSafeException $e) {
+            $this->addError('lines', $e->clientSafeMessage());
+
+            return;
+        }
 
         Flux::modal('adjustment-form')->close();
         Flux::toast(variant: 'success', text: __('Stock adjustment posted.'));
@@ -118,15 +135,21 @@ new #[Title('Stock adjustments')] class extends Component
     #[Computed]
     public function adjustments()
     {
-        return StockAdjustment::query()
+        return StockAdjustmentAccess::visible($this->company)->with('lines.warehouse')
             ->when($this->search !== '', function ($q) {
                 $term = '%'.$this->search.'%';
-                $q->where('adjustment_no', 'like', $term)
-                    ->orWhere('notes', 'like', $term);
+                $q->where(fn ($search) => $search->where('adjustment_no', 'like', $term)
+                    ->orWhere('notes', 'like', $term));
             })
             ->orderByDesc('adjustment_date')
             ->orderByDesc('id')
             ->paginate(25);
+    }
+
+    #[Computed]
+    public function warehouses()
+    {
+        return StockAdjustmentAccess::warehouses($this->company, 'approve');
     }
 
     #[Computed]
@@ -136,7 +159,7 @@ new #[Title('Stock adjustments')] class extends Component
             ->where('track_inventory', true)
             ->where('is_active', true)
             ->orderBy('name')
-            ->get(['id', 'name', 'sku', 'qty_on_hand_cached', 'unit_cost_cents_cached']);
+            ->get(['id', 'name', 'sku']);
     }
 
     #[Computed]
@@ -198,9 +221,11 @@ new #[Title('Stock adjustments')] class extends Component
             <flux:heading size="xl" level="1">{{ __('Stock adjustments') }}</flux:heading>
             <flux:text class="text-muted-foreground">{{ __('Recount, shrinkage, damage, opening balance, and write-off entries.') }}</flux:text>
         </div>
-        <flux:button variant="primary" icon="plus" wire:click="openCreate" data-test="new-adjustment-button">
-            {{ __('New adjustment') }}
-        </flux:button>
+        @if ($this->warehouses->isNotEmpty())
+            <flux:button variant="primary" icon="plus" wire:click="openCreate" data-test="new-adjustment-button">
+                {{ __('New adjustment') }}
+            </flux:button>
+        @endif
     </div>
 
     <div class="mb-4">
@@ -214,6 +239,7 @@ new #[Title('Stock adjustments')] class extends Component
                     <th class="px-4 py-2 text-left font-medium">{{ __('No.') }}</th>
                     <th class="px-4 py-2 text-left font-medium">{{ __('Date') }}</th>
                     <th class="px-4 py-2 text-left font-medium">{{ __('Reason') }}</th>
+                    <th class="px-4 py-2 text-start font-medium">{{ __('stock_counts.warehouse') }}</th>
                     <th class="px-4 py-2 text-right font-medium">{{ __('Lines') }}</th>
                     <th class="px-4 py-2 text-left font-medium">{{ __('Status') }}</th>
                     <th class="px-4 py-2"></th>
@@ -225,7 +251,8 @@ new #[Title('Stock adjustments')] class extends Component
                         <td class="px-4 py-2 font-mono">{{ $adj->adjustment_no }}</td>
                         <td class="px-4 py-2">{{ \App\Support\Locales::displayDate($adj->adjustment_date) }}</td>
                         <td class="px-4 py-2">{{ $adj->reason->label() }}</td>
-                        <td class="px-4 py-2 text-right">{{ $adj->lines()->count() }}</td>
+                        <td class="px-4 py-2">{{ $adj->lines->pluck('warehouse.code')->unique()->join(', ') }}</td>
+                        <td class="px-4 py-2 text-right">{{ $adj->lines->count() }}</td>
                         <td class="px-4 py-2">
                             @if ($adj->voided_at)
                                 <flux:badge color="zinc" size="sm">{{ __('Voided') }}</flux:badge>
@@ -236,14 +263,14 @@ new #[Title('Stock adjustments')] class extends Component
                             @endif
                         </td>
                         <td class="px-4 py-2 text-right">
-                            @if ($adj->posted_at && ! $adj->voided_at)
+                            @if ($adj->posted_at && ! $adj->voided_at && $adj->lines->pluck('warehouse_id')->diff($this->warehouses->pluck('id'))->isEmpty())
                                 <flux:button variant="ghost" size="sm" icon="x-mark" wire:click="void({{ $adj->id }})"
                                     wire:confirm="{{ __('Void this adjustment?') }}" />
                             @endif
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="6" class="px-4 py-8 text-center text-muted-foreground">{{ __('No adjustments yet.') }}</td></tr>
+                    <tr><td colspan="7" class="px-4 py-8 text-center text-muted-foreground">{{ __('No adjustments yet.') }}</td></tr>
                 @endforelse
             </tbody>
         </table>
@@ -254,6 +281,8 @@ new #[Title('Stock adjustments')] class extends Component
     <flux:modal name="adjustment-form" class="max-w-3xl">
         <form wire:submit="save" class="space-y-6">
             <flux:heading size="lg">{{ __('New stock adjustment') }}</flux:heading>
+            <flux:error name="warehouse_id" />
+            <flux:error name="lines" />
 
             <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
                 <flux:select wire:model="f_reason" :label="__('Reason')" required>
@@ -269,6 +298,12 @@ new #[Title('Stock adjustments')] class extends Component
                 <flux:heading size="sm" class="mb-2">{{ __('Lines') }}</flux:heading>
                 <div class="space-y-2">
                     @foreach ($f_lines as $i => $line)
+                        <flux:select wire:model="f_lines.{{ $i }}.warehouse_id" :label="__('stock_counts.warehouse')" required>
+                            <flux:select.option value="">{{ __('stock_counts.choose') }}</flux:select.option>
+                            @foreach ($this->warehouses as $warehouse)
+                                <flux:select.option :value="$warehouse->id">{{ $warehouse->code }} · {{ $warehouse->name }}</flux:select.option>
+                            @endforeach
+                        </flux:select>
                         <div class="grid grid-cols-12 gap-2">
                             <div class="{{ $this->itemColSpanClass }}">
                                 <flux:select wire:model="f_lines.{{ $i }}.item_id" required>

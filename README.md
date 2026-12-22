@@ -453,7 +453,7 @@ unlock specific subsystems. Set the same keys in production via Forge → Site �
 | `BRAND_SHOW_PROJECT_LINKS` | The upstream links beside it (version → release notes, licence, source, legal). `false` keeps the copyright line and a plain version number. **Read `config/brand.php` first**: the source link is how this app offers its source to the people using it, which AGPL-3.0 §13 requires of a modified version run as a network service | `true` | `true` |
 | `DB_CONNECTION` / `DB_HOST` / `DB_PORT` / `DB_DATABASE` / `DB_USERNAME` / `DB_PASSWORD` | MySQL connection | `mysql` @ `127.0.0.1:3306`, db `lineledger` | the DB + user you create in Forge → **Database** |
 | `QUEUE_CONNECTION` | Queue driver (backups, restores, recurring, mail) | `database` | `database` or `redis` |
-| `DB_QUEUE_RETRY_AFTER` / `REDIS_QUEUE_RETRY_AFTER` | Seconds before a reserved job is handed to another worker (default 90). Must exceed the worker's `--timeout` **and** the longest job — exports/restores run up to 1800 s, the QuickBooks GL replay up to 3600 s. Both shipped workers run `--timeout=120`, so set it on either path — Docker: [Optional services](#optional-services); Forge: [step 6](#one-time-setup) of the deploy guide | default | `3700` |
+| `DB_QUEUE_RETRY_AFTER` / `REDIS_QUEUE_RETRY_AFTER` / `BEANSTALKD_QUEUE_RETRY_AFTER` | Reservation in seconds. Must exceed both the worker and longest job timeout. See [crash recovery and overrides](#optional-services). | `3700` | `3700` |
 | `SESSION_DRIVER` / `CACHE_STORE` | Session + cache backing | `database` | `database` or `redis` |
 | `MAIL_MAILER` + `MAIL_*` | Outgoing mail (invitations, statements, portal links, **email verification** — a new account can't create its organization until it verifies) | `log` (writes to log, sends nothing) | `smtp`/`resend`/`postmark` + verified sender |
 | `MAIL_FROM_ADDRESS` / `MAIL_FROM_NAME` | From identity on all mail | `hello@example.com` | an address on your verified sender domain |
@@ -732,8 +732,7 @@ curl -fsSLO "$base/backup.sh"
 curl -fsSLO "$base/restore.sh"
 chmod +x backup.sh restore.sh
 
-# Edit .env: set DB_PASSWORD, DB_ROOT_PASSWORD, APP_URL, and your mail settings,
-# and add DB_QUEUE_RETRY_AFTER=3700 (the worker runs --timeout=120; see Optional services).
+# Edit .env: set DB_PASSWORD, DB_ROOT_PASSWORD, APP_URL, and your mail settings.
 # Then generate the encryption key and paste it into .env as APP_KEY=...
 docker compose run --rm --no-deps app php artisan key:generate --show
 
@@ -928,15 +927,25 @@ point the app at it with `AWS_ENDPOINT=http://minio:9000`,
 `.env.example`. Its API and console bind to `127.0.0.1:9000` / `:9001` — reach them
 through your reverse proxy or an SSH tunnel.
 
-**Queue `retry_after`.** The compose bundle's worker runs `queue:work --timeout=120`,
-but the queue's `retry_after` defaults to 90 seconds, and Laravel requires the
-worker's `--timeout` to stay several seconds *below* it — the same mismatch
-[step 6](#one-time-setup) of the Forge guide explains. Worse, a backup export or
-restore (up to 1800 s) or the QuickBooks GL replay (up to 3600 s) is handed back to
-the queue at 90 s while the worker is still running it. Add `DB_QUEUE_RETRY_AFTER=3700`
-to `.env` (the template does not include it) and `docker compose up -d` to restart the
-worker; if you moved the queue to the `redis` profile, set `REDIS_QUEUE_RETRY_AFTER=3700`
-instead.
+**Queue `retry_after`.** Database, Redis and Beanstalkd default to 3700 seconds.
+The worker's `--timeout=120` is only a fallback: exports/restores specify 1800 s
+and the QuickBooks GL replay specifies 3600 s. A shorter reservation can give a
+second worker the same job while the first is still running. Lowering the worker
+timeout alone does not fix that.
+
+Normal exception backoff and explicit releases are unchanged. If a worker dies
+without releasing a job, even a short job can remain reserved for the rest of the
+window (Beanstalkd releases on disconnect). Only shorten the window for an
+isolated short-job queue with its own connection and workers, never another
+worker consuming the shared queue. For example, `REDIS_QUEUE_RETRY_AFTER=150`
+works if **all** jobs and workers on that connection time out within 120 s.
+The shipped configuration mixes short and long jobs.
+
+On upgrade, remove stale low overrides or raise the relevant variable in the
+[environment table](#environment). Rebuild cached configuration if used and
+restart workers and producers (Compose: `docker compose up -d` after editing
+`.env`). Beanstalkd sets the time-to-run at enqueue, so existing jobs retain
+their original value.
 
 ### Health & verification
 
@@ -1095,8 +1104,8 @@ Paste `.env.example`, then set every production value from the
 [Environment](#environment) table — at minimum `APP_KEY` (generate one),
 `APP_URL`, the `DB_*` block, a real `MAIL_*` mailer (email verification is
 enforced, so mail must send before the first user can create an organization),
-`PASSKEYS_USER_HANDLE_SECRET`, the three alert addresses, and `DB_QUEUE_RETRY_AFTER`
-(step 6). Add the `STRIPE_*` keys for portal card payments and the `TURNSTILE_*`
+`PASSKEYS_USER_HANDLE_SECRET` and the three alert addresses.
+Add the `STRIPE_*` keys for portal card payments and the `TURNSTILE_*`
 keys if the signup form is public. Set `APP_ENV=production` and `APP_DEBUG=false`.
 Leave `TRUSTED_PROXIES` empty while the site's own nginx faces the internet. If
 the domain is proxied by Cloudflare or sits behind a load balancer, set it to
@@ -1131,14 +1140,9 @@ it picks up new code.
 php artisan queue:work --queue=default --tries=3 --timeout=120 --sleep=3
 ```
 
-Run it as the `forge` user from the site directory. **Set `DB_QUEUE_RETRY_AFTER`
-(or `REDIS_QUEUE_RETRY_AFTER`) in the environment first** — the queue's
-`retry_after` defaults to 90 seconds, and Laravel requires the worker's `--timeout`
-to stay several seconds *below* it. With the default, `--timeout=120` is backwards,
-and worse, a backup export or restore (up to 1800 s) or a QuickBooks GL replay (up to
-3600 s) is handed to a second worker at 90 s while the first is still running it.
-`DB_QUEUE_RETRY_AFTER=3700` clears the longest job; alternatively drop `--timeout`
-below 90 and accept that the long jobs' own timeouts are then the only limit.
+Run it as the `forge` user from the site directory. Keep the default 3700-second
+reservation for this shared queue. Check for older environment overrides before
+starting the worker; see [Queue `retry_after`](#optional-services).
 
 This worker processes backups, restores, recurring-document generation, depreciation
 drafting, daily insights, scheduled report emails, payment reminders, document-inbox
@@ -1306,8 +1310,8 @@ release branch), so a deploy always lands on a version you chose. After the depl
   `ops:monitor-failed-jobs` should already have emailed `OPS_ALERT_EMAIL`; if it
   didn't, the scheduler (next bullet) is down too.
 - **A backup or restore runs twice, or a long import fails at 90 s** —
-  `retry_after` is shorter than the job. Set `DB_QUEUE_RETRY_AFTER=3700` (step 6)
-  and restart the worker.
+  check for a stale [queue reservation override](#optional-services) and
+  restart workers after refreshing the configuration.
 - **`failed_jobs` is full of `…ForCompany` jobs dated before the upgrade** — 1.0.0's
   nightly schedulers queued recurring, depreciation, reminder, insight and
   scheduled-report jobs for soft-deleted organizations, which then failed (and paged

@@ -278,7 +278,7 @@ new #[Title('Opening balances')] class extends Component {
         :template-url="route('opening-balances.template', ['company' => $company->slug, 'step' => $extraImportKind === 'fixed_assets' ? 'fixed_assets' : 'inventory'])"
         :subtitle="$extraImportKind === 'fixed_assets'
             ? __('Fixed assets with cost and accumulated depreciation, posted at the as-of date.')
-            : __('Inventory quantities on hand at the as-of date.')"
+            : __('inventory_barcodes.csv_help')"
         :preview-rows="$importPreviewRows"
         :row-errors="$importErrors"
         :summary="$importSummary"

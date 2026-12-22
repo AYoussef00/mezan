@@ -3,6 +3,7 @@
 namespace App\Actions\Sales;
 
 use App\Enums\SalesOrderStatus;
+use App\Exceptions\Posting\PostingValidationException;
 use App\Models\SalesOrder;
 use App\Models\TaxCode;
 use App\Services\Posting\DocumentNumberGenerator;
@@ -80,6 +81,11 @@ final class SaveSalesOrder
             }
 
             if ($salesOrder && $salesOrder->exists) {
+                $salesOrder = SalesOrderReservations::lock($company->id, $salesOrder->id);
+                if (! $salesOrder->effectiveStatus()->isEditable()) {
+                    throw new PostingValidationException(__('sales_stock.invalid_order'));
+                }
+                SalesOrderReservations::releaseAll($salesOrder);
                 $salesOrder->update($header);
             } else {
                 $salesOrder = SalesOrder::create($header + [
@@ -111,7 +117,7 @@ final class SaveSalesOrder
                     $secondaryTaxCode,
                 );
 
-                $salesOrder->lines()->create([
+                $saved = $salesOrder->lines()->create([
                     'description' => $line['description'] ?? null,
                     'service_date' => ! empty($line['service_date'])
                         ? CarbonImmutable::parse($line['service_date'])->toDateString()
@@ -122,6 +128,7 @@ final class SaveSalesOrder
                     'line_discount_pct' => $line['line_discount_pct'] ?? null,
                     'account_id' => $line['account_id'],
                     'item_id' => $line['item_id'] ?? null,
+                    'warehouse_id' => SalesLineWarehouse::resolve($company->id, $line),
                     'tax_code_id' => $taxCode?->id,
                     'secondary_tax_code_id' => $secondaryTaxCode?->id,
                     'line_subtotal_cents' => $totals['subtotal_cents'],
@@ -132,6 +139,7 @@ final class SaveSalesOrder
                     'class_id' => $line['class_id'] ?? null,
                     'location_id' => $line['location_id'] ?? null,
                 ]);
+                SalesOrderReservations::reserve($saved, $saved->quantity);
             }
 
             $salesOrder->refresh();

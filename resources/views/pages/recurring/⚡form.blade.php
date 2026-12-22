@@ -9,6 +9,7 @@ use App\Enums\RecurrenceFrequency;
 use App\Enums\RecurringAutomationMode;
 use App\Enums\RecurringDocumentType;
 use App\Livewire\Concerns\GuardsEditLockedForm;
+use App\Livewire\Concerns\SelectsSalesWarehouse;
 use App\Models\Account;
 use App\Models\Company;
 use App\Models\Contact;
@@ -30,6 +31,7 @@ use Livewire\Component;
 
 new #[Title('Recurring')] class extends Component {
     use GuardsEditLockedForm;
+    use SelectsSalesWarehouse;
 
     public Company $company;
 
@@ -71,7 +73,7 @@ new #[Title('Recurring')] class extends Component {
 
     /**
      * @var array<int, array{
-     *     item_id: ?int, account_id: ?int, description: string, quantity: string,
+     *     item_id: ?int, warehouse_id: ?int, account_id: ?int, description: string, quantity: string,
      *     unit_price: string, tax_code_id: ?int, subtotal: int, tax: int, total: int
      * }>
      */
@@ -105,6 +107,7 @@ new #[Title('Recurring')] class extends Component {
 
             $this->lines = $recurring->lines->map(fn ($l) => [
                 'item_id' => $l->item_id,
+                'warehouse_id' => $l->warehouse_id,
                 'account_id' => $l->account_id,
                 'description' => $l->description ?? '',
                 'quantity' => Quantity::format($l->quantity),
@@ -133,12 +136,13 @@ new #[Title('Recurring')] class extends Component {
     }
 
     /**
-     * @return array{item_id: ?int, account_id: ?int, description: string, quantity: string, unit_price: string, tax_code_id: ?int, subtotal: int, tax: int, total: int}
+     * @return array{item_id: ?int, warehouse_id: ?int, account_id: ?int, description: string, quantity: string, unit_price: string, tax_code_id: ?int, subtotal: int, tax: int, total: int}
      */
     protected function emptyLine(): array
     {
         return [
             'item_id' => null,
+            'warehouse_id' => null,
             'account_id' => null,
             'description' => '',
             'quantity' => '1',
@@ -202,6 +206,7 @@ new #[Title('Recurring')] class extends Component {
         }
 
         $i = (int) explode('.', $key)[0];
+        $this->lines[$i]['warehouse_id'] = null;
 
         if ($value) {
             $item = Item::find($value);
@@ -307,6 +312,11 @@ new #[Title('Recurring')] class extends Component {
         return $this->document_type === 'bill';
     }
 
+    protected function warehouseAbility(): string
+    {
+        return $this->isBill() ? 'receive' : 'issue';
+    }
+
     /**
      * The defaults this schedule can use, by the direction of what it generates.
      *
@@ -362,6 +372,7 @@ new #[Title('Recurring')] class extends Component {
             'max_occurrences' => ['nullable', 'required_if:end_type,after_occurrences', 'integer', 'min:1'],
             'lines' => ['array', 'min:1'],
             'lines.*.item_id' => ['nullable', 'integer', Rule::exists('items', 'id')->where('company_id', $companyId)],
+            'lines.*.warehouse_id' => ['nullable', 'integer', 'min:1'],
             'lines.*.account_id' => ['required', 'integer', Rule::exists('accounts', 'id')->where('company_id', $companyId)],
             'lines.*.description' => ['nullable', 'string'],
             'lines.*.quantity' => ['required', 'numeric', 'min:0'],
@@ -388,6 +399,7 @@ new #[Title('Recurring')] class extends Component {
             'max_occurrences' => $validated['max_occurrences'] ?: null,
             'lines' => array_map(fn (array $line): array => [
                 'item_id' => $line['item_id'] ?? null,
+                'warehouse_id' => $line['warehouse_id'] ?? null,
                 'account_id' => $line['account_id'],
                 'description' => $line['description'] ?? '',
                 'quantity' => $line['quantity'],
@@ -657,6 +669,7 @@ new #[Title('Recurring')] class extends Component {
                             <td class="block px-2 py-1 lg:table-cell lg:py-2">
                                 <span class="mb-1 block text-xs font-medium text-muted-foreground lg:hidden">{{ __('Item') }}</span>
                                 <x-line-item-combo :index="$i" :items="$this->itemOptions" />
+                                @include('pages.sales-stock.warehouse')
                             </td>
                             <td class="block px-2 py-1 lg:table-cell lg:py-2">
                                 <span class="mb-1 block text-xs font-medium text-muted-foreground lg:hidden">{{ __('Description') }}</span>

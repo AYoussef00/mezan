@@ -32,6 +32,7 @@
                     wire:navigate
                     data-test="admin-nav-requests"
                 >{{ __('Requests') }}</flux:navlist.item>
+                <flux:navlist.item icon="megaphone" :href="route('admin.campaigns')" :current="request()->routeIs('admin.campaigns')" wire:navigate data-test="admin-nav-campaigns">{{ __('campaigns.admin.nav') }}</flux:navlist.item>
                 <flux:navlist.item icon="lifebuoy" :href="route('admin.support')" :current="request()->routeIs('admin.support*')" :badge="$openTicketCount > 0 ? $openTicketCount : null" badge-color="amber" wire:navigate>{{ __('Support') }}</flux:navlist.item>
                 <flux:navlist.item icon="building-office-2" :href="route('admin.companies')" :current="request()->routeIs('admin.companies')" wire:navigate>{{ __('Companies') }}</flux:navlist.item>
             </flux:navlist>

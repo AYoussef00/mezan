@@ -28,11 +28,10 @@ use Illuminate\Support\Facades\Schema;
  * go through the email-match user map, so neither belongs in PARENT_FK_MAP.
  */
 beforeEach(function () {
-    // Handled in RowTransformer::applyTableQuirks() rather than PARENT_FK_MAP:
-    // the owner membership is skipped on import, so an unmapped value must
-    // become null instead of violating the company_members FK.
+    // Handled explicitly outside PARENT_FK_MAP.
     $this->quirkHandled = [
-        'document_folders.created_by_member_id',
+        'document_folders.created_by_member_id', // RowTransformer nulls skipped owner memberships.
+        'stock_movements.source_line_id', // FinancialRestore resolves the line table via source_type.
     ];
 
     // Plain values that merely end in `_id` — external handles, not row ids.
@@ -51,13 +50,6 @@ beforeEach(function () {
         'inbox_items.promoted_document_id',
     ];
 
-    // Known un-remapped soft references — documented here, not endorsed.
-    // Each points at a row the transformer cannot locate: no `_type` sibling
-    // names the line table. Delete the entry when the column gains a remap.
-    $this->knownGaps = [
-        'stock_movements.source_line_id', // line of the polymorphic source doc (invoice_lines, bill_lines, …)
-    ];
-
     $this->isUserColumn = fn (string $column): bool => in_array($column, RowTransformer::USER_ID_EXACT, true)
         || str_ends_with($column, '_user_id');
 });
@@ -72,7 +64,7 @@ it('remaps every DB-level foreign key on every exported table', function () {
         $deferred = RowTransformer::DEFERRED_FK_COLUMNS[$table] ?? [];
 
         foreach (Schema::getForeignKeys($table) as $fk) {
-            foreach ($fk['columns'] as $column) {
+            foreach ($fk['columns'] as $index => $column) {
                 $constraintCount++;
                 $target = $fk['foreign_table'];
                 $ref = "{$table}.{$column}";
@@ -81,7 +73,17 @@ it('remaps every DB-level foreign key on every exported table', function () {
                     continue; // generic company swap
                 }
 
-                if ($target === 'users') {
+                // A composite FK can validate a unit's parent item as well as its own id.
+                // The parent component must still be translated through the items map.
+                if ($target === 'item_units' && $column === 'item_id' && $fk['foreign_columns'][$index] === 'item_id') {
+                    $target = 'items';
+                }
+
+                // The warehouse grant FK points to company_members.user_id,
+                // not company_members.id. Its second component is a user ID.
+                if ($target === 'users' || ($target === 'company_members'
+                    && $fk['columns'] === ['company_id', 'user_id']
+                    && $fk['foreign_columns'] === ['company_id', 'user_id'])) {
                     if (! ($this->isUserColumn)($column)) {
                         $violations[] = "{$ref} -> users: not matched by the generic user remap (`*_user_id` or ".implode('/', RowTransformer::USER_ID_EXACT).'), so it would carry the source instance\'s user id.';
                     }
@@ -151,7 +153,7 @@ it('remaps or documents every unconstrained *_id column on every exported table'
 
             if (in_array($ref, $this->notReferences, true)
                 || in_array($ref, $this->polymorphicNotRemapped, true)
-                || in_array($ref, $this->knownGaps, true)) {
+                || in_array($ref, $this->quirkHandled, true)) {
                 continue;
             }
 
@@ -179,7 +181,7 @@ it('remaps or documents every unconstrained *_id column on every exported table'
 it('keeps the documented exceptions honest', function () {
     // Every allow-listed column must still exist and must still be handled
     // outside the map — otherwise the entry is stale and hides nothing.
-    $exceptions = array_merge($this->quirkHandled, $this->notReferences, $this->polymorphicNotRemapped, $this->knownGaps);
+    $exceptions = array_merge($this->quirkHandled, $this->notReferences, $this->polymorphicNotRemapped);
 
     foreach ($exceptions as $ref) {
         [$table, $column] = explode('.', $ref, 2);

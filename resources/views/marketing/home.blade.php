@@ -14,15 +14,6 @@
         : 'size-4 transition group-hover:translate-x-1';
     $underlineAnchor = $rtl ? 'right-0' : 'left-0';
 
-    $navLinks = [
-        ['href' => '#home', 'label' => __('marketing.nav.home')],
-        ['href' => '#features', 'label' => __('marketing.nav.features')],
-        ['href' => '#solutions', 'label' => __('marketing.nav.solutions')],
-        ['href' => '#how', 'label' => __('marketing.nav.how')],
-        ['href' => route('marketing.about', $localeQuery), 'label' => __('marketing.nav.about')],
-        ['href' => '#faq', 'label' => __('marketing.nav.faq')],
-    ];
-
     $faqItems = [
         ['q' => __('marketing.faq.q1'), 'a' => __('marketing.faq.a1')],
         ['q' => __('marketing.faq.q2'), 'a' => __('marketing.faq.a2')],
@@ -59,79 +50,16 @@
 
     @vite(['resources/css/marketing.css', 'resources/js/marketing.js'])
 
-    <style>
-        [data-mezan-nav-toggle] [data-icon-close] { display: none; }
-        [data-mezan-nav-toggle][aria-expanded="true"] [data-icon-menu] { display: none; }
-        [data-mezan-nav-toggle][aria-expanded="true"] [data-icon-close] { display: grid; }
-    </style>
 </head>
-<body class="min-h-screen overflow-x-clip bg-background antialiased">
+<body @class(['min-h-screen overflow-x-clip bg-background antialiased', 'mezan-promo-on' => ! request()->cookies->has('mezan_promo_closed')])>
     @if (trim((string) config('seo.google_tag_manager_id')) !== '')
         <noscript><iframe src="https://www.googletagmanager.com/ns.html?id={{ config('seo.google_tag_manager_id') }}" height="0" width="0" style="display:none;visibility:hidden" title="GTM"></iframe></noscript>
     @endif
-    <header
-        data-mezan-nav
-        data-scrolled="false"
-        data-tone="light"
-        class="mezan-site-nav fixed inset-x-0 top-0 z-50 border-b border-border bg-background data-[open=true]:border-border data-[open=true]:bg-background data-[scrolled=true]:border-border data-[scrolled=true]:bg-background"
-    >
-        <div class="mx-auto flex h-18 max-w-7xl items-center justify-between gap-4 px-5 py-3 lg:relative lg:px-8">
-            <a href="#home" aria-label="{{ __('marketing.brand_home') }}" class="mezan-nav-brand">
-                <span class="mezan-nav-logo-ink">@include('marketing.partials.logo')</span>
-                <span class="mezan-nav-logo-light">@include('marketing.partials.logo', ['light' => true])</span>
-            </a>
-
-            <nav class="hidden items-center gap-8 lg:absolute lg:left-1/2 lg:flex lg:-translate-x-1/2" aria-label="{{ __('marketing.nav_main') }}">
-                @foreach ($navLinks as $link)
-                    <a href="{{ $link['href'] }}" class="mezan-nav-link text-sm font-medium transition">{{ $link['label'] }}</a>
-                @endforeach
-            </nav>
-
-            <div class="hidden items-center gap-3 lg:flex">
-                <a href="{{ $loginUrl }}" class="mezan-nav-login px-3 text-sm font-semibold transition">{{ __('marketing.log_in') }}</a>
-                <a href="{{ $registerUrl }}" data-mezan-cta="header_request_account" class="group inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-glow transition duration-300 hover:-translate-y-0.5 hover:bg-primary/90">
-                    {{ __('marketing.request_account') }}
-                    @include('marketing.partials.icon', ['name' => $ctaArrow, 'class' => $ctaArrowMotion])
-                </a>
-                <x-language-switcher variant="globe" :except="['fr']" />
-            </div>
-
-            <button
-                type="button"
-                data-mezan-nav-toggle
-                class="grid size-10 place-items-center rounded-lg border border-border bg-card lg:hidden"
-                aria-label="{{ __('marketing.open_menu') }}"
-                aria-expanded="false"
-            >
-                <span data-icon-menu class="grid place-items-center">
-                    @include('marketing.partials.icon', ['name' => 'menu', 'class' => 'size-5 text-navy'])
-                </span>
-                <span data-icon-close class="place-items-center">
-                    @include('marketing.partials.icon', ['name' => 'x', 'class' => 'size-5 text-navy'])
-                </span>
-            </button>
-        </div>
-
-        <div data-mezan-nav-panel class="border-t border-border bg-background px-5 pb-6 pt-2 lg:hidden" hidden>
-            @foreach ($navLinks as $link)
-                <a href="{{ $link['href'] }}" class="block border-b border-border/60 py-4 font-display text-lg text-navy">{{ $link['label'] }}</a>
-            @endforeach
-            <div class="mt-5 grid grid-cols-2 gap-3">
-                <a href="{{ $loginUrl }}" class="inline-flex h-11 w-full items-center justify-center rounded-lg border bg-card text-sm font-semibold text-navy transition hover:border-primary/40 hover:text-primary">{{ __('marketing.log_in') }}</a>
-                <a href="{{ $registerUrl }}" class="group inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-primary text-sm font-semibold text-primary-foreground shadow-glow transition hover:bg-primary/90">
-                    {{ __('marketing.request_account') }}
-                    @include('marketing.partials.icon', ['name' => $ctaArrow, 'class' => 'size-4'])
-                </a>
-            </div>
-            <div class="mt-4 flex justify-start">
-                <x-language-switcher variant="globe" :except="['fr']" />
-            </div>
-        </div>
-    </header>
+    @include('marketing.partials.site-header', ['loginUrl' => $loginUrl, 'registerUrl' => $registerUrl])
 
     <main>
         {{-- Hero --}}
-        <section id="home" class="mezan-hero relative pb-20 pt-28 lg:pb-28 lg:pt-36">
+        <section id="home" class="mezan-hero relative pb-20 lg:pb-28">
             <div class="relative mx-auto grid max-w-7xl items-center gap-12 px-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-14 lg:px-8">
                 <div class="mezan-hero-copy">
                     <p class="mezan-hero-kicker inline-flex items-center gap-2 text-xs font-semibold tracking-wide">

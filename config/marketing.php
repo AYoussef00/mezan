@@ -6,6 +6,12 @@
  */
 return [
 
+    /*
+    | Comma-separated inboxes told about every campaign lead, on top of the
+    | site admins. Leave empty to notify site admins only.
+    */
+    'leads_notify' => env('MARKETING_LEADS_NOTIFY', ''),
+
     'team' => [
         [
             'photo' => 'marketing/team/faisal-alharbi.jpg',

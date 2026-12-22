@@ -4,16 +4,15 @@ use App\Actions\Sales\ConvertEstimateToInvoice;
 use App\Actions\Sales\ReleaseEstimateFromInvoice;
 use App\Actions\Sales\SaveCreditMemo;
 use App\Actions\Sales\SaveEstimate;
+use App\Actions\Sales\SaveInvoice;
 use App\Enums\AccountSubtype;
 use App\Enums\EstimateStatus;
-use App\Enums\InvoiceStatus;
 use App\Enums\JurisdictionCapability;
 use App\Enums\StockAdjustmentReason;
 use App\Jobs\Zatca\SubmitZatcaCreditMemoJob;
 use App\Models\Account;
 use App\Models\Company;
 use App\Models\Contact;
-use App\Models\Invoice;
 use App\Models\Item;
 use App\Models\StockAdjustment;
 use App\Services\Posting\CreditMemoPoster;
@@ -109,20 +108,23 @@ it('persists the source invoice on a credit memo and restores inventory on post'
         'adjustment_date' => now()->toDateString(),
         'reason' => StockAdjustmentReason::OpeningBalance,
     ]);
-    $adjustment->lines()->create(['item_id' => $item->id, 'qty_change' => '10', 'unit_cost_cents' => 400, 'line_order' => 0]);
+    $adjustment->lines()->create(['item_id' => $item->id, 'qty_change' => '12', 'unit_cost_cents' => 400, 'line_order' => 0]);
     app(StockAdjustmentPoster::class)->post($adjustment->fresh('lines.item'));
 
-    $invoice = Invoice::create([
+    // A physical return must point to an actual issue, not just a posted header.
+    $invoice = app(SaveInvoice::class)->handle([
         'contact_id' => $this->customer->id,
         'invoice_no' => 'INV-GAP-1',
         'invoice_date' => now()->toDateString(),
-        'due_date' => now()->toDateString(),
-        'status' => InvoiceStatus::Posted,
-        'posted_at' => now(),
-        'subtotal_cents' => 1000,
-        'tax_cents' => 0,
-        'total_cents' => 1000,
+        'lines' => [[
+            'item_id' => $item->id,
+            'account_id' => $this->income->id,
+            'quantity' => '2',
+            'unit_price_cents' => 500,
+        ]],
     ]);
+    app(InvoicePoster::class)->post($invoice);
+    expect((float) $item->fresh()->qty_on_hand_cached)->toBe(10.0);
 
     $memo = app(SaveCreditMemo::class)->handle([
         'contact_id' => $this->customer->id,
@@ -141,7 +143,8 @@ it('persists the source invoice on a credit memo and restores inventory on post'
         ]],
     ]);
 
-    expect($memo->source_invoice_id)->toBe($invoice->id);
+    expect($memo->source_invoice_id)->toBe($invoice->id)
+        ->and($memo->lines->sole()->source_invoice_line_id)->toBe($invoice->lines->sole()->id);
 
     app(CreditMemoPoster::class)->post($memo->fresh('lines.item'));
 

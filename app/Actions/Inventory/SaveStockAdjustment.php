@@ -3,11 +3,14 @@
 namespace App\Actions\Inventory;
 
 use App\Enums\StockAdjustmentReason;
+use App\Models\Item;
 use App\Models\StockAdjustment;
+use App\Services\Inventory\StockAdjustmentAccess;
 use App\Services\Posting\PostingGuard;
 use App\Services\Posting\StockAdjustmentPoster;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Builds or updates a DRAFT stock adjustment header and its lines. Shared by the
@@ -21,7 +24,7 @@ use Illuminate\Support\Facades\DB;
  *   reason:          'opening_balance'|'shrinkage'|'damage'|'recount'|'write_off'|'other'
  *   notes:           ?string
  *   lines: array<int, array{
- *     item_id: int, qty_change: string|int|float, unit_cost_cents: ?int, notes: ?string,
+ *     item_id: int, warehouse_id: ?int, qty_change: string|int|float, unit_cost_cents: ?int, notes: ?string,
  *     class_id: ?int, location_id: ?int
  *   }>
  */
@@ -36,6 +39,11 @@ final class SaveStockAdjustment
     {
         return DB::transaction(function () use ($data, $adjustment): StockAdjustment {
             $company = app('current_company');
+            $itemIds = array_unique(array_column($data['lines'], 'item_id'));
+            if (! $itemIds || Item::where('company_id', $company->id)->where('track_inventory', true)
+                ->whereIn('id', $itemIds)->count() !== count($itemIds)) {
+                throw ValidationException::withMessages(['lines' => __('stock_counts.invalid_items')]);
+            }
 
             $header = [
                 'adjustment_date' => CarbonImmutable::parse($data['adjustment_date'])->toDateString(),
@@ -45,6 +53,7 @@ final class SaveStockAdjustment
 
             if ($adjustment && $adjustment->exists) {
                 PostingGuard::lockDraft($adjustment);
+                StockAdjustmentAccess::authorize($adjustment->load('lines'));
                 $adjustment->update($header);
             } else {
                 $adjustment = StockAdjustment::create($header + [
@@ -55,9 +64,13 @@ final class SaveStockAdjustment
 
             $adjustment->lines()->delete();
 
+            $warehouses = [];
             foreach (array_values($data['lines']) as $index => $line) {
+                $warehouseId = $line['warehouse_id'] ?? null;
+                $warehouses[$warehouseId] ??= StockAdjustmentAccess::resolve($company, $warehouseId);
                 $adjustment->lines()->create([
                     'item_id' => $line['item_id'],
+                    'warehouse_id' => $warehouses[$warehouseId],
                     'qty_change' => $line['qty_change'],
                     'unit_cost_cents' => (int) ($line['unit_cost_cents'] ?? 0),
                     'notes' => $line['notes'] ?? null,

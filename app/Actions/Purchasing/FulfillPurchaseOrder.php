@@ -27,17 +27,18 @@ final class FulfillPurchaseOrder
      */
     public function handle(PurchaseOrder $purchaseOrder, array $lineQuantities): Bill
     {
-        if (! $purchaseOrder->effectiveStatus()->canReceive()) {
-            throw new RuntimeException(__('This purchase order cannot be received.'));
-        }
-
         return DB::transaction(function () use ($purchaseOrder, $lineQuantities): Bill {
-            $purchaseOrder->loadMissing('lines.billLines.bill');
+            $purchaseOrder = PurchaseOrder::where('company_id', app('current_company')->id)
+                ->lockForUpdate()->findOrFail($purchaseOrder->id);
+            $purchaseOrder->load('lines.billLines.bill');
+            if (! $purchaseOrder->effectiveStatus()->canReceive()) {
+                throw new RuntimeException(__('This purchase order cannot be received.'));
+            }
 
             $billLines = [];
 
             foreach ($purchaseOrder->lines as $line) {
-                $requested = (float) ($lineQuantities[$line->id] ?? 0);
+                $requested = round((float) ($lineQuantities[$line->id] ?? 0), 4);
 
                 if ($requested <= 0.00001) {
                     continue;
@@ -51,12 +52,16 @@ final class FulfillPurchaseOrder
 
                 $billLines[] = [
                     'item_id' => $line->item_id,
+                    'warehouse_id' => $line->warehouse_id,
                     'purchase_order_line_id' => $line->id,
                     'account_id' => $line->account_id,
                     'description' => $line->description,
                     'quantity' => $requested,
                     'unit_price_cents' => (int) $line->unit_price_cents,
+                    'line_discount_pct' => $line->line_discount_pct,
+                    'line_discount_cents' => (int) round($line->line_discount_cents * $requested / $line->qtyOrdered()),
                     'tax_code_id' => $line->tax_code_id,
+                    'secondary_tax_code_id' => $line->secondary_tax_code_id,
                     'class_id' => $line->class_id,
                     'location_id' => $line->location_id,
                 ];

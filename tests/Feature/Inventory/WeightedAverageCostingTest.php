@@ -56,9 +56,9 @@ it('records an issue at the current average cost and decrements qty', function (
 
     $result = $this->wa->recordIssue($this->item, '120', MovementContext::for($this->today));
 
-    expect($result['cost_cents'])->toBe(63960); // 120 * 533
+    expect($result['cost_cents'])->toBe(64000); // 120/150 of 80000, not 120 × rounded display cost
     expect($result['movement']->unit_cost_cents)->toBe(533);
-    expect($result['movement']->total_cost_cents)->toBe(-63960);
+    expect($result['movement']->total_cost_cents)->toBe(-64000);
     expect((float) $result['movement']->qty_change)->toBe(-120.0);
 
     $this->item->refresh();

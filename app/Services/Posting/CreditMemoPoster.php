@@ -2,6 +2,7 @@
 
 namespace App\Services\Posting;
 
+use App\Actions\Sales\CreditMemoReturns;
 use App\Enums\AccountSubtype;
 use App\Enums\AuditAction;
 use App\Enums\ChequeStatus;
@@ -22,6 +23,7 @@ use App\Services\Audit\AuditMute;
 use App\Services\Currency\ExchangeRateService;
 use App\Services\Inventory\InventoryCostingFactory;
 use App\Services\Inventory\MovementContext;
+use App\Services\Inventory\WarehouseAccess;
 use App\Services\Tax\TaxPeriodLockGuard;
 use App\Support\Currency;
 use App\Support\Money;
@@ -60,6 +62,7 @@ class CreditMemoPoster
     {
         return DB::transaction(fn () => AuditMute::silence(function () use ($memo) {
             PostingGuard::lockDraft($memo);
+            $memo->setRelation('sourceInvoice', CreditMemoReturns::source($memo));
             $memo->load('lines.taxCode.agency', 'lines.secondaryTaxCode.agency', 'lines.item', 'company', 'contact');
 
             if ($memo->company->isLockedFor(CarbonImmutable::parse($memo->credit_memo_date))) {
@@ -71,7 +74,7 @@ class CreditMemoPoster
 
             $this->taxLockGuard->ensureNotFiled(
                 (int) $memo->company_id,
-                $memo->lines->pluck('tax_code_id')->all(),
+                $memo->lines->flatMap(fn ($line) => [$line->tax_code_id, $line->secondary_tax_code_id]),
                 CarbonImmutable::parse($memo->credit_memo_date),
             );
 
@@ -157,7 +160,8 @@ class CreditMemoPoster
     public function void(CreditMemo $memo, ?CarbonImmutable $voidDate = null): void
     {
         DB::transaction(fn () => AuditMute::silence(function () use ($memo, $voidDate) {
-            $memo->loadMissing('journalEntry');
+            PostingGuard::lock($memo);
+            $memo->load('journalEntry');
 
             if (! $memo->journal_entry_id) {
                 throw new RuntimeException('Credit memo is not posted.');
@@ -178,9 +182,8 @@ class CreditMemoPoster
                 throw new PostingValidationException(__('This credit memo has been refunded. Remove its refunds first, then void the credit memo.'));
             }
 
-            $this->reverseStockMovementsForCreditMemo($memo, $memo->journalEntry);
-
-            $this->journalPoster->void($memo->journalEntry, $voidDate, "Void of credit memo {$memo->credit_memo_no}");
+            $reversal = $this->journalPoster->void($memo->journalEntry, $voidDate, "Void of credit memo {$memo->credit_memo_no}");
+            $this->reverseStockMovementsForCreditMemo($memo, $reversal);
 
             $memo->forceFill([
                 'status' => CreditMemoStatus::Void,
@@ -357,14 +360,13 @@ class CreditMemoPoster
         $byPair = [];
 
         foreach ($memo->lines as $line) {
-            $item = $line->item;
-            if (! $item?->track_inventory) {
-                continue;
-            }
-            if ((float) $line->quantity <= 0) {
+            if (! $line->return_to_stock) {
                 continue;
             }
 
+            $cost = CreditMemoReturns::cost($memo, $line, $memo->sourceInvoice);
+            $warehouse = WarehouseAccess::resolve($memo->company_id, $line->warehouse_id, 'receive');
+            $item = $line->item;
             $cogsAccountId = (int) ($item->cogs_account_id ?? $memo->company->default_cogs_account_id ?? 0);
             $invAccountId = (int) ($item->inventory_asset_account_id ?? $memo->company->default_inventory_asset_account_id ?? 0);
 
@@ -372,7 +374,7 @@ class CreditMemoPoster
                 throw new RuntimeException("Item '{$item->name}' is tracked but missing COGS or Inventory account configuration.");
             }
 
-            $unitCostCents = (int) ($item->unit_cost_cents_cached ?? 0);
+            $unitCostCents = (int) round($cost / (float) $line->quantity);
 
             $ctx = MovementContext::for(
                 $memo->credit_memo_date,
@@ -381,11 +383,12 @@ class CreditMemoPoster
                 $line->id,
                 $entry->id,
                 "Credit memo {$memo->credit_memo_no}",
+                warehouseId: $warehouse->id,
+                totalCostCents: $cost,
             );
 
             $costing->recordReceipt($item, (string) $line->quantity, $unitCostCents, $ctx);
 
-            $cost = (int) round($unitCostCents * (float) $line->quantity);
             if ($cost === 0) {
                 continue;
             }
@@ -429,18 +432,20 @@ class CreditMemoPoster
         return $order;
     }
 
-    protected function reverseStockMovementsForCreditMemo(CreditMemo $memo, JournalEntry $entry): void
+    protected function reverseStockMovementsForCreditMemo(CreditMemo $memo, JournalEntry $reversal): void
     {
         $costing = $this->costingFactory->for($memo->company);
 
         $movements = StockMovement::query()
-            ->where('journal_entry_id', $entry->id)
+            ->where('company_id', $memo->company_id)
+            ->where('journal_entry_id', $memo->journal_entry_id)
             ->whereNull('reversal_of_movement_id')
             ->orderByDesc('id')
             ->get();
 
         foreach ($movements as $movement) {
-            $costing->reverse($movement);
+            WarehouseAccess::resolve($memo->company_id, $movement->warehouse_id, 'issue');
+            $costing->reverse($movement, MovementContext::for($reversal->entry_date, journalEntryId: $reversal->id));
         }
     }
 

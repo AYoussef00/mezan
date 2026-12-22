@@ -252,7 +252,8 @@ class VatReturnCalculator
                 $coded -= intdiv($discount * $coded, $all);
             }
 
-            $total += $occurrences * $sign * $this->toHome($document, $coded);
+            $documentSign = $document instanceof SalesReceipt ? $document->sign() : 1;
+            $total += $occurrences * $sign * $documentSign * $this->toHome($document, $coded);
         }
 
         return $total;

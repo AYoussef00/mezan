@@ -6,6 +6,7 @@ use App\Enums\AuditAction;
 use App\Enums\StockAdjustmentReason;
 use App\Exceptions\Posting\AlreadyPostedException;
 use App\Exceptions\Posting\PeriodLockedException;
+use App\Exceptions\Posting\PostingValidationException;
 use App\Models\Account;
 use App\Models\Company;
 use App\Models\Item;
@@ -17,8 +18,9 @@ use App\Services\Audit\AccountingAuditRecorder;
 use App\Services\Audit\AuditMute;
 use App\Services\Inventory\InventoryCostingFactory;
 use App\Services\Inventory\MovementContext;
+use App\Services\Inventory\StockAdjustmentAccess;
+use App\Services\Inventory\WarehouseAccess;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
@@ -51,6 +53,7 @@ class StockAdjustmentPoster
         return DB::transaction(fn () => AuditMute::silence(function () use ($adjustment) {
             PostingGuard::lockDraft($adjustment);
             $adjustment->load('lines.item', 'company');
+            StockAdjustmentAccess::authorize($adjustment);
 
             if ($adjustment->journal_entry_id) {
                 throw AlreadyPostedException::for((int) $adjustment->journal_entry_id);
@@ -68,8 +71,15 @@ class StockAdjustmentPoster
             }
 
             foreach ($adjustment->lines as $line) {
+                if (! $line->item || (int) $line->item->company_id !== (int) $adjustment->company_id) {
+                    throw new RuntimeException('Invalid stock adjustment item.');
+                }
                 if (! $line->item->track_inventory) {
                     throw new RuntimeException("Item '{$line->item->name}' is not tracked as inventory.");
+                }
+                if ($line->warehouse_id === null) {
+                    // Legacy opening stock writers omit the site in single-warehouse companies.
+                    $line->update(['warehouse_id' => WarehouseAccess::main($adjustment->company_id)->id]);
                 }
             }
 
@@ -83,24 +93,25 @@ class StockAdjustmentPoster
                 'source_id' => $adjustment->id,
             ]);
 
-            // Per (inventory_asset, counter) pair, accumulate the net DR/CR cents.
-            // We later flip the DR/CR roles based on the sign of the net movement.
+            // Keep gains and losses separate: equal-value variances on different
+            // items must not cancel into a journal with no lines.
             $byPair = [];
-            $ctx = static fn (int $lineId) => MovementContext::for(
-                $adjustment->adjustment_date,
-                StockAdjustment::class,
-                $adjustment->id,
-                $lineId,
-                $entry->id,
-                $adjustment->notes,
-            );
 
             foreach ($adjustment->lines as $line) {
                 $item = $line->item;
-                $qty = (float) $line->qty_change;
+                $sign = bccomp($line->qty_change, '0', 4);
+                $ctx = MovementContext::for(
+                    $adjustment->adjustment_date,
+                    StockAdjustment::class,
+                    $adjustment->id,
+                    $line->id,
+                    $entry->id,
+                    $adjustment->notes,
+                    warehouseId: $line->warehouse_id,
+                );
                 $assetAccountId = $this->resolveInventoryAsset($item, $adjustment);
                 $counterAccountId = $this->resolveCounterAccount($item, $adjustment);
-                $key = $assetAccountId.':'.$counterAccountId.':'.($line->class_id ?? '').':'.($line->location_id ?? '');
+                $key = implode(':', [$assetAccountId, $counterAccountId, $line->class_id, $line->location_id, $sign]);
 
                 $byPair[$key] ??= [
                     'asset' => $assetAccountId,
@@ -110,11 +121,11 @@ class StockAdjustmentPoster
                     'net_cost_cents' => 0,
                 ];
 
-                if ($qty > 0) {
-                    $costing->recordReceipt($item, (string) $line->qty_change, (int) $line->unit_cost_cents, $ctx($line->id));
-                    $byPair[$key]['net_cost_cents'] += (int) round($qty * (int) $line->unit_cost_cents);
-                } elseif ($qty < 0) {
-                    $result = $costing->recordIssue($item, (string) abs($qty), $ctx($line->id));
+                if ($sign > 0) {
+                    $movement = $costing->recordReceipt($item, $line->qty_change, (int) $line->unit_cost_cents, $ctx);
+                    $byPair[$key]['net_cost_cents'] += (int) $movement->total_cost_cents;
+                } elseif ($sign < 0) {
+                    $result = $costing->recordIssue($item, ltrim($line->qty_change, '-'), $ctx);
                     $byPair[$key]['net_cost_cents'] -= (int) $result['cost_cents'];
                 }
             }
@@ -152,6 +163,10 @@ class StockAdjustmentPoster
 
             $entry->refresh();
 
+            if ($order === 0) {
+                throw new PostingValidationException(__('stock_counts.zero_value'));
+            }
+
             if (! $entry->isBalanced()) {
                 throw new RuntimeException('Stock adjustment journal entry is unbalanced.');
             }
@@ -168,7 +183,7 @@ class StockAdjustmentPoster
             $adjustment->forceFill([
                 'journal_entry_id' => $entry->id,
                 'posted_at' => now(),
-                'posted_by_user_id' => Auth::id(),
+                'posted_by_user_id' => StockAdjustmentAccess::actor($adjustment->company)?->id,
             ])->save();
 
             $entry = $entry->fresh();
@@ -194,7 +209,9 @@ class StockAdjustmentPoster
     public function void(StockAdjustment $adjustment, ?CarbonImmutable $voidDate = null): void
     {
         DB::transaction(fn () => AuditMute::silence(function () use ($adjustment, $voidDate) {
-            $adjustment->loadMissing('journalEntry');
+            PostingGuard::lock($adjustment);
+            $adjustment->load('journalEntry', 'lines', 'company');
+            StockAdjustmentAccess::authorize($adjustment);
 
             if (! $adjustment->journal_entry_id) {
                 throw new RuntimeException('Stock adjustment is not posted.');
@@ -213,28 +230,26 @@ class StockAdjustmentPoster
                 ->orderByDesc('id')
                 ->get();
 
-            $reverseCtx = MovementContext::for(
-                $voidDate ?? now(),
-                StockAdjustment::class,
-                $adjustment->id,
-                null,
-                null,
-                "Void of adjustment {$adjustment->adjustment_no}",
-            );
-
-            foreach ($movements as $movement) {
-                $costing->reverse($movement, $reverseCtx);
-            }
-
-            $this->journalPoster->void(
+            $reversal = $this->journalPoster->void(
                 $adjustment->journalEntry,
                 $voidDate,
                 "Void of stock adjustment {$adjustment->adjustment_no}",
             );
 
+            foreach ($movements as $movement) {
+                $costing->reverse($movement, MovementContext::for(
+                    $reversal->entry_date,
+                    StockAdjustment::class,
+                    $adjustment->id,
+                    journalEntryId: $reversal->id,
+                    notes: "Void of adjustment {$adjustment->adjustment_no}",
+                    warehouseId: $movement->warehouse_id ?? WarehouseAccess::main($adjustment->company_id)->id,
+                ));
+            }
+
             $adjustment->forceFill([
                 'voided_at' => now(),
-                'voided_by_user_id' => Auth::id(),
+                'voided_by_user_id' => StockAdjustmentAccess::actor($adjustment->company)?->id,
             ])->save();
         }));
     }
@@ -243,7 +258,9 @@ class StockAdjustmentPoster
     {
         $last = StockAdjustment::withoutGlobalScopes()
             ->where('company_id', $company->id)
+            ->where('adjustment_no', 'like', 'ADJ-%')
             ->orderByDesc('id')
+            ->lockForUpdate()
             ->first();
 
         $next = 1;

@@ -32,4 +32,12 @@ return [
     */
     'google_analytics_id' => env('GOOGLE_ANALYTICS_ID', ''),
     'google_tag_manager_id' => env('GOOGLE_TAG_MANAGER_ID', ''),
+
+    /*
+    | Google Ads conversion tracking for the campaign pages: the account tag
+    | (AW-XXXXXXXXX) and the label of the "lead" conversion action.
+    | Ignored when GTM is set; configure the conversion inside GTM instead.
+    */
+    'google_ads_id' => env('GOOGLE_ADS_ID', ''),
+    'google_ads_lead_label' => env('GOOGLE_ADS_LEAD_LABEL', ''),
 ];

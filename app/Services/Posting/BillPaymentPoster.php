@@ -43,6 +43,7 @@ class BillPaymentPoster
         protected AccountingAuditRecorder $auditRecorder,
         protected ControlAccountResolver $controlAccounts,
         protected ExchangeRateService $exchangeRates,
+        protected BillReconciler $billReconciler,
     ) {}
 
     public function post(BillPayment $payment): JournalEntry
@@ -377,7 +378,7 @@ class BillPaymentPoster
     public function void(BillPayment $payment, ?CarbonImmutable $voidDate = null): void
     {
         DB::transaction(fn () => AuditMute::silence(function () use ($payment, $voidDate) {
-            $payment->loadMissing('journalEntry', 'applications.bill');
+            PostingGuard::lock($payment);
 
             if (! $payment->journal_entry_id) {
                 throw new RuntimeException('Payment is not posted.');
@@ -386,6 +387,11 @@ class BillPaymentPoster
             if ($payment->status === BillPaymentStatus::Void) {
                 throw new RuntimeException('Payment is already voided.');
             }
+
+            $bills = Bill::query()->where('company_id', $payment->company_id)
+                ->whereIn('id', $payment->applications()->select('bill_id'))
+                ->orderBy('id')->lockForUpdate()->get();
+            $payment->load('journalEntry', 'applications', 'company', 'contact');
 
             $this->journalPoster->void($payment->journalEntry, $voidDate, "Void of payment {$payment->payment_no}");
 
@@ -398,10 +404,12 @@ class BillPaymentPoster
                 'voided_by_user_id' => Auth::id(),
             ])->save();
 
-            foreach ($payment->applications as $app) {
-                if ($app->bill) {
-                    $this->recomputeBillPaidFromAllPayments($app->bill);
-                }
+            foreach ($bills as $bill) {
+                $this->recomputeBillPaidFromAllPayments($bill);
+            }
+
+            if ($payment->payment_type === BillType::Vendor && $payment->amount_cents > $payment->applications->sum('amount_cents')) {
+                $this->billReconciler->releaseExcessReconciliation($payment->company, (int) $payment->contact_id);
             }
 
             $payment->contact->recomputeApBalance();

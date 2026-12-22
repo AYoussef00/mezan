@@ -2,16 +2,19 @@
 
 namespace App\Services\Migration\Importers;
 
+use App\Actions\Inventory\SaveItemCodes;
 use App\Enums\ItemType;
 use App\Models\Account;
 use App\Models\Company;
 use App\Models\Item;
+use App\Models\ItemBarcode;
 use App\Models\ItemCategory;
 use App\Models\TaxCode;
 use App\Services\Migration\Csv\CsvParser;
 use App\Services\Migration\ImportContext;
 use App\Services\Migration\ImportResult;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Throwable;
 
 class ItemsImporter implements CompanyCsvImporter, Importer
@@ -25,6 +28,7 @@ class ItemsImporter implements CompanyCsvImporter, Importer
             'is_inventory', 'income_account_code', 'expense_account_code',
             'inventory_asset_account_code', 'cogs_account_code',
             'default_price', 'default_tax_code', 'reorder_point',
+            'unit', 'barcode', 'barcode_type',
         ];
     }
 
@@ -93,6 +97,7 @@ class ItemsImporter implements CompanyCsvImporter, Importer
         $validTypes = array_map(fn (ItemType $t) => $t->value, ItemType::cases());
 
         $runner = function () use ($rows, $company, &$errors, &$preview, &$createdIds, &$created, &$skipped, $dryRun, $accountByCode, $taxCodeByCode, &$seenSkus, &$categoryByName, $validTypes): void {
+            $codes = [];
             foreach ($rows as $i => $row) {
                 $rowNum = $i + 2;
                 $name = $row['name'];
@@ -105,7 +110,7 @@ class ItemsImporter implements CompanyCsvImporter, Importer
 
                 $sku = $row['sku'];
 
-                if ($sku && isset($seenSkus[$sku])) {
+                if ($sku !== null && isset($seenSkus[$sku])) {
                     $skipped++;
                     $preview[] = ['row' => $rowNum, 'sku' => $sku, 'name' => $name, 'action' => 'skip (exists)'];
 
@@ -114,11 +119,24 @@ class ItemsImporter implements CompanyCsvImporter, Importer
 
                 // From here the row will create; reserve its SKU so a later row
                 // reusing it (in this file) is skipped rather than duplicated.
-                if ($sku) {
+                if ($sku !== null) {
                     $seenSkus[$sku] = true;
                 }
 
                 $errorsBefore = count($errors);
+                $catalogue = ['base_unit' => $row['unit'], 'barcode' => $row['barcode'], 'barcode_type' => $row['barcode_type']];
+                try {
+                    validator($catalogue, SaveItemCodes::rules())->validate();
+                    if (($code = $row['barcode']) !== null) {
+                        SaveItemCodes::validateCode($code, $row['barcode_type']);
+                        if (isset($codes[$code]) || ItemBarcode::where('company_id', $company->id)->where('code', $code)->exists()) {
+                            $errors[] = ['row' => $rowNum, 'message' => __('inventory_barcodes.in_use')];
+                        }
+                        $codes[$code] = true;
+                    }
+                } catch (ValidationException $e) {
+                    $errors[] = ['row' => $rowNum, 'message' => $e->getMessage()];
+                }
                 $isInventory = CsvParser::parseBool($row['is_inventory']);
 
                 $type = $isInventory ? ItemType::Inventory : ItemType::Service;
@@ -180,7 +198,7 @@ class ItemsImporter implements CompanyCsvImporter, Importer
                     }
                 }
 
-                $preview[] = ['row' => $rowNum, 'sku' => $sku, 'name' => $name, 'action' => 'create'];
+                $preview[] = ['row' => $rowNum, 'sku' => $sku, 'name' => $name, 'unit' => $row['unit'], 'barcode' => $row['barcode'], 'action' => 'create'];
 
                 if ($dryRun || count($errors) > $errorsBefore) {
                     continue;
@@ -206,7 +224,9 @@ class ItemsImporter implements CompanyCsvImporter, Importer
                     'is_active' => true,
                 ]);
 
-                if ($sku) {
+                app(SaveItemCodes::class)->handle($item, $catalogue);
+
+                if ($sku !== null) {
                     $seenSkus[$sku] = $item->id;
                 }
 

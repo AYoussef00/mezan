@@ -2,10 +2,13 @@
 
 use App\Actions\Purchasing\SaveVendorCredit;
 use App\Enums\AccountType;
+use App\Enums\BillStatus;
+use App\Enums\BillType;
 use App\Exceptions\Posting\PeriodLockedException;
 use App\Livewire\Concerns\EditsDraftDocument;
 use App\Livewire\Concerns\GuardsEditLockedForm;
 use App\Livewire\Concerns\HandlesPeriodLockOverride;
+use App\Livewire\Concerns\InteractsWithPurchaseStock;
 use App\Models\Account;
 use App\Models\Bill;
 use App\Models\Classification;
@@ -34,6 +37,9 @@ new #[Title('Vendor credit')] class extends Component
     use EditsDraftDocument;
     use GuardsEditLockedForm;
     use HandlesPeriodLockOverride;
+    use InteractsWithPurchaseStock;
+
+    protected const WAREHOUSE_ABILITY = 'issue';
 
     public Company $company;
 
@@ -83,6 +89,9 @@ new #[Title('Vendor credit')] class extends Component
 
             $this->lines = $vendor_credit->lines->map(fn ($l) => [
                 'item_id' => $l->item_id,
+                'warehouse_id' => $l->warehouse_id,
+                'source_bill_line_id' => $l->source_bill_line_id,
+                'returns_stock' => $l->returns_stock,
                 'account_id' => $l->account_id,
                 'description' => $l->description ?? '',
                 'service_date' => $l->service_date?->toDateString() ?? '',
@@ -114,7 +123,9 @@ new #[Title('Vendor credit')] class extends Component
             return;
         }
 
-        $bill = Bill::where('company_id', $company->id)->with('lines')->find((int) request('bill'));
+        $bill = Bill::where('company_id', $company->id)->where('bill_type', BillType::Vendor)
+            ->whereIn('status', [BillStatus::Posted, BillStatus::Partial, BillStatus::Paid])
+            ->with('lines.item')->find((int) request('bill'));
 
         if (! $bill) {
             return;
@@ -125,6 +136,9 @@ new #[Title('Vendor credit')] class extends Component
 
         $lines = $bill->lines->map(fn ($l) => [
             'item_id' => $l->item_id,
+            'warehouse_id' => $l->warehouse_id,
+            'source_bill_line_id' => $l->id,
+            'returns_stock' => (bool) $l->item?->track_inventory,
             'account_id' => $l->account_id,
             'description' => $l->description ?? '',
             'service_date' => '',
@@ -152,6 +166,9 @@ new #[Title('Vendor credit')] class extends Component
     {
         return [
             'item_id' => null,
+            'warehouse_id' => null,
+            'source_bill_line_id' => null,
+            'returns_stock' => true,
             'account_id' => null,
             'description' => '',
             'service_date' => '',
@@ -193,6 +210,13 @@ new #[Title('Vendor credit')] class extends Component
         if (! str_ends_with($key, '.item_id')) {
             $i = (int) explode('.', $key)[0];
 
+            if (str_ends_with($key, '.returns_stock') && ! $value) {
+                $item = Item::find($this->lines[$i]['item_id']);
+                if ($item && $this->lines[$i]['account_id'] == ($item->inventory_asset_account_id ?? $this->company->default_inventory_asset_account_id)) {
+                    $this->lines[$i]['account_id'] = $item->expense_account_id ?? $item->cogs_account_id;
+                }
+            }
+
             if (str_ends_with($key, '.tax_code_ids')) {
                 $ids = array_slice(array_values(array_unique(array_filter(
                     array_map('intval', (array) $this->lines[$i]['tax_code_ids'])
@@ -214,6 +238,8 @@ new #[Title('Vendor credit')] class extends Component
         }
 
         $i = (int) explode('.', $key)[0];
+        $this->lines[$i]['warehouse_id'] = null;
+        $this->lines[$i]['returns_stock'] = true;
 
         if ($value) {
             $item = Item::find($value);
@@ -382,6 +408,9 @@ new #[Title('Vendor credit')] class extends Component
             'vendor_message' => ['nullable', 'string'],
             'lines' => ['array', 'min:1'],
             'lines.*.item_id' => ['nullable', 'integer', Rule::exists('items', 'id')->where('company_id', $companyId)],
+            'lines.*.warehouse_id' => ['nullable', 'integer', Rule::exists('warehouses', 'id')->where('company_id', $companyId)],
+            'lines.*.source_bill_line_id' => ['nullable', 'integer', 'min:1'],
+            'lines.*.returns_stock' => ['sometimes', 'boolean'],
             'lines.*.account_id' => ['required', 'integer', Rule::exists('accounts', 'id')->where('company_id', $companyId)],
             'lines.*.description' => ['nullable', 'string'],
             'lines.*.service_date' => ['nullable', 'date'],
@@ -402,6 +431,9 @@ new #[Title('Vendor credit')] class extends Component
             'vendor_message' => $validated['vendor_message'] ?: null,
             'lines' => array_map(fn (array $line): array => [
                 'item_id' => $line['item_id'] ?? null,
+                'warehouse_id' => ($line['warehouse_id'] ?? null) ?: null,
+                'source_bill_line_id' => $line['source_bill_line_id'] ?? null,
+                'returns_stock' => $line['returns_stock'] ?? true,
                 'account_id' => $line['account_id'],
                 'description' => $line['description'] ?? '',
                 'service_date' => ($line['service_date'] ?? '') ?: null,
@@ -439,7 +471,7 @@ new #[Title('Vendor credit')] class extends Component
     #[Computed]
     public function itemOptions()
     {
-        return Item::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'sku']);
+        return Item::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'sku', 'track_inventory']);
     }
 
     #[Computed]
@@ -570,6 +602,8 @@ new #[Title('Vendor credit')] class extends Component
         <flux:input wire:model="memo" :label="__('Memo')" />
         <flux:textarea wire:model="vendor_message" :label="__('Vendor message')" rows="2" />
 
+        <x-purchase-stock.scanner />
+
         <div class="overflow-x-auto rounded-lg border border-border">
             <table
                 class="w-full text-sm"
@@ -620,7 +654,16 @@ new #[Title('Vendor credit')] class extends Component
                         <tr wire:key="line-{{ $i }}" data-test="vendor-credit-line-row" class="block border-b border-border p-3 lg:table-row lg:border-0 lg:p-0">
                             <td class="block px-2 py-1 lg:table-cell lg:py-2">
                                 <span class="mb-1 block text-xs font-medium text-muted-foreground lg:hidden">{{ __('Item') }}</span>
-                                <x-line-item-combo :index="$i" :items="$this->itemOptions" />
+                                @if (!empty($line['source_bill_line_id']))
+                                    {{ data_get($this->itemOptions->firstWhere('id', $line['item_id']), 'name', '—') }}
+                                @else
+                                    <x-line-item-combo :index="$i" :items="$this->itemOptions" />
+                                @endif
+                                @if ($this->trackedPurchaseItems->has($line['item_id'] ?? null))
+                                    <x-purchase-stock.line :index="$i" :line="$line" :warehouses="$this->purchaseWarehouses" :credit="true" />
+                                @else
+                                    <flux:error name="lines.{{ $i }}.source_bill_line_id" />
+                                @endif
                             </td>
                             <td class="block px-2 py-1 lg:table-cell lg:py-2">
                                 <span class="mb-1 block text-xs font-medium text-muted-foreground lg:hidden">{{ __('Description') }}</span>

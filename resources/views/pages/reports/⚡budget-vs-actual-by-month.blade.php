@@ -23,7 +23,7 @@ new #[Title('Budget vs. Actual by Month')] class extends Component {
     public function mount(Company $company): void
     {
         $this->company = $company;
-        $this->budgetId ??= $this->budgets()->keys()->first();
+        $this->budgetId ??= $this->budgets->keys()->first();
     }
 
     /**
@@ -54,7 +54,7 @@ new #[Title('Budget vs. Actual by Month')] class extends Component {
     #[Computed]
     public function monthLabels(): array
     {
-        $budget = $this->budget();
+        $budget = $this->budget;
 
         if ($budget === null) {
             return [];
@@ -78,7 +78,7 @@ new #[Title('Budget vs. Actual by Month')] class extends Component {
     #[Computed]
     public function report(): array
     {
-        $budget = $this->budget();
+        $budget = $this->budget;
 
         $groups = [
             'income' => ['label' => __('Income'), 'rows' => []],
@@ -102,6 +102,12 @@ new #[Title('Budget vs. Actual by Month')] class extends Component {
             ->orderBy('code')
             ->get();
 
+        $actuals = [];
+        for ($index = 1; $index <= 12; $index++) {
+            $monthStart = $budget->monthStart($index);
+            $actuals[$index] = $calc->periodChangesByAccount($this->company, $monthStart, $monthStart->endOfMonth(), $classId, $locationId);
+        }
+
         foreach ($accounts as $account) {
             $bucket = IncomeStatementBucket::for($account);
 
@@ -115,8 +121,7 @@ new #[Title('Budget vs. Actual by Month')] class extends Component {
             $hasValue = false;
 
             for ($index = 1; $index <= 12; $index++) {
-                $monthStart = $budget->monthStart($index);
-                $actual = $calc->periodChange($account, $monthStart, $monthStart->endOfMonth(), $classId, $locationId, excludeClosing: true);
+                $actual = $actuals[$index][$account->id] ?? 0;
                 $budgetCents = $line !== null ? (int) $line->{"month_{$index}_cents"} : 0;
 
                 $value = match ($this->metric) {

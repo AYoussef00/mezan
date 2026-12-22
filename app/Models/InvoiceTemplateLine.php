@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 #[Fillable([
-    'invoice_template_id', 'company_id', 'item_id', 'account_id', 'description',
+    'invoice_template_id', 'company_id', 'item_id', 'warehouse_id', 'account_id', 'description',
     'quantity', 'unit_price_cents', 'line_discount_pct', 'line_markup_pct',
     'tax_code_id', 'secondary_tax_code_id', 'class_id', 'location_id', 'line_order',
 ])]
@@ -38,6 +38,12 @@ class InvoiceTemplateLine extends Model
     public function item(): BelongsTo
     {
         return $this->belongsTo(Item::class);
+    }
+
+    /** @return BelongsTo<Warehouse, $this> */
+    public function warehouse(): BelongsTo
+    {
+        return $this->belongsTo(Warehouse::class);
     }
 
     /**

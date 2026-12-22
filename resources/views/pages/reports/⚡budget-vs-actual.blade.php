@@ -32,7 +32,7 @@ new #[Title('Budget vs. Actual')] class extends Component {
         $this->company = $company;
         $this->initReportDateRange();
         $this->applyMemorized((int) request('memorized'));
-        $this->budgetId ??= $this->budgets()->keys()->first();
+        $this->budgetId ??= $this->budgets->keys()->first();
     }
 
     protected function reportKey(): string
@@ -73,6 +73,7 @@ new #[Title('Budget vs. Actual')] class extends Component {
         $locationId = $this->effectiveLocationId() ?? $budget?->location_id;
 
         $budgeted = $budget !== null ? $budget->budgetedCentsByAccount($start, $end) : [];
+        $actuals = $calc->periodChangesByAccount($this->company, $start, $end, $classId, $locationId);
 
         $accounts = Account::query()
             ->where('company_id', $this->company->id)
@@ -93,7 +94,7 @@ new #[Title('Budget vs. Actual')] class extends Component {
                 continue;
             }
 
-            $actual = $calc->periodChange($account, $start, $end, $classId, $locationId, excludeClosing: true);
+            $actual = $actuals[$account->id] ?? 0;
             $budgetCents = (int) ($budgeted[$account->id] ?? 0);
 
             if ($actual === 0 && $budgetCents === 0) {

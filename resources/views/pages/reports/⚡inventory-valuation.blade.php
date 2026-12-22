@@ -1,89 +1,50 @@
 <?php
 
 use App\Concerns\HasCustomReportHeader;
-use App\Models\Company;
-use App\Services\Reporting\CsvExporter;
-use App\Services\Reporting\InventoryReportBuilder;
-use Livewire\Attributes\Computed;
+use App\Services\Reporting\HasInventorySnapshot;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
 new #[Title('Inventory Valuation')] class extends Component {
-    use HasCustomReportHeader;
+    use HasCustomReportHeader, HasInventorySnapshot;
 
-    public Company $company;
-
-    public function mount(Company $company): void
+    protected function valuation(): bool
     {
-        $this->company = $company;
-    }
-
-    /**
-     * @return array{rows: \Illuminate\Support\Collection<int, array<string, mixed>>, total_value_cents: int}
-     */
-    #[Computed]
-    public function report(): array
-    {
-        return app(InventoryReportBuilder::class)->valuationSummary($this->company);
-    }
-
-    public function exportCsv()
-    {
-        $rows = collect($this->report['rows'])->map(fn (array $r): array => [
-            $r['sku'] ?? '',
-            $r['name'],
-            rtrim(rtrim(number_format($r['qty'], 4, '.', ''), '0'), '.'),
-            CsvExporter::cents($r['avg_cost_cents']),
-            CsvExporter::cents($r['value_cents']),
-        ]);
-        $rows->push(['', 'Total', '', '', CsvExporter::cents($this->report['total_value_cents'])]);
-
-        return app(CsvExporter::class)->stream('inventory-valuation.csv', ['SKU', 'Item', 'Qty', 'Avg cost', 'Value'], $rows);
+        return true;
     }
 }; ?>
 
-<section class="w-full">
+<section class="w-full space-y-5">
+    @php($report = $this->report)
     <x-reports.control-bar
-        :title="$this->effectiveTitle(__('Inventory Valuation'))"
-        :subtitle="__('Current inventory value using the company costing method.')"
+        :title="$this->effectiveTitle(__('inventory_reports.valuation_title'))"
+        :subtitle="__('inventory_reports.valuation_intro', ['method' => __('inventory_reports.'.($company->costing_method?->value ?? 'weighted_average')), 'currency' => $company->currency_code])"
         mode="none"
         :exports="['csv']"
-        :exports-disabled="$this->report['rows']->isEmpty()"
+        :exports-disabled="! $report['item_count'] && $report['transit']->isEmpty()"
         :title-editable="true"
     />
+    @include('pages.reports.inventory-snapshot', ['report' => $report, 'valuation' => true, 'dashboard' => false])
 
-    <div class="overflow-x-auto rounded-lg border border-border">
-        <table class="w-full text-sm">
-            <thead class="bg-muted">
-                <tr>
-                    <th class="px-4 py-2 text-left">{{ __('SKU') }}</th>
-                    <th class="px-4 py-2 text-left">{{ __('Item') }}</th>
-                    <th class="px-4 py-2 text-right">{{ __('Qty') }}</th>
-                    <th class="px-4 py-2 text-right">{{ __('Avg cost') }}</th>
-                    <th class="px-4 py-2 text-right">{{ __('Value') }}</th>
-                </tr>
-            </thead>
-            <tbody class="divide-y divide-border">
-                @forelse ($this->report['rows'] as $row)
-                    <tr data-test="valuation-row">
-                        <td class="px-4 py-2 font-mono">{{ $row['sku'] }}</td>
-                        <td class="px-4 py-2">{{ $row['name'] }}</td>
-                        <td class="px-4 py-2 text-right font-mono">{{ rtrim(rtrim(number_format($row['qty'], 4), '0'), '.') }}</td>
-                        <td class="px-4 py-2 text-right font-mono">{{ number_format($row['avg_cost_cents'] / 100, 2) }}</td>
-                        <td class="px-4 py-2 text-right font-mono">{{ number_format($row['value_cents'] / 100, 2) }}</td>
-                    </tr>
-                @empty
-                    <tr><td colspan="5" class="px-4 py-6 text-center text-muted-foreground">{{ __('No inventory items.') }}</td></tr>
-                @endforelse
-            </tbody>
-            @if ($this->report['rows']->isNotEmpty())
-                <tfoot class="bg-muted">
-                    <tr>
-                        <td class="px-4 py-3 font-semibold" colspan="4">{{ __('Total inventory value') }}</td>
-                        <td class="px-4 py-3 text-right font-mono font-semibold" data-test="valuation-total">{{ number_format($this->report['total_value_cents'] / 100, 2) }}</td>
-                    </tr>
-                </tfoot>
-            @endif
-        </table>
-    </div>
+    @if ($report['ledger_cents'] !== null)
+        <section class="space-y-3 rounded-xl border border-border p-4" data-test="inventory-reconciliation">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <flux:heading size="lg">{{ __('inventory_reports.reconciliation') }}</flux:heading>
+                <flux:badge :color="$report['difference_cents'] === 0 ? 'green' : 'amber'">
+                    {{ __('inventory_reports.'.($report['difference_cents'] === 0 ? 'matched' : 'review')) }}
+                </flux:badge>
+            </div>
+            <dl class="grid gap-4 sm:grid-cols-3">
+                @foreach (['ledger' => 'ledger', 'total_value' => 'total', 'difference' => 'difference'] as $field => $label)
+                    <div>
+                        <dt class="text-sm text-muted-foreground">{{ __('inventory_reports.'.$label) }}</dt>
+                        <dd class="mt-1 text-lg font-semibold tabular-nums"><bdi dir="ltr">{{ number_format($report[$field.'_cents'] / 100, 2) }}</bdi></dd>
+                    </div>
+                @endforeach
+            </dl>
+            <flux:text>{{ __('inventory_reports.reconcile_note') }}</flux:text>
+        </section>
+    @elseif ($report['can_cost'])
+        <flux:text>{{ __('inventory_reports.full_scope') }}</flux:text>
+    @endif
 </section>

@@ -3,6 +3,7 @@
 namespace App\Actions\Sales;
 
 use App\Enums\InvoiceStatus;
+use App\Exceptions\Posting\PostingValidationException;
 use App\Models\Company;
 use App\Models\Contact;
 use App\Models\Invoice;
@@ -55,11 +56,19 @@ final class SaveInvoice
     public function handle(array $data, ?Invoice $invoice = null): Invoice
     {
         return DB::transaction(function () use ($data, $invoice): Invoice {
-            if ($invoice?->exists) {
+            $editing = (bool) $invoice?->exists;
+            if ($editing) {
                 PostingGuard::lockDraft($invoice);
             }
 
             $company = app('current_company');
+            $previous = [];
+            $linked = [];
+            if ($invoice?->sales_order_id) {
+                SalesOrderReservations::lock($company->id, $invoice->sales_order_id);
+                $previous = $invoice->lines()->get()->all();
+                $linked = collect($previous)->whereNotNull('sales_order_line_id')->keyBy('sales_order_line_id')->all();
+            }
             $invoiceDate = CarbonImmutable::parse($data['invoice_date']);
             $dueDate = $this->resolveDueDate($data, $invoiceDate);
 
@@ -106,6 +115,17 @@ final class SaveInvoice
             $invoice->lines()->delete();
 
             foreach (array_values($data['lines']) as $index => $line) {
+                // Older API clients don't echo fulfillment metadata on draft edits.
+                if (isset($previous[$index]) && ! array_key_exists('sales_order_line_id', $line)) {
+                    $line['sales_order_line_id'] = $previous[$index]->sales_order_line_id;
+                }
+                if ($editing && isset($line['sales_order_line_id'])) {
+                    $original = $linked[$line['sales_order_line_id']] ?? null;
+                    if (! $original) {
+                        throw new PostingValidationException(__('sales_stock.invalid_order'));
+                    }
+                    $line['warehouse_id'] ??= $original->warehouse_id;
+                }
                 $taxCode = isset($line['tax_code_id'])
                     ? TaxCode::withoutGlobalScopes()->where('company_id', $company->id)->find($line['tax_code_id'])
                     : null;
@@ -138,6 +158,7 @@ final class SaveInvoice
                     'line_markup_pct' => $line['line_markup_pct'] ?? null,
                     'account_id' => $line['account_id'],
                     'item_id' => $line['item_id'] ?? null,
+                    'warehouse_id' => SalesLineWarehouse::resolve($company->id, $line),
                     'sales_order_line_id' => $line['sales_order_line_id'] ?? null,
                     'tax_code_id' => $taxCode?->id,
                     'secondary_tax_code_id' => $secondaryTaxCode?->id,
@@ -152,6 +173,7 @@ final class SaveInvoice
             }
 
             $invoice->refresh();
+            SalesOrderReservations::validateInvoice($invoice);
 
             // Document-level discount: a percent of the pre-discount subtotal, or a
             // fixed amount. Clamped to the subtotal so it can never invert the total.

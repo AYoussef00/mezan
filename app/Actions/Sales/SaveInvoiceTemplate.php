@@ -3,6 +3,7 @@
 namespace App\Actions\Sales;
 
 use App\Models\InvoiceTemplate;
+use App\Services\Recurring\TemplateWarehouses;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -14,7 +15,7 @@ use Illuminate\Support\Facades\DB;
  *   name:      string
  *   is_active: ?bool
  *   lines: array<int, array{
- *     item_id: ?int, account_id: ?int, description: ?string,
+ *     item_id: ?int, warehouse_id?: ?int, account_id: ?int, description: ?string,
  *     quantity: string|int|float, unit_price_cents: int,
  *     line_discount_pct: ?(string|float), line_markup_pct: ?(string|float),
  *     tax_code_id: ?int, secondary_tax_code_id: ?int, class_id: ?int, location_id: ?int
@@ -28,6 +29,9 @@ final class SaveInvoiceTemplate
     public function handle(array $data, ?InvoiceTemplate $template = null): InvoiceTemplate
     {
         return DB::transaction(function () use ($data, $template): InvoiceTemplate {
+            $companyId = app('current_company')->id;
+            abort_if($template?->exists && $template->company_id !== $companyId, 403);
+            $warehouses = TemplateWarehouses::resolve($companyId, $data['lines'], 'issue');
             $header = [
                 'name' => $data['name'],
                 'is_active' => $data['is_active'] ?? true,
@@ -45,6 +49,7 @@ final class SaveInvoiceTemplate
                 $template->lines()->create([
                     'company_id' => $template->company_id,
                     'item_id' => $line['item_id'] ?? null,
+                    'warehouse_id' => $warehouses[$index] ?? null,
                     'account_id' => $line['account_id'] ?? null,
                     'description' => $line['description'] ?? null,
                     'quantity' => $line['quantity'],

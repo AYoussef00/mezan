@@ -137,16 +137,24 @@ class CheckLedgerIntegrity extends Command
             $issues[] = 'Audit hash chain failed verification (run `audit:verify '.$companyId.' --full` for detail).';
         }
 
-        // 2. Double-entry balance across all posted lines.
-        $net = (int) DB::table('journal_lines')
-            ->join('journal_entries', 'journal_lines.journal_entry_id', '=', 'journal_entries.id')
-            ->where('journal_entries.company_id', $companyId)
-            ->where('journal_entries.is_posted', true)
-            ->selectRaw('COALESCE(SUM(journal_lines.debit_cents - journal_lines.credit_cents), 0) as net')
-            ->value('net');
+        // Equal and opposite errors in two journals can cancel at company level.
+        // Include missing lines and stale denormalized dates/statuses used by reports.
+        $entries = DB::table('journal_entries as e')
+            ->leftJoin('journal_lines as l', 'e.id', '=', 'l.journal_entry_id')
+            ->where('e.company_id', $companyId)->where('e.is_posted', true)
+            ->groupBy('e.id')
+            ->selectRaw('e.id, COUNT(l.id) AS line_count, COALESCE(SUM(l.debit_cents - l.credit_cents), 0) AS net')
+            ->selectRaw('SUM(CASE WHEN l.is_posted = 1 AND l.entry_date = e.entry_date THEN 0 ELSE 1 END) AS stale');
+        $summary = DB::query()->fromSub($entries, 'checks')
+            ->selectRaw('SUM(net) AS net, SUM(CASE WHEN net <> 0 OR line_count < 2 THEN 1 ELSE 0 END) AS invalid')
+            ->selectRaw('SUM(CASE WHEN line_count > 0 AND stale > 0 THEN 1 ELSE 0 END) AS drift')
+            ->first();
 
-        if ($net !== 0) {
-            $issues[] = "General ledger is out of balance by {$net} cents (posted debits minus credits should be zero).";
+        if ((int) $summary->invalid !== 0) {
+            $issues[] = "General ledger is out of balance by {$summary->net} cents; {$summary->invalid} posted entries are incomplete or unbalanced.";
+        }
+        if ((int) $summary->drift !== 0) {
+            $issues[] = "{$summary->drift} posted entries have inconsistent line dates or posting flags.";
         }
 
         // 3. Account-balance cache drift.

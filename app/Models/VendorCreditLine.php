@@ -7,7 +7,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 #[Fillable([
-    'vendor_credit_id', 'item_id', 'account_id', 'description', 'service_date',
+    'vendor_credit_id', 'item_id', 'warehouse_id', 'returns_stock', 'source_bill_line_id',
+    'account_id', 'description', 'service_date',
     'quantity', 'unit_price_cents', 'line_discount_cents', 'line_discount_pct', 'tax_code_id', 'secondary_tax_code_id', 'secondary_tax_cents',
     'line_subtotal_cents', 'line_tax_cents', 'line_total_cents', 'line_order',
     'class_id', 'location_id', 'fund_id',
@@ -36,6 +37,23 @@ class VendorCreditLine extends Model
     public function item(): BelongsTo
     {
         return $this->belongsTo(Item::class);
+    }
+
+    /** @return BelongsTo<Warehouse, $this> */
+    public function warehouse(): BelongsTo
+    {
+        return $this->belongsTo(Warehouse::class);
+    }
+
+    /** @return BelongsTo<BillLine, $this> */
+    public function sourceBillLine(): BelongsTo
+    {
+        return $this->belongsTo(BillLine::class, 'source_bill_line_id');
+    }
+
+    public function isStockReturn(): bool
+    {
+        return $this->returns_stock && $this->item?->track_inventory;
     }
 
     /**
@@ -76,6 +94,7 @@ class VendorCreditLine extends Model
     protected function casts(): array
     {
         return [
+            'returns_stock' => 'boolean',
             'service_date' => 'date:Y-m-d',
             'quantity' => 'decimal:4',
             'unit_price_cents' => 'integer',

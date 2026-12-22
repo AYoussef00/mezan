@@ -3,6 +3,7 @@
 use App\Actions\MasterData\SaveItem;
 use App\Enums\AccountSubtype;
 use App\Enums\ItemType;
+use App\Enums\Section;
 use App\Livewire\Concerns\HoldsEditLock;
 use App\Livewire\Concerns\ImportsCsvList;
 use App\Models\Account;
@@ -11,6 +12,8 @@ use App\Models\Item;
 use App\Models\ItemCategory;
 use App\Models\TaxCode;
 use App\Rules\MoneyString;
+use App\Services\Inventory\ItemCatalogue;
+use App\Services\Inventory\StockAdjustmentAccess;
 use App\Services\Migration\Importers\CompanyCsvImporter;
 use App\Services\Migration\Importers\ItemsImporter;
 use App\Support\Money;
@@ -76,6 +79,14 @@ new #[Title('Items')] class extends Component {
 
     public string $f_sku = '';
 
+    public string $f_base_unit = '';
+
+    public string $f_barcode = '';
+
+    public string $f_barcode_type = '';
+
+    public ?int $f_opening_warehouse_id = null;
+
     public string $f_description = '';
 
     public string $f_type = 'service';
@@ -134,6 +145,9 @@ new #[Title('Items')] class extends Component {
         }
 
         $this->editingId = $i->id;
+        $this->resetValidation();
+        $this->reset(['f_barcode', 'f_barcode_type', 'f_opening_warehouse_id']);
+        $this->f_base_unit = $i->units->isEmpty() ? '' : $i->baseUnitName();
         $this->f_name = $i->name;
         $this->f_sku = $i->sku ?? '';
         $this->f_description = $i->description ?? '';
@@ -179,6 +193,9 @@ new #[Title('Items')] class extends Component {
         $rules = [
             'f_name' => ['required', 'string', 'max:255'],
             'f_sku' => ['nullable', 'string', 'max:100'],
+            'f_base_unit' => ['nullable', 'string', 'max:40'],
+            'f_barcode' => ['nullable', 'string', 'max:48'],
+            'f_barcode_type' => ['nullable', 'in:gtin,code128'],
             'f_description' => ['nullable', 'string'],
             'f_type' => ['required', Rule::enum(ItemType::class)],
             'f_item_category_id' => ['nullable', 'integer', Rule::exists('item_categories', 'id')->where('company_id', $companyId)],
@@ -194,7 +211,8 @@ new #[Title('Items')] class extends Component {
         if ($this->f_type === ItemType::Inventory->value) {
             $rules['f_inventory_asset_account_id'] = ['required', 'integer', Rule::exists('accounts', 'id')->where('company_id', $companyId)];
             $rules['f_cogs_account_id'] = ['required', 'integer', Rule::exists('accounts', 'id')->where('company_id', $companyId)];
-            $rules['f_opening_qty'] = ['nullable', 'numeric', 'min:0'];
+            $rules['f_opening_qty'] = ['nullable', 'numeric', 'min:0', 'decimal:0,4', 'max:9999999999.9999'];
+            $rules['f_opening_warehouse_id'] = ['nullable', 'integer', Rule::exists('warehouses', 'id')->where('company_id', $companyId)];
             $rules['f_opening_cost'] = ['nullable', 'string', new MoneyString];
         }
 
@@ -217,7 +235,10 @@ new #[Title('Items')] class extends Component {
 
         app(SaveItem::class)->handle([
             'name' => $validated['f_name'],
-            'sku' => $validated['f_sku'] ?: null,
+            'sku' => $validated['f_sku'] !== '' ? $validated['f_sku'] : null,
+            'base_unit' => trim($this->f_base_unit),
+            'barcode' => trim($this->f_barcode),
+            'barcode_type' => $this->f_barcode_type ?: null,
             'description' => $validated['f_description'] ?: null,
             'type' => $validated['f_type'],
             'item_category_id' => $validated['f_item_category_id'] ?: null,
@@ -230,7 +251,8 @@ new #[Title('Items')] class extends Component {
             'inventory_asset_account_id' => $tracksInventory ? $validated['f_inventory_asset_account_id'] : null,
             'cogs_account_id' => $tracksInventory ? $validated['f_cogs_account_id'] : null,
             'reorder_point' => $validated['f_reorder_point'] !== '' ? $validated['f_reorder_point'] : null,
-            'opening_qty' => $tracksInventory && $this->f_opening_qty !== '' ? (float) $this->f_opening_qty : 0.0,
+            'opening_qty' => $tracksInventory && $this->f_opening_qty !== '' ? $this->f_opening_qty : '0',
+            'opening_warehouse_id' => $this->f_opening_warehouse_id,
             'opening_cost_cents' => $this->f_opening_cost !== '' ? Money::fromString($this->f_opening_cost)->cents : 0,
             'components' => $this->f_type === ItemType::Bundle->value ? $this->f_components : [],
         ], $existingItem);
@@ -242,13 +264,20 @@ new #[Title('Items')] class extends Component {
     }
 
     #[Computed]
+    public function openingWarehouses()
+    {
+        return StockAdjustmentAccess::warehouses($this->company, 'approve');
+    }
+
+    #[Computed]
     public function items()
     {
-        return Item::query()
-            ->with('category')
+        return ItemCatalogue::query($this->company)
+            ->with(['category', 'units', 'barcodes' => fn ($q) => $q->where('is_active', true)])
             ->when($this->search !== '', fn ($q) => $q->where(function ($q) {
                 $q->where('name', 'like', '%'.$this->search.'%')
-                    ->orWhere('sku', 'like', '%'.$this->search.'%');
+                    ->orWhere('sku', 'like', '%'.$this->search.'%')
+                    ->orWhereHas('barcodes', fn ($codes) => $codes->where('code', 'like', '%'.$this->search.'%'));
             }))
             ->when(! $this->showInactive, fn ($q) => $q->where('is_active', true))
             ->orderBy('name')
@@ -343,7 +372,9 @@ new #[Title('Items')] class extends Component {
 
     private function resetForm(): void
     {
+        $this->resetValidation();
         $this->reset([
+            'f_base_unit', 'f_barcode', 'f_barcode_type', 'f_opening_warehouse_id',
             'editingId', 'f_name', 'f_sku', 'f_description', 'f_type', 'f_item_category_id',
             'f_income_account_id', 'f_expense_account_id', 'f_default_tax_code_ids', 'f_price',
             'f_inventory_asset_account_id', 'f_cogs_account_id',
@@ -355,9 +386,13 @@ new #[Title('Items')] class extends Component {
 
 <section class="w-full">
     @include('partials.settings-heading')
+    @php($showBarcodes = $company->usesInventory() && $company->sectionEnabled(Section::Inventory) && auth()->user()?->canAccessSection($company, Section::Inventory))
 
     <x-pages::settings.layout :heading="__('Items')" :subheading="__('Reusable products and services that prefill invoice lines.')" content-class="max-w-4xl">
-        <div class="mb-4 flex justify-end gap-2">
+        <div class="mb-4 flex flex-wrap justify-end gap-2">
+            @if ($showBarcodes)
+                <flux:button icon="printer" :href="route('inventory.barcodes.index', $company)" wire:navigate>{{ __('inventory_barcodes.title') }}</flux:button>
+            @endif
             <flux:button icon="arrow-up-tray" wire:click="openImport" data-test="import-items-button">{{ __('Import') }}</flux:button>
             <flux:button variant="primary" icon="plus" wire:click="openCreate" data-test="new-item-button">{{ __('New item') }}</flux:button>
         </div>
@@ -365,7 +400,7 @@ new #[Title('Items')] class extends Component {
         <div class="mb-4 flex flex-wrap items-center gap-4">
             <flux:input
                 wire:model.live.debounce.300ms="search"
-                placeholder="{{ __('Search name or SKU…') }}"
+                placeholder="{{ __('inventory_barcodes.search') }}"
                 icon="magnifying-glass"
                 class="max-w-md"
                 data-test="items-search"
@@ -390,20 +425,27 @@ new #[Title('Items')] class extends Component {
                         <tr data-test="item-row" class="@if(! $item->is_active) opacity-50 @endif">
                             <td class="px-4 py-2">
                                 {{ $item->name }}
-                                @if ($item->sku) <flux:text class="text-xs text-muted-foreground">{{ $item->sku }}</flux:text> @endif
+                                @if ($item->sku !== null) <flux:text class="text-xs text-muted-foreground">{{ $item->sku }}</flux:text> @endif
+                                @if ($item->barcodes->isNotEmpty())
+                                    <span dir="ltr" class="block font-mono text-xs text-muted-foreground">{{ $item->barcodes->first()->code }}{{ $item->barcodes->count() > 1 ? ' +'.($item->barcodes->count() - 1) : '' }}</span>
+                                @endif
                             </td>
                             <td class="px-4 py-2 text-muted-foreground">{{ $item->type->label() }}</td>
                             <td class="px-4 py-2 text-muted-foreground">{{ optional($item->category)->name ?? '—' }}</td>
                             <td class="px-4 py-2 text-right font-mono">{{ number_format($item->default_price_cents / 100, 2) }}</td>
                             <td class="px-4 py-2 text-right font-mono">
-                                @if ($item->track_inventory)
-                                    @php($qty = (float) $item->qty_on_hand_cached)
-                                    <span class="@if($item->isBelowReorderPoint()) text-amber-600 dark:text-amber-400 font-semibold @endif">{{ rtrim(rtrim(number_format($qty, 4, '.', ''), '0'), '.') }}</span>
+                                @if ($item->track_inventory && isset($item->visible_qty))
+                                    @php($qty = (float) $item->visible_qty)
+                                    <span class="@if($item->reorder_point !== null && $qty < $item->reorder_point) text-amber-600 dark:text-amber-400 font-semibold @endif">{{ rtrim(rtrim(number_format($qty, 4, '.', ''), '0'), '.') }}</span>
+                                    @if ($item->units->isNotEmpty()) <small>{{ $item->baseUnitName() }}</small> @endif
                                 @else
                                     <span class="text-muted-foreground">—</span>
                                 @endif
                             </td>
                             <td class="px-4 py-2 text-right">
+                                @if ($showBarcodes && $item->is_active)
+                                    <flux:button variant="ghost" size="sm" icon="printer" :aria-label="__('inventory_barcodes.title')" :href="route('inventory.barcodes.index', ['company' => $company, 'item' => $item->id])" wire:navigate />
+                                @endif
                                 <flux:button variant="ghost" size="sm" icon="pencil" wire:click="openEdit({{ $item->id }})" />
                             </td>
                         </tr>
@@ -433,10 +475,23 @@ new #[Title('Items')] class extends Component {
                 <x-edit-lock.keeper :config="$this->editLockKeeper" :token="$editLockToken" />
             @endif
             <flux:heading size="lg">{{ $editingId ? __('Edit item') : __('New item') }}</flux:heading>
+            @if ($errors->any())
+                <p role="alert" class="text-sm text-red-600">{{ $errors->first() }}</p>
+            @endif
 
             <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <flux:input wire:model="f_name" :label="__('Name')" required data-test="item-name" />
                 <flux:input wire:model="f_sku" :label="__('SKU')" />
+            </div>
+
+            <div class="grid gap-3 sm:grid-cols-3">
+                <flux:input wire:model="f_base_unit" :label="__('inventory_barcodes.base')" placeholder="each" maxlength="40" />
+                <flux:input wire:model="f_barcode" :label="__('inventory_barcodes.add_code')" dir="ltr" maxlength="48" />
+                <flux:select wire:model="f_barcode_type" :label="__('inventory_barcodes.type')">
+                    <option value="">{{ __('inventory_barcodes.auto') }}</option>
+                    <option value="gtin">GTIN</option>
+                    <option value="code128">Code 128</option>
+                </flux:select>
             </div>
 
             <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -520,6 +575,12 @@ new #[Title('Items')] class extends Component {
                     <flux:input wire:model="f_reorder_point" :label="__('Reorder point')" placeholder="0" />
 
                     @if (! $editingId || ! Item::find($editingId)?->track_inventory)
+                        <flux:select wire:model="f_opening_warehouse_id" :label="__('inventory_barcodes.warehouse')">
+                            <option value="">{{ __('inventory_barcodes.choose_site') }}</option>
+                            @foreach ($this->openingWarehouses as $site)
+                                <option value="{{ $site->id }}">{{ $site->code }} · {{ $site->name }}</option>
+                            @endforeach
+                        </flux:select>
                         <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
                             <flux:input wire:model="f_opening_qty" :label="__('Opening quantity')" placeholder="0" />
                             <flux:input wire:model="f_opening_cost" :label="__('Opening unit cost')" placeholder="0.00" />
@@ -576,7 +637,7 @@ new #[Title('Items')] class extends Component {
         :has-file="(bool) $importFile"
     >
         <x-slot:help>
-            <p>{{ __('Columns: sku, name, description, type, item_category, is_inventory, income_account_code, expense_account_code, inventory_asset_account_code, cogs_account_code, default_price, default_tax_code, reorder_point.') }}</p>
+            <p>{{ __('Columns: sku, name, description, type, item_category, is_inventory, income_account_code, expense_account_code, inventory_asset_account_code, cogs_account_code, default_price, default_tax_code, reorder_point.') }} {{ __('inventory_barcodes.item_columns') }}</p>
             <p class="mt-2">{{ __('Account columns reference your Chart of Accounts by code; default_tax_code references a tax code by its code. "type" is one of service, non_inventory, other_charge, inventory, bundle (left blank, it follows is_inventory). A new item_category is created automatically if it doesn\'t exist yet.') }}</p>
         </x-slot:help>
     </x-csv-import-modal>

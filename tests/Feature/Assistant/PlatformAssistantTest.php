@@ -82,7 +82,8 @@ it('explains a quote and the financial statements as numbered steps', function (
         ->set('draft', 'ازاي اعمل عرض سعر؟')
         ->call('send')
         ->call('reply')
-        ->assertSee('1. افتح «مبيعات»')
+        ->assertSee('<ol>', false)
+        ->assertSee('<li>افتح «مبيعات»', false)
         ->assertSee('عروض الأسعار');
 
     Livewire::test('platform-assistant')
@@ -118,7 +119,7 @@ it('answers a greeting like a person when no AI key is configured', function () 
         ->set('draft', 'how are you?')
         ->call('send')
         ->call('reply')
-        ->assertSee("I'm good")
+        ->assertSee("I'm good", false)
         ->assertDontSee('I can help you move around');
 });
 

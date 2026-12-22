@@ -1,10 +1,12 @@
 <?php
 
 use App\Actions\Sales\SaveCreditMemo;
+use App\Enums\InvoiceStatus;
 use App\Exceptions\Posting\PeriodLockedException;
 use App\Livewire\Concerns\EditsDraftDocument;
 use App\Livewire\Concerns\GuardsEditLockedForm;
 use App\Livewire\Concerns\HandlesPeriodLockOverride;
+use App\Livewire\Concerns\SelectsSalesWarehouse;
 use App\Models\Account;
 use App\Models\Classification;
 use App\Models\Company;
@@ -35,6 +37,7 @@ new #[Title('Credit memo')] class extends Component
     use EditsDraftDocument;
     use GuardsEditLockedForm;
     use HandlesPeriodLockOverride;
+    use SelectsSalesWarehouse;
 
     public Company $company;
 
@@ -93,6 +96,11 @@ new #[Title('Credit memo')] class extends Component
         return $this->creditMemo;
     }
 
+    protected function warehouseAbility(): string
+    {
+        return 'receive';
+    }
+
     public function mount(Company $company, ?CreditMemo $credit_memo = null): void
     {
         $this->company = $company;
@@ -115,6 +123,9 @@ new #[Title('Credit memo')] class extends Component
 
             $this->lines = $credit_memo->lines->map(fn ($l) => [
                 'item_id' => $l->item_id,
+                'source_invoice_line_id' => $l->source_invoice_line_id,
+                'warehouse_id' => $l->warehouse_id,
+                'return_to_stock' => $l->return_to_stock,
                 'account_id' => $l->account_id,
                 'description' => $l->description ?? '',
                 'service_date' => $l->service_date?->toDateString() ?? '',
@@ -147,7 +158,8 @@ new #[Title('Credit memo')] class extends Component
         }
 
         $invoice = Invoice::where('company_id', $company->id)
-            ->with('lines')
+            ->whereNotIn('status', [InvoiceStatus::Draft->value, InvoiceStatus::Void->value])
+            ->with('lines.item')
             ->find((int) request('invoice'));
 
         if (! $invoice) {
@@ -160,6 +172,9 @@ new #[Title('Credit memo')] class extends Component
 
         $lines = $invoice->lines->map(fn ($l) => [
             'item_id' => $l->item_id,
+            'source_invoice_line_id' => $l->id,
+            'warehouse_id' => $l->warehouse_id,
+            'return_to_stock' => $l->item?->track_inventory && (float) $l->quantity > 0,
             'account_id' => $l->account_id,
             'description' => $l->description ?? '',
             'service_date' => $l->service_date?->toDateString() ?? '',
@@ -191,6 +206,9 @@ new #[Title('Credit memo')] class extends Component
     {
         return [
             'item_id' => null,
+            'source_invoice_line_id' => null,
+            'warehouse_id' => null,
+            'return_to_stock' => false,
             'account_id' => null,
             'description' => '',
             'service_date' => '',
@@ -256,6 +274,9 @@ new #[Title('Credit memo')] class extends Component
 
         $i = (int) explode('.', $key)[0];
         $itemId = $value;
+        $this->lines[$i]['source_invoice_line_id'] = null;
+        $this->lines[$i]['return_to_stock'] = false;
+        $this->lines[$i]['warehouse_id'] = null;
 
         if ($itemId) {
             $item = Item::find($itemId);
@@ -423,6 +444,9 @@ new #[Title('Credit memo')] class extends Component
             'customer_message' => ['nullable', 'string'],
             'lines' => ['array', 'min:1'],
             'lines.*.item_id' => ['nullable', 'integer', Rule::exists('items', 'id')->where('company_id', $companyId)],
+            'lines.*.source_invoice_line_id' => ['nullable', 'integer', 'min:1'],
+            'lines.*.warehouse_id' => ['nullable', 'integer', Rule::exists('warehouses', 'id')->where('company_id', $companyId)],
+            'lines.*.return_to_stock' => ['sometimes', 'boolean'],
             'lines.*.account_id' => ['required', 'integer', Rule::exists('accounts', 'id')->where('company_id', $companyId)],
             'lines.*.description' => ['nullable', 'string'],
             'lines.*.service_date' => ['nullable', 'date'],
@@ -457,6 +481,9 @@ new #[Title('Credit memo')] class extends Component
             'customer_message' => $validated['customer_message'] ?: null,
             'lines' => collect($validated['lines'])->map(fn ($line) => [
                 'item_id' => $line['item_id'] ?? null,
+                'source_invoice_line_id' => $line['source_invoice_line_id'] ?? null,
+                'return_to_stock' => $line['return_to_stock'] ?? false,
+                'warehouse_id' => ! empty($line['return_to_stock']) ? $this->lineWarehouseId($line) : null,
                 'account_id' => $line['account_id'],
                 'description' => $line['description'] ?? '',
                 'service_date' => ($line['service_date'] ?? '') ?: null,
@@ -846,6 +873,18 @@ new #[Title('Credit memo')] class extends Component
                             <td class="block px-2 py-1 lg:table-cell lg:py-2">
                                 <span class="mb-1 block text-xs font-medium text-muted-foreground lg:hidden">{{ __('Description') }}</span>
                                 <flux:input wire:model="lines.{{ $i }}.description" />
+                                @if ($this->stockItemIds->contains($line['item_id'] ?? null))
+                                    @if (! empty($line['source_invoice_line_id']))
+                                        <div class="mt-2">
+                                            <flux:checkbox wire:model.live="lines.{{ $i }}.return_to_stock" :label="__('sales_stock.return_to_stock')" />
+                                        </div>
+                                    @endif
+                                    @if (! empty($line['return_to_stock']))
+                                        @include('pages.sales-stock.warehouse')
+                                    @else
+                                        <div class="mt-1 text-xs text-muted-foreground">{{ __('sales_stock.financial_only') }}</div>
+                                    @endif
+                                @endif
                             </td>
                             @if ($fieldVisibility['service_date_column'])
                                 <td class="block px-2 py-1 lg:table-cell lg:py-2">

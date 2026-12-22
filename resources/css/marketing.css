@@ -1,6 +1,7 @@
 @import 'tailwindcss';
 
 @source '../views/marketing';
+@source '../views/pages/auth/register.blade.php';
 @source '../js/marketing.js';
 
 @theme inline {
@@ -328,9 +329,823 @@
     color: var(--mezan-emerald);
 }
 
+/* Home header: promo bar (62px) + nav (64px) */
+@property --mezan-promo-angle {
+    syntax: '<angle>';
+    inherits: false;
+    initial-value: 0deg;
+}
+
+body {
+    --mezan-header-h: 64px;
+}
+
+body.mezan-promo-on {
+    --mezan-header-h: 126px;
+}
+
+html:has(body.mezan-promo-on) {
+    scroll-padding-top: 126px;
+}
+
+.mezan-promo {
+    height: 62px;
+}
+
+.mezan-promo__ring {
+    position: relative;
+    height: 100%;
+    padding: 2.5px;
+    background: conic-gradient(
+        from var(--mezan-promo-angle),
+        color-mix(in srgb, var(--mezan-emerald) 22%, transparent) 0 70%,
+        color-mix(in srgb, var(--mezan-amber) 35%, transparent) 80%,
+        var(--mezan-amber) 90%,
+        var(--mezan-gold) 93%,
+        color-mix(in srgb, var(--mezan-emerald) 22%, transparent) 97%
+    );
+    animation: mezan-promo-spin 3.2s linear infinite;
+}
+
+@keyframes mezan-promo-spin {
+    to {
+        --mezan-promo-angle: 360deg;
+    }
+}
+
+.mezan-promo__in {
+    display: flex;
+    height: 100%;
+    align-items: center;
+    gap: 16px;
+    padding-inline: max(20px, calc((100% - 1140px) / 2));
+    padding-inline-end: max(52px, calc((100% - 1140px) / 2));
+    background: linear-gradient(90deg, #fff, color-mix(in srgb, var(--mezan-emerald) 13%, white));
+    color: var(--mezan-ink);
+    text-decoration: none;
+}
+
+html[dir='ltr'] .mezan-promo__in {
+    background: linear-gradient(270deg, #fff, color-mix(in srgb, var(--mezan-emerald) 13%, white));
+}
+
+.mezan-promo__in:focus-visible {
+    outline: 2px solid var(--mezan-emerald);
+    outline-offset: -3px;
+}
+
+.mezan-promo__live {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+    color: color-mix(in srgb, var(--mezan-amber) 80%, var(--mezan-ink));
+}
+
+.mezan-promo__live b {
+    font-weight: 800;
+}
+
+.mezan-promo__live i {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--mezan-amber);
+    animation: mezan-promo-pulse 1.6s infinite;
+}
+
+@keyframes mezan-promo-pulse {
+    0% {
+        box-shadow: 0 0 0 0 color-mix(in srgb, var(--mezan-amber) 60%, transparent);
+    }
+    70% {
+        box-shadow: 0 0 0 8px transparent;
+    }
+    100% {
+        box-shadow: 0 0 0 0 transparent;
+    }
+}
+
+.mezan-promo__text {
+    flex: 1;
+    min-width: 0;
+    font-size: 15px;
+    line-height: 1.35;
+}
+
+.mezan-promo__text b,
+.mezan-promo__text small {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mezan-promo__text b {
+    font-weight: 700;
+}
+
+.mezan-promo__text small {
+    margin-top: 2px;
+    font-size: 13px;
+    color: color-mix(in srgb, var(--mezan-ink) 66%, transparent);
+}
+
+.mezan-promo__cd {
+    display: flex;
+    flex: none;
+    gap: 6px;
+}
+
+.mezan-promo__cd > span {
+    display: block;
+    min-width: 46px;
+    padding: 3px 6px;
+    border: 1px solid #dbdedd;
+    border-radius: 10px;
+    background: #fff;
+    line-height: 1.15;
+    text-align: center;
+}
+
+.mezan-promo__cd > span:first-child {
+    box-shadow: inset 0 3px 0 var(--mezan-gold);
+}
+
+.mezan-promo__cd em {
+    display: block;
+    font-size: 17px;
+    font-style: normal;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--mezan-emerald);
+}
+
+.mezan-promo__cd small {
+    font-size: 10px;
+    color: color-mix(in srgb, var(--mezan-ink) 58%, transparent);
+}
+
+.mezan-promo__cta {
+    flex: none;
+    padding: 9px 18px;
+    border-radius: 999px;
+    background: var(--mezan-emerald);
+    font-size: 14px;
+    font-weight: 700;
+    white-space: nowrap;
+    color: #fff;
+    transition: background 0.15s;
+}
+
+.mezan-promo__in:hover .mezan-promo__cta {
+    background: color-mix(in srgb, var(--mezan-emerald) 88%, var(--mezan-ink));
+}
+
+.mezan-promo__x {
+    position: absolute;
+    z-index: 1;
+    top: 50%;
+    inset-inline-end: 12px;
+    display: flex;
+    width: 32px;
+    height: 32px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    color: color-mix(in srgb, var(--mezan-ink) 62%, transparent);
+    cursor: pointer;
+    transform: translateY(-50%);
+}
+
+.mezan-promo__x:hover {
+    background: color-mix(in srgb, var(--mezan-ink) 8%, transparent);
+    color: var(--mezan-ink);
+}
+
+.mezan-promo__x svg {
+    width: 14px;
+    height: 14px;
+}
+
+@media (min-width: 701px) and (max-width: 1000px) {
+    .mezan-promo__cd > span:nth-child(3) {
+        display: none;
+    }
+}
+
+@media (max-width: 700px) {
+    body.mezan-promo-on {
+        --mezan-header-h: 140px;
+    }
+
+    html:has(body.mezan-promo-on) {
+        scroll-padding-top: 140px;
+    }
+
+    .mezan-promo {
+        height: 76px;
+    }
+
+    .mezan-promo__in {
+        flex-wrap: wrap;
+        align-content: center;
+        column-gap: 8px;
+        row-gap: 6px;
+        padding-inline: 12px;
+    }
+
+    .mezan-promo__live {
+        font-size: 11.5px;
+    }
+
+    .mezan-promo__text {
+        flex: 1 1 calc(100% - 110px);
+        font-size: 12.5px;
+    }
+
+    .mezan-promo__text small {
+        display: none;
+    }
+
+    .mezan-promo__cd {
+        flex: 1 1 auto;
+        gap: 4px;
+    }
+
+    .mezan-promo__cd > span {
+        display: flex;
+        min-width: 0;
+        align-items: baseline;
+        gap: 3px;
+        padding: 2px 7px;
+        border-radius: 8px;
+    }
+
+    .mezan-promo__cd > span:nth-child(3) {
+        display: none;
+    }
+
+    .mezan-promo__cd > span:first-child {
+        box-shadow: inset 0 2px 0 var(--mezan-gold);
+    }
+
+    .mezan-promo__cd em {
+        font-size: 14px;
+    }
+
+    .mezan-promo__cd small {
+        font-size: 10.5px;
+    }
+
+    .mezan-promo__cta {
+        margin-inline-start: auto;
+        margin-inline-end: 32px;
+        padding: 6px 14px;
+        font-size: 13px;
+    }
+
+    .mezan-promo__x {
+        top: auto;
+        bottom: 11px;
+        inset-inline-end: 8px;
+        width: 30px;
+        height: 30px;
+        transform: none;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .mezan-promo__ring,
+    .mezan-promo__live i {
+        animation: none;
+    }
+}
+
+.mezan-qnav {
+    background: #fff;
+    box-shadow: 0 1px 3px color-mix(in srgb, var(--mezan-ink) 6%, transparent);
+}
+
+.mezan-qnav__bar {
+    display: flex;
+    height: 64px;
+    max-width: 1280px;
+    align-items: center;
+    justify-content: space-between;
+    margin-inline: auto;
+    padding-inline: 24px;
+    color: var(--mezan-ink);
+}
+
+.mezan-qnav__logo {
+    display: flex;
+    flex: none;
+    align-items: center;
+}
+
+.mezan-qnav__menu,
+.mezan-qnav__actions {
+    display: none;
+    align-items: center;
+}
+
+.mezan-qnav__menu {
+    gap: 12px;
+}
+
+.mezan-qnav__actions {
+    gap: 8px;
+}
+
+.mezan-qnav__item--menu {
+    position: relative;
+}
+
+.mezan-qnav__link {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 16px;
+    font-weight: 500;
+    line-height: 1.6;
+    color: var(--mezan-ink);
+    cursor: pointer;
+    transition: color 0.15s;
+}
+
+.mezan-qnav__link--plain {
+    padding-block: 8px;
+}
+
+.mezan-qnav__link:hover,
+.mezan-qnav__item--menu:hover > .mezan-qnav__link {
+    color: var(--mezan-emerald);
+}
+
+.mezan-qnav__chev {
+    transition: transform 0.2s;
+}
+
+.mezan-qnav__item--menu:hover .mezan-qnav__chev,
+.mezan-qnav__item--menu:focus-within .mezan-qnav__chev {
+    transform: rotate(180deg);
+}
+
+.mezan-qnav__mini {
+    position: absolute;
+    z-index: 60;
+    top: calc(100% + 8px);
+    inset-inline-start: 0;
+    width: 330px;
+    padding: 8px;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    background: #fff;
+    box-shadow: 0 20px 50px color-mix(in srgb, var(--mezan-ink) 14%, transparent);
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(8px);
+    transition: opacity 0.18s, transform 0.18s, visibility 0.18s;
+}
+
+.mezan-qnav__mini::before {
+    content: '';
+    position: absolute;
+    inset-inline: 0;
+    top: -12px;
+    height: 12px;
+}
+
+.mezan-qnav__item--menu:hover > .mezan-qnav__mini,
+.mezan-qnav__item--menu:focus-within > .mezan-qnav__mini {
+    opacity: 1;
+    visibility: visible;
+    transform: translateY(0);
+}
+
+.mezan-qnav__mini--region {
+    inset-inline-start: auto;
+    inset-inline-end: 0;
+    width: auto;
+    min-width: 220px;
+    padding: 10px;
+    border-radius: 14px;
+    box-shadow: 0 14px 40px color-mix(in srgb, var(--mezan-ink) 12%, transparent);
+}
+
+.mezan-qnav__mini-title {
+    padding: 4px 10px 8px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted-foreground);
+}
+
+.mezan-qnav__lang {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 9px 10px;
+    border-radius: 10px;
+    font-size: 14px;
+    color: var(--mezan-ink);
+    transition: background 0.15s;
+}
+
+.mezan-qnav__lang:hover {
+    background: #f8fafc;
+}
+
+.mezan-qnav__lang.is-active {
+    font-weight: 600;
+    color: var(--mezan-emerald);
+}
+
+.mezan-qnav__row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 11px 12px;
+    border: 1px solid transparent;
+    border-radius: 12px;
+    color: var(--mezan-ink);
+    transition: 0.15s;
+}
+
+.mezan-qnav__row:hover {
+    border-color: var(--border);
+    background: #f8fafc;
+}
+
+.mezan-qnav__row-name {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.98rem;
+    font-weight: 600;
+}
+
+.mezan-qnav__row-name svg {
+    color: var(--mezan-emerald);
+}
+
+.mezan-qnav__row-sub {
+    display: block;
+    margin-top: 3px;
+    font-size: 0.8rem;
+    color: var(--muted-foreground);
+}
+
+.mezan-qnav__region {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0.55rem 0.9rem;
+    border: 1px solid #e5e7eb;
+    border-radius: 10px;
+    background: #fff;
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--mezan-ink);
+    cursor: pointer;
+    transition: border-color 0.15s;
+}
+
+.mezan-qnav__region:hover {
+    border-color: var(--mezan-ink);
+}
+
+.mezan-flag {
+    display: block;
+    flex: none;
+    border-radius: 2px;
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--mezan-ink) 10%, transparent);
+}
+
+.mezan-qnav__btn {
+    display: block;
+    border-radius: 10px;
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.6;
+    white-space: nowrap;
+    transition: background 0.15s, color 0.15s;
+}
+
+.mezan-qnav__btn--primary {
+    padding: 0.6rem 1.1rem;
+    background: var(--mezan-ink);
+    color: #fff;
+}
+
+.mezan-qnav__btn--primary:hover {
+    background: var(--mezan-midnight);
+}
+
+.mezan-qnav__btn--outline {
+    padding: 0.55rem 1.1rem;
+    border: 1.5px solid var(--mezan-ink);
+    color: var(--mezan-ink);
+}
+
+.mezan-qnav__btn--outline:hover {
+    background: var(--mezan-ink);
+    color: #fff;
+}
+
+.mezan-qnav__burger {
+    display: grid;
+    width: 44px;
+    height: 44px;
+    place-items: center;
+    border: 1px solid #e5e7eb;
+    border-radius: 12px;
+    background: #fff;
+    color: var(--mezan-ink);
+}
+
+.mezan-qnav__burger [data-icon-close] {
+    display: none;
+}
+
+.mezan-qnav__burger[aria-expanded='true'] [data-icon-menu] {
+    display: none;
+}
+
+.mezan-qnav__burger[aria-expanded='true'] [data-icon-close] {
+    display: grid;
+}
+
+.mezan-qnav__panel {
+    max-height: calc(100dvh - var(--mezan-header-h));
+    overflow-y: auto;
+    border-top: 1px solid var(--border);
+    padding: 12px 20px 24px;
+}
+
+.mezan-qnav__panel-title {
+    padding: 8px 4px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted-foreground);
+}
+
+@media (min-width: 1280px) {
+    .mezan-qnav__menu,
+    .mezan-qnav__actions {
+        display: flex;
+    }
+
+    .mezan-qnav__burger,
+    .mezan-qnav__panel {
+        display: none !important;
+    }
+}
+
 .mezan-hero {
     color: var(--mezan-ink);
     background: var(--mezan-paper);
+    padding-top: calc(var(--mezan-header-h) + 2.5rem);
+}
+
+@media (min-width: 1024px) {
+    .mezan-hero {
+        padding-top: calc(var(--mezan-header-h) + 4.5rem);
+    }
+}
+
+/* Split trial signup page */
+.mezan-signup-page {
+    min-height: 100vh;
+    background-color: var(--mezan-paper);
+    background-image:
+        radial-gradient(600px 400px at 78% 18%, rgba(255, 255, 255, 0.9) 0%, rgba(255, 255, 255, 0) 65%),
+        radial-gradient(520px 380px at 18% 22%, color-mix(in srgb, var(--mezan-mint) 14%, transparent) 0%, transparent 65%),
+        radial-gradient(460px 340px at 85% 82%, color-mix(in srgb, var(--mezan-gold) 12%, transparent) 0%, transparent 65%);
+}
+
+.mezan-signup-section {
+    padding: calc(var(--mezan-header-h) + 40px) 20px 64px;
+}
+
+.mezan-signup-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 1140px;
+    margin-inline: auto;
+    overflow: hidden;
+    border-radius: 24px;
+    background: #fff;
+    box-shadow: 0 24px 60px -20px color-mix(in srgb, var(--mezan-ink) 16%, transparent);
+}
+
+@media (min-width: 1024px) {
+    .mezan-signup-card {
+        grid-template-columns: minmax(0, 1.04fr) minmax(0, 0.96fr);
+    }
+}
+
+.mezan-signup-form-col {
+    padding: 32px 24px;
+    background: #fff;
+}
+
+@media (min-width: 640px) {
+    .mezan-signup-form-col {
+        padding: 44px 48px;
+    }
+}
+
+.mezan-signup-form-title {
+    font-family: var(--font-display);
+    font-size: 26px;
+    font-weight: 700;
+    line-height: 1.35;
+    color: var(--mezan-ink);
+}
+
+.mezan-signup-form-title span {
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--mezan-emerald);
+}
+
+.mezan-signup-form-sub {
+    margin-top: 6px;
+    font-size: 14px;
+    color: var(--muted-foreground);
+}
+
+.mezan-signup-label {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--mezan-ink);
+}
+
+.mezan-signup-label .req {
+    color: #dc2626;
+}
+
+.mezan-signup-input {
+    display: block;
+    width: 100%;
+    height: 50px;
+    padding: 0 14px;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    background: #f5f7fb;
+    font-size: 15px;
+    color: var(--mezan-ink);
+    outline: none;
+    transition: border-color 0.15s, background-color 0.15s, box-shadow 0.15s;
+}
+
+.mezan-signup-input::placeholder {
+    color: #94a3b8;
+}
+
+.mezan-signup-input:focus {
+    border-color: var(--mezan-emerald);
+    background: #fff;
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--mezan-emerald) 16%, transparent);
+}
+
+.mezan-signup-input--error {
+    border-color: #dc2626;
+    background: #fff;
+}
+
+.mezan-signup-error {
+    margin-top: 5px;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: #dc2626;
+}
+
+.mezan-signup-submit {
+    display: inline-flex;
+    width: 100%;
+    height: 56px;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    border-radius: 14px;
+    background: var(--mezan-emerald);
+    font-size: 18px;
+    font-weight: 700;
+    color: #fff;
+    box-shadow: 0 8px 24px color-mix(in srgb, var(--mezan-emerald) 30%, transparent);
+    cursor: pointer;
+    transition: background-color 0.15s, transform 0.15s, box-shadow 0.15s;
+}
+
+.mezan-signup-submit:hover {
+    background: color-mix(in srgb, var(--mezan-emerald) 88%, var(--mezan-ink));
+    transform: translateY(-1px);
+}
+
+.mezan-signup-side {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 32px;
+    padding: 36px 24px;
+    background-color: var(--mezan-ink);
+    background-image:
+        radial-gradient(420px 320px at 15% 10%, color-mix(in srgb, var(--mezan-mint) 14%, transparent), transparent 70%),
+        radial-gradient(360px 280px at 90% 90%, color-mix(in srgb, var(--mezan-gold) 10%, transparent), transparent 70%);
+    color: #fff;
+}
+
+@media (min-width: 640px) {
+    .mezan-signup-side {
+        padding: 48px 44px;
+    }
+}
+
+.mezan-signup-h1 {
+    font-family: var(--font-display);
+    font-size: clamp(2rem, 1.5rem + 1.5vw, 2.625rem);
+    font-weight: 700;
+    line-height: 1.3;
+    color: #fff;
+}
+
+.mezan-signup-h1-sub {
+    margin-top: 12px;
+    font-size: 16px;
+    color: rgba(255, 255, 255, 0.72);
+}
+
+.mezan-signup-bullets {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    margin-top: 28px;
+}
+
+.mezan-signup-bullet {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 16px;
+    font-weight: 600;
+    color: #fff;
+}
+
+.mezan-signup-bullet-icon {
+    display: grid;
+    width: 24px;
+    height: 24px;
+    flex: none;
+    place-items: center;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--mezan-mint) 22%, transparent);
+    color: var(--mezan-mint);
+}
+
+.mezan-signup-divider {
+    border-top: 1px solid rgba(255, 255, 255, 0.14);
+    padding-top: 24px;
+}
+
+.mezan-signup-note {
+    font-size: 14px;
+    line-height: 1.75;
+    color: rgba(255, 255, 255, 0.72);
+}
+
+.mezan-signup-trust-list {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    margin-top: 24px;
+}
+
+.mezan-signup-trust-item {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    font-size: 14.5px;
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.9);
+}
+
+.mezan-signup-trust-badge {
+    display: grid;
+    width: 44px;
+    height: 44px;
+    flex: none;
+    place-items: center;
+    border-radius: 12px;
+    background: #fff;
+    color: var(--mezan-emerald);
 }
 
 .mezan-hero-kicker {
@@ -655,6 +1470,561 @@
     height: 0.4rem;
     border-radius: 999px;
     background: var(--mezan-emerald);
+}
+
+/* Paid-ads campaign landing pages (/campaigns/{slug}) */
+.mezan-campaign {
+    background:
+        radial-gradient(70rem 36rem at 90% -8%, color-mix(in srgb, var(--mezan-mint) 30%, transparent), transparent 62%),
+        radial-gradient(48rem 30rem at 0% 6%, color-mix(in srgb, var(--mezan-gold) 20%, transparent), transparent 60%),
+        var(--mezan-paper);
+    background-repeat: no-repeat;
+    color: var(--mezan-ink);
+}
+
+.mezan-campaign-logo .mezan-wordmark--header {
+    height: 1.5rem;
+}
+
+.mezan-campaign-hero {
+    display: grid;
+    overflow: hidden;
+    border: 1px solid color-mix(in srgb, var(--mezan-ink) 7%, transparent);
+    border-radius: 2rem;
+    background: #fff;
+    box-shadow: var(--shadow-float);
+}
+
+.mezan-campaign-hero__copy {
+    padding: 2rem 1.5rem;
+    background:
+        radial-gradient(36rem 20rem at 100% 0%, color-mix(in srgb, var(--mezan-mint) 26%, transparent), transparent 70%),
+        linear-gradient(180deg, color-mix(in srgb, var(--mezan-paper) 55%, white), #fff);
+}
+
+.mezan-campaign-form-panel {
+    padding: 2rem 1.5rem;
+    border-top: 1px solid var(--border);
+    background: #fff;
+}
+
+@media (min-width: 640px) {
+    .mezan-campaign-hero__copy,
+    .mezan-campaign-form-panel {
+        padding: 2.75rem;
+    }
+}
+
+@media (min-width: 1024px) {
+    .mezan-campaign-hero {
+        grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+    }
+
+    .mezan-campaign-hero__copy {
+        padding: 3.5rem 3rem;
+    }
+
+    .mezan-campaign-form-panel {
+        border-top: 0;
+        border-inline-start: 1px solid var(--border);
+    }
+}
+
+.mezan-campaign-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.4rem 0.95rem;
+    border: 1px solid color-mix(in srgb, var(--mezan-emerald) 50%, transparent);
+    border-radius: 999px;
+    background: #fff;
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--mezan-ink);
+}
+
+.mezan-campaign-pill__dot {
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 999px;
+    background: var(--mezan-emerald);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--mezan-mint) 30%, transparent);
+}
+
+.mezan-campaign-pill--soft {
+    border-color: color-mix(in srgb, var(--mezan-gold) 75%, transparent);
+    background: color-mix(in srgb, var(--mezan-gold) 16%, white);
+}
+
+.mezan-campaign-pill--dark {
+    border-color: rgb(255 255 255 / 0.22);
+    background: rgb(255 255 255 / 0.08);
+    color: var(--mezan-gold);
+}
+
+.mezan-campaign-title {
+    margin-top: 1.5rem;
+    font-family: var(--font-display);
+    font-size: clamp(1.9rem, 5.6vw, 2.6rem);
+    font-weight: 800;
+    line-height: 1.35;
+    color: var(--mezan-ink);
+}
+
+.mezan-campaign-mark {
+    padding-inline: 0.08em;
+    background-image: linear-gradient(
+        transparent 60%,
+        color-mix(in srgb, var(--mezan-mint) 75%, transparent) 60%,
+        color-mix(in srgb, var(--mezan-mint) 75%, transparent) 90%,
+        transparent 90%
+    );
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+}
+
+.mezan-campaign-trust-icon {
+    display: grid;
+    flex: none;
+    width: 2rem;
+    height: 2rem;
+    place-items: center;
+    border-radius: 0.65rem;
+    background: color-mix(in srgb, var(--mezan-mint) 24%, white);
+    color: var(--mezan-emerald);
+}
+
+.mezan-campaign-field label {
+    display: block;
+    margin-bottom: 0.4rem;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--mezan-ink);
+}
+
+.mezan-campaign-field input,
+.mezan-campaign-field select,
+.mezan-campaign-phone {
+    width: 100%;
+    height: 3rem;
+    padding-inline: 0.95rem;
+    border: 1px solid var(--border);
+    border-radius: 0.85rem;
+    background-color: #fff;
+    font-size: 0.95rem;
+    color: var(--mezan-ink);
+    transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.mezan-campaign-field select {
+    appearance: none;
+    padding-inline-end: 2.5rem;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230a0e24' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-size: 1rem;
+    background-position: right 0.9rem center;
+}
+
+[dir='rtl'] .mezan-campaign-field select {
+    background-position: left 0.9rem center;
+}
+
+.mezan-campaign-field input::placeholder {
+    color: color-mix(in srgb, var(--mezan-ink) 38%, transparent);
+}
+
+.mezan-campaign-field input:focus,
+.mezan-campaign-field select:focus,
+.mezan-campaign-phone:focus-within {
+    outline: none;
+    border-color: var(--mezan-emerald);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--mezan-emerald) 15%, transparent);
+}
+
+.mezan-campaign-field [aria-invalid='true'],
+.mezan-campaign-phone:has([aria-invalid='true']) {
+    border-color: var(--destructive);
+}
+
+.mezan-campaign-phone {
+    display: flex;
+    overflow: hidden;
+    padding: 0;
+}
+
+.mezan-campaign-field .mezan-campaign-phone select,
+.mezan-campaign-field .mezan-campaign-phone input {
+    height: 100%;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+}
+
+.mezan-campaign-field .mezan-campaign-phone select {
+    flex: none;
+    width: 5.75rem;
+    padding-inline: 0.75rem 1.9rem;
+    border-right: 1px solid var(--border);
+    background-color: color-mix(in srgb, var(--mezan-paper) 60%, white);
+    background-position: right 0.6rem center;
+    font-size: 0.85rem;
+}
+
+.mezan-campaign-field .mezan-campaign-phone input {
+    flex: 1;
+    min-width: 0;
+}
+
+.mezan-campaign-error {
+    margin-top: 0.35rem;
+    font-size: 0.78rem;
+    color: var(--destructive);
+}
+
+.mezan-campaign-honeypot {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+.mezan-campaign-check {
+    flex: none;
+    width: 1.1rem;
+    height: 1.1rem;
+    margin-top: 0.2rem;
+    accent-color: var(--mezan-emerald);
+}
+
+.mezan-campaign-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    height: 3.25rem;
+    padding-inline: 1.75rem;
+    border-radius: 0.9rem;
+    background: var(--mezan-emerald);
+    font-weight: 700;
+    color: #fff;
+    box-shadow: var(--shadow-glow);
+    transition: background 0.15s, transform 0.15s;
+}
+
+.mezan-campaign-button:hover {
+    background: color-mix(in srgb, var(--mezan-emerald) 86%, var(--mezan-ink));
+}
+
+.mezan-campaign-button:active {
+    transform: translateY(1px);
+}
+
+.mezan-campaign-button:disabled {
+    cursor: wait;
+    opacity: 0.7;
+}
+
+.mezan-campaign-button--gold {
+    background: var(--mezan-gold);
+    color: var(--mezan-ink);
+    box-shadow: none;
+}
+
+.mezan-campaign-button--gold:hover {
+    background: color-mix(in srgb, var(--mezan-gold) 88%, white);
+}
+
+.mezan-campaign-h2 {
+    text-align: center;
+    font-family: var(--font-display);
+    font-size: clamp(1.5rem, 3vw, 2.1rem);
+    font-weight: 800;
+    line-height: 1.4;
+    color: var(--mezan-ink);
+}
+
+.mezan-campaign-h2-rule {
+    display: block;
+    width: 3rem;
+    height: 0.25rem;
+    margin: 0.9rem auto 0;
+    border-radius: 999px;
+    background: var(--mezan-gradient-light);
+}
+
+.mezan-campaign-demo {
+    position: relative;
+    max-width: 46rem;
+    margin: 2.5rem auto 0;
+    padding: 1.25rem;
+    border-radius: 2rem;
+    background: linear-gradient(160deg, color-mix(in srgb, var(--mezan-mint) 24%, white), color-mix(in srgb, var(--mezan-gold) 14%, white));
+}
+
+@media (min-width: 640px) {
+    .mezan-campaign-demo {
+        padding: 2rem;
+    }
+}
+
+.mezan-campaign-demo__window {
+    display: grid;
+    min-height: 21rem;
+    overflow: hidden;
+    border-radius: 1.25rem;
+    background: color-mix(in srgb, var(--mezan-paper) 45%, white);
+    box-shadow: var(--shadow-float);
+}
+
+.mezan-campaign-demo__tabs {
+    display: flex;
+    gap: 0.25rem;
+    overflow-x: auto;
+    padding: 0.75rem;
+    border-bottom: 1px solid var(--border);
+    background: #fff;
+}
+
+.mezan-campaign-demo__tabs button {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.55rem 0.75rem;
+    border-radius: 0.6rem;
+    font-size: 0.8rem;
+    white-space: nowrap;
+    text-align: start;
+    color: var(--muted-foreground);
+    transition: background 0.15s, color 0.15s;
+}
+
+.mezan-campaign-demo__tabs button span {
+    width: 0.375rem;
+    height: 0.375rem;
+    border-radius: 999px;
+    background: var(--border);
+}
+
+.mezan-campaign-demo__tabs button[aria-selected='true'] {
+    background: color-mix(in srgb, var(--mezan-mint) 22%, white);
+    font-weight: 700;
+    color: var(--mezan-ink);
+}
+
+.mezan-campaign-demo__tabs button[aria-selected='true'] span {
+    background: var(--mezan-emerald);
+}
+
+@media (min-width: 640px) {
+    .mezan-campaign-demo__window {
+        grid-template-columns: 9.5rem minmax(0, 1fr);
+    }
+
+    .mezan-campaign-demo__tabs {
+        flex-direction: column;
+        border-bottom: 0;
+        border-inline-end: 1px solid var(--border);
+    }
+}
+
+.mezan-campaign-demo__panel {
+    padding: 1.25rem;
+}
+
+.mezan-campaign-offline {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.25rem 0.65rem;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--mezan-amber) 16%, white);
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: color-mix(in srgb, var(--mezan-amber) 55%, var(--mezan-ink));
+}
+
+.mezan-campaign-offline--ok {
+    background: color-mix(in srgb, var(--mezan-mint) 24%, white);
+    color: color-mix(in srgb, var(--mezan-emerald) 75%, var(--mezan-ink));
+}
+
+.mezan-campaign-product {
+    padding: 0.6rem;
+    border: 1px solid var(--border);
+    border-radius: 0.7rem;
+    background: #fff;
+}
+
+.mezan-campaign-product.is-picked {
+    border-color: var(--mezan-emerald);
+    background: color-mix(in srgb, var(--mezan-mint) 14%, white);
+    box-shadow: inset 0 0 0 1px var(--mezan-emerald);
+}
+
+.mezan-campaign-receipt {
+    width: 13.5rem;
+    padding: 1rem 0.9rem 1.5rem;
+    background: #fff;
+    color: var(--mezan-ink);
+    box-shadow: var(--shadow-soft);
+    -webkit-mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 12px 100%;
+    mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 12px 100%;
+}
+
+.mezan-campaign-receipt__rule {
+    margin: 0.5rem 0;
+    border-top: 1px dashed color-mix(in srgb, var(--mezan-ink) 35%, transparent);
+}
+
+.mezan-campaign-qr svg {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+
+.mezan-campaign-demo__toast {
+    position: absolute;
+    bottom: 3.5rem;
+    inset-inline-end: -0.5rem;
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.6rem 0.85rem;
+    border-radius: 0.9rem;
+    background: #fff;
+    box-shadow: var(--shadow-float);
+    transition: transform 0.3s;
+}
+
+.mezan-campaign-demo__toast:not(.is-synced) .mezan-campaign-trust-icon {
+    background: color-mix(in srgb, var(--mezan-amber) 16%, white);
+    color: var(--mezan-amber);
+}
+
+@media (max-width: 639px) {
+    .mezan-campaign-demo__toast {
+        position: static;
+        margin-top: 0.75rem;
+    }
+}
+
+.mezan-campaign-feature {
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+    padding: 1rem 0;
+    border-bottom: 1px solid var(--border);
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: var(--mezan-ink);
+}
+
+.mezan-campaign-faq {
+    border: 1px solid var(--border);
+    border-radius: 1rem;
+    background: #fff;
+    transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.mezan-campaign-faq[open] {
+    border-color: color-mix(in srgb, var(--mezan-emerald) 40%, var(--border));
+    box-shadow: var(--shadow-soft);
+}
+
+.mezan-campaign-faq summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 1.1rem 1.25rem;
+    list-style: none;
+    font-weight: 700;
+    color: var(--mezan-ink);
+    cursor: pointer;
+}
+
+.mezan-campaign-faq summary::-webkit-details-marker {
+    display: none;
+}
+
+.mezan-campaign-faq__icon {
+    flex: none;
+    color: var(--mezan-emerald);
+    transition: transform 0.2s;
+}
+
+.mezan-campaign-faq[open] .mezan-campaign-faq__icon {
+    transform: rotate(45deg);
+}
+
+.mezan-campaign-faq p {
+    padding: 0 1.25rem 1.2rem;
+    font-size: 0.92rem;
+    line-height: 2;
+    color: var(--muted-foreground);
+}
+
+.mezan-campaign-social {
+    padding: 4rem 0;
+    background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--mezan-mint) 16%, white) 35%, transparent);
+}
+
+.mezan-campaign-quote {
+    padding: 1.4rem;
+    border: 1px solid var(--border);
+    border-radius: 1.1rem;
+    background: #fff;
+    box-shadow: var(--shadow-soft);
+}
+
+.mezan-campaign-final {
+    position: relative;
+    overflow: hidden;
+    padding: 3.5rem 1.5rem;
+    border-radius: 2rem;
+    text-align: center;
+    background-image:
+        radial-gradient(120% 80% at 85% 0%, color-mix(in oklab, var(--mezan-mint) 38%, transparent), transparent 58%),
+        linear-gradient(135deg, color-mix(in srgb, var(--mezan-mint) 22%, transparent), color-mix(in srgb, var(--mezan-gold) 20%, transparent)),
+        linear-gradient(160deg, var(--mezan-ink), var(--mezan-midnight));
+}
+
+.mezan-campaign-sticky {
+    position: fixed;
+    inset-inline: 0;
+    bottom: 0;
+    z-index: 40;
+    display: flex;
+    padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--border);
+    background: rgb(255 255 255 / 0.92);
+    backdrop-filter: blur(10px);
+}
+
+.mezan-campaign-cookies {
+    position: fixed;
+    bottom: 5.25rem;
+    inset-inline-start: 1rem;
+    z-index: 50;
+    max-width: 22rem;
+    padding: 1rem;
+    border-radius: 1rem;
+    background: var(--mezan-ink);
+    color: #fff;
+    box-shadow: var(--shadow-float);
+}
+
+@media (min-width: 1024px) {
+    .mezan-campaign-sticky {
+        display: none !important;
+    }
+
+    .mezan-campaign-cookies {
+        bottom: 1.5rem;
+    }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -7,6 +7,7 @@ use App\Support\SiteSettings;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
@@ -189,7 +190,7 @@ new class extends Component
         $locale = Auth::user()?->locale ?: app()->getLocale();
 
         return $locale === 'ar'
-            ? 'أهلًا. أنا معك في الحساب ده. قولي اللي نفسك تعمله، ولو الحاجة محتاجة تفصيلة هسألك قبل ما أمشي في الخطوات.'
+            ? 'حياك الله طال عمرك! أنا معك هنا في ميزان. سم، وش تحب نسوي اليوم؟'
             : 'Hi. I am here in this workspace. Tell me what you want to do, and if I need a detail I will ask before I walk you through it.';
     }
 
@@ -236,11 +237,13 @@ new class extends Component
             }
 
             $content = (string) ($message['content'] ?? '');
+            $role = (string) ($message['role'] ?? 'assistant');
 
             $rows[] = [
                 'type' => 'message',
-                'role' => (string) ($message['role'] ?? 'assistant'),
+                'role' => $role,
                 'content' => $content,
+                'html' => $role !== 'user' ? $this->formatMessage($content) : null,
                 'dir' => $this->messageDir($content),
                 'time' => $this->timeLabel($at),
                 'iso' => $at ?? '',
@@ -248,6 +251,14 @@ new class extends Component
         }
 
         return $rows;
+    }
+
+    private function formatMessage(string $content): string
+    {
+        return Str::markdown($content, [
+            'html_input' => 'strip',
+            'allow_unsafe_links' => false,
+        ]);
     }
 
     private function messageDir(string $content): string
@@ -376,7 +387,11 @@ new class extends Component
                             'platform-assistant__row--in' => $row['role'] !== 'user',
                         ])>
                             <div class="platform-assistant__bubble" dir="{{ $row['dir'] }}">
-                                <span class="platform-assistant__text" dir="{{ $row['dir'] }}">{{ $row['content'] }}</span>
+                                @if (! empty($row['html']))
+                                    <div class="platform-assistant__text platform-assistant__text--rich" dir="{{ $row['dir'] }}">{!! $row['html'] !!}</div>
+                                @else
+                                    <div class="platform-assistant__text" dir="{{ $row['dir'] }}">{{ $row['content'] }}</div>
+                                @endif
                                 <time class="platform-assistant__time" datetime="{{ $row['iso'] }}">{{ $row['time'] }}</time>
                             </div>
                         </div>
@@ -676,26 +691,28 @@ new class extends Component
             display: inline-block;
             vertical-align: top;
             width: auto;
-            max-width: 75%;
+            max-width: 86%;
             height: auto;
-            margin: 0;
-            padding: 0.32rem 0.45rem 0.22rem 0.55rem;
-            border-radius: 0.45rem;
+            margin: 0.1rem 0;
+            padding: 0.65rem 0.85rem 0.45rem;
+            border-radius: 0.85rem;
             color: #111b21;
-            font-size: 0.9rem;
-            line-height: 1.25;
+            font-size: 0.88rem;
+            line-height: 1.65;
             text-align: left;
             white-space: normal;
             overflow-wrap: break-word;
-            box-shadow: 0 1px 0.5px rgba(11, 20, 26, 0.13);
+            box-shadow: 0 1px 2px rgba(11, 20, 26, 0.08);
         }
 
         .platform-assistant__row--in .platform-assistant__bubble {
             background: #fff;
+            border: 1px solid rgba(17, 27, 33, 0.06);
         }
 
         .platform-assistant__row--out .platform-assistant__bubble {
             background: #d9fdd3;
+            max-width: 78%;
         }
 
         .platform-assistant__bubble::after {
@@ -743,26 +760,86 @@ new class extends Component
         }
 
         .platform-assistant__text {
-            display: inline;
+            display: block;
             margin: 0;
             padding: 0;
             white-space: pre-wrap;
             overflow-wrap: break-word;
         }
 
-        .platform-assistant__time {
-            display: inline;
-            float: right;
-            margin: 0.15rem 0 0 0.45rem;
-            color: #667781;
-            font-size: 0.68rem;
-            line-height: 1.25;
-            white-space: nowrap;
+        .platform-assistant__text--rich {
+            white-space: normal;
         }
 
-        .platform-assistant__bubble[dir="rtl"] .platform-assistant__time {
-            float: left;
-            margin: 0.15rem 0.45rem 0 0;
+        .platform-assistant__text--rich > :first-child {
+            margin-top: 0;
+        }
+
+        .platform-assistant__text--rich > :last-child {
+            margin-bottom: 0;
+        }
+
+        .platform-assistant__text--rich p {
+            margin: 0 0 0.55rem;
+        }
+
+        .platform-assistant__text--rich strong {
+            font-weight: 700;
+            color: #0b141a;
+        }
+
+        .platform-assistant__text--rich ul,
+        .platform-assistant__text--rich ol {
+            margin: 0.45rem 0 0.65rem;
+            padding-inline-start: 1.25rem;
+        }
+
+        .platform-assistant__text--rich ul {
+            list-style-type: disc;
+        }
+
+        .platform-assistant__text--rich ol {
+            list-style-type: decimal;
+        }
+
+        .platform-assistant__text--rich li {
+            margin: 0.25rem 0;
+            padding-inline-start: 0.15rem;
+        }
+
+        .platform-assistant__text--rich li::marker {
+            color: #0f766e;
+            font-weight: 600;
+        }
+
+        .platform-assistant__text--rich code {
+            padding: 0.1rem 0.35rem;
+            border-radius: 0.3rem;
+            background: rgba(15, 118, 110, 0.08);
+            color: #0f766e;
+            font-size: 0.82em;
+            direction: ltr;
+            unicode-bidi: isolate;
+        }
+
+        .platform-assistant__text--rich h1,
+        .platform-assistant__text--rich h2,
+        .platform-assistant__text--rich h3,
+        .platform-assistant__text--rich h4 {
+            margin: 0.6rem 0 0.35rem;
+            font-size: 0.92rem;
+            font-weight: 700;
+            color: #0b141a;
+        }
+
+        .platform-assistant__time {
+            display: block;
+            margin-top: 0.35rem;
+            color: #667781;
+            font-size: 0.68rem;
+            line-height: 1;
+            text-align: end;
+            white-space: nowrap;
         }
 
         .platform-assistant__typing {

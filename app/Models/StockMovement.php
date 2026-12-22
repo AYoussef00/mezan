@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 
 #[Fillable([
-    'company_id', 'item_id', 'movement_date',
+    'company_id', 'warehouse_id', 'item_id', 'movement_date',
     'qty_change', 'unit_cost_cents', 'total_cost_cents',
     'source_type', 'source_id', 'source_line_id',
     'journal_entry_id', 'reversal_of_movement_id',
@@ -18,6 +18,11 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
 class StockMovement extends Model
 {
     use BelongsToCompany;
+
+    public function warehouse(): BelongsTo
+    {
+        return $this->belongsTo(Warehouse::class);
+    }
 
     /**
      * @return BelongsTo<Item, $this>

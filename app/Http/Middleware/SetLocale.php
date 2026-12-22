@@ -136,7 +136,7 @@ class SetLocale
      */
     protected function fromMarketingDefault(Request $request): ?string
     {
-        if (! $request->routeIs('home', 'marketing.*', 'sitemap')) {
+        if (! $request->routeIs('home', 'marketing.*', 'campaigns.*', 'sitemap')) {
             return null;
         }
 

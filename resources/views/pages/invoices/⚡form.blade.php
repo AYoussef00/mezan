@@ -8,6 +8,8 @@ use App\Exceptions\Posting\PeriodLockedException;
 use App\Livewire\Concerns\EditsDraftDocument;
 use App\Livewire\Concerns\GuardsEditLockedForm;
 use App\Livewire\Concerns\HandlesPeriodLockOverride;
+use App\Livewire\Concerns\ScansSalesBarcodes;
+use App\Livewire\Concerns\SelectsSalesWarehouse;
 use App\Models\Account;
 use App\Models\Classification;
 use App\Models\Company;
@@ -42,6 +44,8 @@ new #[Title('Invoice')] class extends Component
     use EditsDraftDocument;
     use GuardsEditLockedForm;
     use HandlesPeriodLockOverride;
+    use ScansSalesBarcodes;
+    use SelectsSalesWarehouse;
 
     public Company $company;
 
@@ -156,6 +160,8 @@ new #[Title('Invoice')] class extends Component
 
             $this->lines = $invoice->lines->map(fn ($l) => [
                 'item_id' => $l->item_id,
+                'warehouse_id' => $l->warehouse_id,
+                'sales_order_line_id' => $l->sales_order_line_id,
                 'account_id' => $l->account_id,
                 'description' => $l->description ?? '',
                 'service_date' => $l->service_date?->toDateString() ?? '',
@@ -244,6 +250,8 @@ new #[Title('Invoice')] class extends Component
     {
         return [
             'item_id' => null,
+            'warehouse_id' => null,
+            'sales_order_line_id' => null,
             'account_id' => $this->configuredSalesAccountId,
             'description' => '',
             'service_date' => '',
@@ -419,9 +427,10 @@ new #[Title('Invoice')] class extends Component
 
             $line = $this->emptyLine();
             $line['item_id'] = $comp->id;
+            $line['warehouse_id'] = $this->lines[$i]['warehouse_id'] ?? null;
             $line['account_id'] = $comp->income_account_id;
             $line['description'] = $comp->description ?? $comp->name;
-            $line['quantity'] = Quantity::format($component->quantity);
+            $line['quantity'] = Quantity::format(bcmul($component->quantity, (string) ($this->lines[$i]['quantity'] ?: '1'), 4));
             $line['unit_price'] = Money::fromCents((int) $comp->default_price_cents)->toDecimalString();
             [$line['tax_code_id'], $line['secondary_tax_code_id']] = TaxCode::defaultsForSales($comp->default_tax_code_id, $comp->default_secondary_tax_code_id);
 
@@ -529,6 +538,14 @@ new #[Title('Invoice')] class extends Component
             return;
         }
 
+        if ($template->lines->contains(fn ($line) => $line->warehouse_id && ! $this->salesWarehouses->has($line->warehouse_id))) {
+            $this->template_id = null;
+            $this->addError('template_id', __('recurring_stock.template_unavailable'));
+
+            return;
+        }
+
+        $this->resetErrorBag('template_id');
         $mapped = $template->lines->map(fn (InvoiceTemplateLine $tl) => $this->lineFromTemplate($tl))->all();
 
         if ($mapped === []) {
@@ -558,6 +575,8 @@ new #[Title('Invoice')] class extends Component
     {
         return [
             'item_id' => $tl->item_id,
+            'warehouse_id' => $tl->warehouse_id,
+            'sales_order_line_id' => null,
             'account_id' => $tl->account_id ?? $this->configuredSalesAccountId,
             'description' => $tl->description ?? '',
             'service_date' => '',
@@ -602,6 +621,7 @@ new #[Title('Invoice')] class extends Component
         $validated = $this->validate(
             [
                 'template_name' => ['required', 'string', 'max:255'],
+                'lines.*.warehouse_id' => ['nullable', 'integer', 'min:1'],
                 'lines.*.account_id' => ['nullable', 'integer', Rule::exists('accounts', 'id')->where('company_id', $this->company->id)],
             ],
             attributes: ['template_name' => __('template name')],
@@ -611,6 +631,7 @@ new #[Title('Invoice')] class extends Component
             ->reject(fn (array $line): bool => $this->isEmptyLine($line))
             ->map(fn (array $line): array => [
                 'item_id' => is_numeric($line['item_id'] ?? null) ? $line['item_id'] : null,
+                'warehouse_id' => $line['warehouse_id'] ?? null,
                 'account_id' => $line['account_id'] ?? null,
                 'description' => $line['description'] ?? '',
                 'quantity' => ($line['quantity'] ?? '') === '' ? '1' : $line['quantity'],
@@ -799,6 +820,8 @@ new #[Title('Invoice')] class extends Component
             'document_discount_pct' => ['nullable', 'numeric', 'between:0,100'],
             'lines' => ['array', 'min:1'],
             'lines.*.item_id' => ['nullable', 'integer', Rule::exists('items', 'id')->where('company_id', $companyId)],
+            'lines.*.warehouse_id' => ['nullable', 'integer', Rule::exists('warehouses', 'id')->where('company_id', $companyId)],
+            'lines.*.sales_order_line_id' => ['nullable', 'integer', 'min:1'],
             'lines.*.account_id' => ['required', 'integer', Rule::exists('accounts', 'id')->where('company_id', $companyId)],
             'lines.*.description' => ['nullable', 'string', 'max:8000'],
             'lines.*.service_date' => ['nullable', 'date'],
@@ -830,6 +853,8 @@ new #[Title('Invoice')] class extends Component
             'document_discount_pct' => ($validated['document_discount_pct'] ?? '') !== '' ? $validated['document_discount_pct'] : null,
             'lines' => array_map(fn (array $line): array => [
                 'item_id' => $line['item_id'] ?? null,
+                'warehouse_id' => $this->lineWarehouseId($line),
+                'sales_order_line_id' => $line['sales_order_line_id'] ?? null,
                 'account_id' => $line['account_id'],
                 'description' => $line['description'] ?? '',
                 'service_date' => ($line['service_date'] ?? '') ?: null,
@@ -1286,6 +1311,7 @@ new #[Title('Invoice')] class extends Component
             <flux:textarea wire:model="customer_message" :label="__('Message displayed on invoice')" rows="2" data-test="invoice-customer-message" />
         @endif
 
+        @include('pages.sales-stock.barcode')
         <div class="overflow-x-auto rounded-lg border border-border">
             <table
                 class="w-full text-sm"
@@ -1361,6 +1387,7 @@ new #[Title('Invoice')] class extends Component
                             <td class="block px-2 py-1 lg:table-cell lg:py-2">
                                 <span class="mb-1 block text-xs font-medium text-muted-foreground lg:hidden">{{ __('Description') }}</span>
                                 <flux:textarea wire:model="lines.{{ $i }}.description" rows="1" :placeholder="__('Description — new lines and -, *, • bullets render on the invoice')" />
+                                @include('pages.sales-stock.warehouse')
                             </td>
                             @if ($fieldVisibility['service_date_column'])
                                 <td class="block px-2 py-1 lg:table-cell lg:py-2">
@@ -1530,6 +1557,7 @@ new #[Title('Invoice')] class extends Component
             <flux:text>{{ __('Save the current line items as a reusable template for future invoices.') }}</flux:text>
 
             <flux:input wire:model="template_name" :label="__('Template name')" placeholder="{{ __('e.g. Standard service package') }}" required data-test="save-as-template-name" />
+            @error('lines.*.warehouse_id') <flux:text class="text-red-600">{{ $message }}</flux:text> @enderror
 
             <div class="flex justify-end gap-2">
                 <flux:modal.close><flux:button variant="filled" type="button">{{ __('Cancel') }}</flux:button></flux:modal.close>

@@ -19,6 +19,7 @@ use App\Models\PurchaseOrder;
 use App\Models\SalesOrder;
 use App\Models\SalesReceipt;
 use App\Models\StockAdjustment;
+use App\Models\StockCount;
 use App\Models\TaxReturn;
 use App\Models\VendorCredit;
 use App\Support\Storage\StorageDisks;
@@ -27,6 +28,7 @@ use Closure;
 use FilesystemIterator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use RecursiveDirectoryIterator;
@@ -48,8 +50,8 @@ use ZipArchive;
  * or via a caller-supplied scope closure that filters child tables through
  * their parent's company id. The writer queries already include
  * `withoutGlobalScopes()`, so this class does not depend on the
- * `current_company` binding for read correctness — but {@see ExportCompanyDataJob}
- * still binds it defensively because some model accessors (formatting,
+ * `current_company` binding for read correctness — but still binds it
+ * defensively because some model accessors (formatting,
  * cast hooks) may reach for it.
  */
 final class CompanyExporter
@@ -78,9 +80,6 @@ final class CompanyExporter
         $company = $backup->company;
         $companyId = (int) $backup->company_id;
 
-        $previousBinding = app()->bound('current_company') ? app('current_company') : null;
-        app()->instance('current_company', $company);
-
         $tmpRoot = storage_path('app/private/backups/tmp');
         if (! is_dir($tmpRoot) && ! @mkdir($tmpRoot, 0755, true) && ! is_dir($tmpRoot)) {
             throw new RuntimeException("Unable to create backup tmp root: {$tmpRoot}");
@@ -94,6 +93,9 @@ final class CompanyExporter
         $this->ensureDirectory($workDir.'/data');
         $this->ensureDirectory($workDir.'/files');
 
+        $previousBinding = app()->bound('current_company') ? app('current_company') : null;
+        app()->instance('current_company', $company);
+
         try {
             // 1. Files first — gives us the path-rewrite map for attachments
             //    and the relative logo path for the companies row transform.
@@ -101,28 +103,27 @@ final class CompanyExporter
             $logoRelativePath = $this->attachments->exportCompanyLogo($company, $workDir);
             $documentLogoRelativePath = $this->attachments->exportCompanyDocumentLogo($company, $workDir);
 
-            // 2. Walk every registered table in dependency order, writing JSONL.
-            $tablesIndex = [];
+            // 2–3. Share a read snapshot on SQLite / InnoDB repeatable-read.
+            // A concurrent posting must not split balances from its movements,
+            // layers, shipment allocations or ledger rows.
+            [$tablesIndex, $usersResult] = DB::transaction(function () use (
+                $companyId, $workDir, $attachmentResult, $logoRelativePath, $documentLogoRelativePath,
+            ): array {
+                $tablesIndex = [];
+                foreach (BackupTableRegistry::tables() as $entry) {
+                    $table = $entry['table'];
+                    $tablesIndex[$table] = $this->jsonl->write(
+                        modelClass: $entry['model'],
+                        companyId: $companyId,
+                        workDir: $workDir,
+                        tableName: $table,
+                        rowTransform: $this->rowTransformFor($table, $attachmentResult, $logoRelativePath, $documentLogoRelativePath),
+                        scope: $this->scopeFor($table, $companyId),
+                    );
+                }
 
-            foreach (BackupTableRegistry::tables() as $entry) {
-                $table = $entry['table'];
-                $model = $entry['model'];
-
-                $rowTransform = $this->rowTransformFor($table, $attachmentResult, $logoRelativePath, $documentLogoRelativePath);
-                $scope = $this->scopeFor($table, $companyId);
-
-                $tablesIndex[$table] = $this->jsonl->write(
-                    modelClass: $model,
-                    companyId: $companyId,
-                    workDir: $workDir,
-                    tableName: $table,
-                    rowTransform: $rowTransform,
-                    scope: $scope,
-                );
-            }
-
-            // 3. users.json
-            $usersResult = $this->users->exportReferencedUsers($companyId, $workDir);
+                return [$tablesIndex, $this->users->exportReferencedUsers($companyId, $workDir)];
+            });
 
             // 4. manifest.json — composed from everything above.
             $exportedBy = $backup->requestedBy ?? $company->owner();
@@ -260,6 +261,15 @@ final class CompanyExporter
 
                 return $row;
             },
+            // Hidden from ordinary API serialization, but required to restore a
+            // blind count and the immutable event history. Only include the two
+            // idempotency digests, never an API key's authentication material.
+            'stock_count_lines' => static fn (array $row, Model $model): array => $row + $model->only([
+                'snapshot_qty', 'snapshot_version',
+            ]),
+            'stock_transfer_events' => static fn (array $row, Model $model): array => $row + $model->only([
+                'details', 'request_key', 'request_hash', 'api_key_id',
+            ]),
             default => null,
         };
     }
@@ -287,7 +297,7 @@ final class CompanyExporter
                 'item_id',
                 $this->parentIds(Item::class, $companyId),
             ),
-            'sales_receipt_lines' => fn (Builder $q) => $q->whereIn(
+            'sales_receipt_lines', 'sales_receipt_payments' => fn (Builder $q) => $q->whereIn(
                 'sales_receipt_id',
                 $this->parentIds(SalesReceipt::class, $companyId),
             ),
@@ -330,6 +340,10 @@ final class CompanyExporter
             'stock_adjustment_lines' => fn (Builder $q) => $q->whereIn(
                 'stock_adjustment_id',
                 $this->parentIds(StockAdjustment::class, $companyId),
+            ),
+            'stock_count_lines' => fn (Builder $q) => $q->whereIn(
+                'stock_count_id',
+                $this->parentIds(StockCount::class, $companyId),
             ),
             'receipt_applications' => fn (Builder $q) => $q->whereIn(
                 'customer_receipt_id',

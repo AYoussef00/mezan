@@ -15,12 +15,14 @@ use App\Models\Contact;
 use App\Models\Invoice;
 use App\Models\Member;
 use App\Models\RecurringDocument;
+use App\Models\User;
 use App\Services\Posting\InvoicePoster;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 use RuntimeException;
 
 /**
@@ -57,47 +59,79 @@ class RecurringDocumentGenerator
      */
     public function generateDue(RecurringDocument $document, CarbonImmutable $today): Collection
     {
-        $created = collect();
-
-        DB::transaction(function () use ($document, $today, $created): void {
+        return DB::transaction(function () use ($document, $today): Collection {
             $doc = $this->lockFresh($document);
             $company = Company::query()->findOrFail($doc->company_id);
 
-            $reason = $this->blockingReason($doc);
-            if ($reason !== null) {
-                $this->pause($doc, $reason);
-
-                return;
+            if (! $doc->is_active || ! $doc->next_run_date?->lessThanOrEqualTo($today)) {
+                return collect();
             }
 
-            $iterations = 0;
+            // A queue worker has no session. Recheck the editor's current grants
+            // through the same guard used by SaveInvoice, SaveBill and posting.
+            // Never replace a signed-in caller or leave an actor on the worker.
+            $guard = auth()->guard();
+            $actor = null;
+            if ($doc->warehouse_authorized_by_user_id !== null) {
+                $actor = User::find($doc->warehouse_authorized_by_user_id);
+                $worker = app()->runningInConsole() && ! request()->route();
+                if (! $actor || $actor->isDisabled() || app()->bound('current_api_key')
+                    || ($guard->check() ? ! $guard->user()->is($actor) : ! $worker)) {
+                    $this->pause($doc, __('recurring_stock.paused'));
 
-            while ($doc->is_active
-                && $doc->next_run_date !== null
-                && $doc->next_run_date->lessThanOrEqualTo($today)) {
-                if (++$iterations > self::MAX_CATCHUP) {
-                    Log::warning('Recurring schedule hit catch-up cap.', [
-                        'recurring_document_id' => $doc->id,
-                        'company_id' => $doc->company_id,
-                    ]);
-                    break;
+                    return collect();
                 }
+            } elseif ($doc->lines->contains(fn ($line) => $line->warehouse_id !== null)) {
+                // A pinned site without its authorizer (e.g. deleted user) is
+                // not a legacy single-warehouse schedule.
+                $this->pause($doc, __('recurring_stock.paused'));
 
-                $created->push($this->generateStep(
-                    $doc,
-                    $company,
-                    CarbonImmutable::parse($doc->next_run_date->toDateString()),
-                ));
-
-                if (! $doc->is_active) {
-                    break;
-                }
+                return collect();
             }
 
-            // Post all caught-up occurrences but email only the most recent, so a
-            // backdated schedule doesn't blast the customer with a stack of invoices.
-            $this->queueAutoEmail($doc, $company, $created->last());
+            $bindActor = $actor && $guard->guest();
+            try {
+                if ($bindActor) {
+                    $guard->setUser($actor);
+                }
+
+                return $this->withCompany($company, fn () => $this->runDue($doc, $company, $today));
+            } finally {
+                if ($bindActor) {
+                    $guard->forgetUser();
+                }
+            }
         });
+    }
+
+    private function runDue(RecurringDocument $doc, Company $company, CarbonImmutable $today): Collection
+    {
+        $created = collect();
+        $reason = $this->blockingReason($doc);
+        if ($reason !== null) {
+            $this->pause($doc, $reason);
+
+            return $created;
+        }
+
+        while ($doc->is_active && $doc->next_run_date?->lessThanOrEqualTo($today)) {
+            if ($created->count() >= self::MAX_CATCHUP) {
+                Log::warning('Recurring schedule hit catch-up cap.', [
+                    'recurring_document_id' => $doc->id,
+                    'company_id' => $doc->company_id,
+                ]);
+                break;
+            }
+
+            $created->push($this->generateStep(
+                $doc,
+                $company,
+                CarbonImmutable::parse($doc->next_run_date->toDateString()),
+            ));
+        }
+
+        // Email only the most recent invoice on catch-up.
+        $this->queueAutoEmail($doc, $company, $created->last());
 
         return $created;
     }
@@ -117,7 +151,7 @@ class RecurringDocumentGenerator
                 throw new RuntimeException('This recurring schedule is paused or ended.');
             }
 
-            $reason = $this->blockingReason($doc);
+            $reason = $this->withCompany($company, fn () => $this->blockingReason($doc));
             if ($reason !== null) {
                 throw new RuntimeException($reason);
             }
@@ -159,6 +193,7 @@ class RecurringDocumentGenerator
     {
         $lines = $doc->lines->map(fn ($line): array => [
             'item_id' => $line->item_id,
+            'warehouse_id' => $line->warehouse_id,
             'account_id' => $line->account_id,
             'description' => $line->description,
             'service_date' => $line->service_date?->toDateString(),
@@ -323,6 +358,24 @@ class RecurringDocumentGenerator
 
         if ($foundIds->count() !== $accountIds->count()) {
             return 'A line account no longer exists.';
+        }
+
+        try {
+            $warehouses = TemplateWarehouses::resolve($doc->company_id, $doc->lines, $doc->isInvoice() ? 'issue' : 'receive');
+        } catch (ValidationException $e) {
+            return $e->validator->errors()->has('lines.*.item_id')
+                ? __('recurring_stock.invalid_item')
+                : __('recurring_stock.paused');
+        }
+
+        // Pin the preflight result in memory for every catch-up occurrence.
+        foreach ($doc->lines as $index => $line) {
+            if ($line->warehouse_id !== null && ! isset($warehouses[$index])) {
+                // A deleted or reclassified stock item must not silently become
+                // an account-only line on an automated document.
+                return __('recurring_stock.invalid_item');
+            }
+            $line->warehouse_id = $warehouses[$index] ?? null;
         }
 
         return null;

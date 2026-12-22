@@ -2,6 +2,7 @@
 
 use App\Actions\Sales\SaveInvoiceTemplate;
 use App\Livewire\Concerns\GuardsEditLockedForm;
+use App\Livewire\Concerns\SelectsSalesWarehouse;
 use App\Models\Account;
 use App\Models\Classification;
 use App\Models\Company;
@@ -23,6 +24,7 @@ use Livewire\Component;
 
 new #[Title('Invoice template')] class extends Component {
     use GuardsEditLockedForm;
+    use SelectsSalesWarehouse;
 
     public Company $company;
 
@@ -34,7 +36,7 @@ new #[Title('Invoice template')] class extends Component {
 
     /**
      * @var array<int, array{
-     *     item_id: ?int, account_id: ?int, description: string, quantity: string,
+     *     item_id: ?int, warehouse_id: ?int, account_id: ?int, description: string, quantity: string,
      *     unit_price: string, discount_pct: string, markup_pct: string,
      *     tax_code_id: ?int, secondary_tax_code_id: ?int, class_id: ?int, location_id: ?int,
      *     subtotal: int, tax: int, secondary_tax: int, total: int
@@ -58,6 +60,7 @@ new #[Title('Invoice template')] class extends Component {
 
             $this->lines = $invoiceTemplate->lines->map(fn ($l) => [
                 'item_id' => $l->item_id,
+                'warehouse_id' => $l->warehouse_id,
                 'account_id' => $l->account_id,
                 'description' => $l->description ?? '',
                 'quantity' => Quantity::format($l->quantity),
@@ -84,12 +87,13 @@ new #[Title('Invoice template')] class extends Component {
     }
 
     /**
-     * @return array{item_id: ?int, account_id: ?int, description: string, quantity: string, unit_price: string, discount_pct: string, markup_pct: string, tax_code_id: ?int, secondary_tax_code_id: ?int, class_id: ?int, location_id: ?int, subtotal: int, tax: int, secondary_tax: int, total: int}
+     * @return array{item_id: ?int, warehouse_id: ?int, account_id: ?int, description: string, quantity: string, unit_price: string, discount_pct: string, markup_pct: string, tax_code_id: ?int, secondary_tax_code_id: ?int, class_id: ?int, location_id: ?int, subtotal: int, tax: int, secondary_tax: int, total: int}
      */
     protected function emptyLine(): array
     {
         return [
             'item_id' => null,
+            'warehouse_id' => null,
             'account_id' => null,
             'description' => '',
             'quantity' => '1',
@@ -152,6 +156,7 @@ new #[Title('Invoice template')] class extends Component {
         }
 
         $i = (int) explode('.', $key)[0];
+        $this->lines[$i]['warehouse_id'] = null;
 
         if ($value) {
             $item = Item::find($value);
@@ -209,6 +214,7 @@ new #[Title('Invoice template')] class extends Component {
             'is_active' => ['boolean'],
             'lines' => ['array', 'min:1'],
             'lines.*.item_id' => ['nullable', 'integer', Rule::exists('items', 'id')->where('company_id', $companyId)],
+            'lines.*.warehouse_id' => ['nullable', 'integer', 'min:1'],
             'lines.*.account_id' => ['nullable', 'integer', Rule::exists('accounts', 'id')->where('company_id', $companyId)],
             'lines.*.description' => ['nullable', 'string'],
             'lines.*.quantity' => ['required', 'numeric', 'min:0'],
@@ -229,6 +235,7 @@ new #[Title('Invoice template')] class extends Component {
             'is_active' => $validated['is_active'],
             'lines' => array_map(fn (array $line): array => [
                 'item_id' => $line['item_id'] ?? null,
+                'warehouse_id' => $line['warehouse_id'] ?? null,
                 'account_id' => $line['account_id'] ?? null,
                 'description' => $line['description'] ?? '',
                 'quantity' => $line['quantity'],
@@ -413,6 +420,7 @@ new #[Title('Invoice template')] class extends Component {
                             <td class="block px-2 py-1 lg:table-cell lg:py-2">
                                 <span class="mb-1 block text-xs font-medium text-muted-foreground lg:hidden">{{ __('Item') }}</span>
                                 <x-line-item-combo :index="$i" :items="$this->itemOptions" />
+                                @include('pages.sales-stock.warehouse')
                             </td>
                             <td class="block px-2 py-1 lg:table-cell lg:py-2">
                                 <span class="mb-1 block text-xs font-medium text-muted-foreground lg:hidden">{{ __('Description') }}</span>

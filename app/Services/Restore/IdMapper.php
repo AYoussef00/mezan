@@ -2,6 +2,8 @@
 
 namespace App\Services\Restore;
 
+use App\Services\Restore\Exceptions\BundleValidationException;
+
 /**
  * In-memory `[table => [oldId => newId]]` container threaded through the
  * restore loop.
@@ -36,6 +38,19 @@ final class IdMapper
     public function get(string $table, int $oldId): ?int
     {
         return $this->map[$table][$oldId] ?? null;
+    }
+
+    /** Never allow an unmapped reference to attach to a source or unrelated tenant. */
+    public function requireId(string $table, mixed $oldId): int
+    {
+        if (is_int($oldId) || (is_string($oldId) && ctype_digit($oldId))) {
+            $id = $this->get($table, (int) $oldId);
+            if ($id !== null) {
+                return $id;
+            }
+        }
+
+        throw new BundleValidationException("Unresolved financial reference to {$table}.");
     }
 
     /**

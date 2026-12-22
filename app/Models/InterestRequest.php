@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\InterestRequestStatus;
+use App\Support\Marketing\CampaignCatalog;
 use Database\Factories\InterestRequestFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -20,9 +21,12 @@ use Throwable;
  * @property string $phone
  * @property string $email
  * @property string $activity
- * @property string $team_size
- * @property list<string> $needs
+ * @property string|null $team_size
+ * @property list<string>|null $needs
+ * @property array<string, string>|null $details
+ * @property array<string, string>|null $attribution
  * @property InterestRequestStatus $status
+ * @property string $source
  * @property string|null $ip_address
  * @property string|null $user_agent
  * @property Carbon|null $reviewed_at
@@ -42,7 +46,10 @@ class InterestRequest extends Model
         'activity',
         'team_size',
         'needs',
+        'details',
+        'attribution',
         'status',
+        'source',
         'ip_address',
         'user_agent',
         'reviewed_at',
@@ -55,9 +62,31 @@ class InterestRequest extends Model
     {
         return [
             'needs' => 'array',
+            'details' => 'array',
+            'attribution' => 'array',
             'status' => InterestRequestStatus::class,
             'reviewed_at' => 'datetime',
         ];
+    }
+
+    public function campaign(): ?string
+    {
+        return CampaignCatalog::exists($this->source ?? '') ? $this->source : null;
+    }
+
+    /**
+     * One-line summary of what the lead told us, localized for the admin list.
+     */
+    public function summary(): string
+    {
+        $campaign = $this->campaign();
+        if ($campaign === null) {
+            return trim($this->activity.' · '.$this->team_size, ' ·');
+        }
+
+        return collect(CampaignCatalog::describe($campaign, $this->activity, $this->details ?? []))
+            ->filter()
+            ->implode(' · ');
     }
 
     public function markReviewed(): void

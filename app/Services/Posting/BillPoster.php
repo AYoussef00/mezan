@@ -2,6 +2,7 @@
 
 namespace App\Services\Posting;
 
+use App\Actions\Purchasing\PurchaseStock;
 use App\Enums\AccountSubtype;
 use App\Enums\AuditAction;
 use App\Enums\BillStatus;
@@ -19,6 +20,8 @@ use App\Services\Audit\AuditMute;
 use App\Services\Currency\ExchangeRateService;
 use App\Services\Inventory\InventoryCostingFactory;
 use App\Services\Inventory\MovementContext;
+use App\Services\Inventory\WarehouseAccess;
+use App\Services\Inventory\WarehouseStock;
 use App\Services\Tax\TaxPeriodLockGuard;
 use App\Support\Currency;
 use Carbon\CarbonImmutable;
@@ -62,6 +65,7 @@ class BillPoster
         return DB::transaction(fn () => AuditMute::silence(function () use ($bill) {
             PostingGuard::lockDraft($bill);
             $bill->load('lines.taxCode.agency', 'lines.secondaryTaxCode.agency', 'lines.item', 'contact', 'company');
+            PurchaseStock::preparePosting($bill);
 
             if ($bill->company->isLockedFor(CarbonImmutable::parse($bill->bill_date))) {
                 throw PeriodLockedException::for(
@@ -72,7 +76,7 @@ class BillPoster
 
             $this->taxLockGuard->ensureNotFiled(
                 (int) $bill->company_id,
-                $bill->lines->pluck('tax_code_id')->all(),
+                $bill->lines->flatMap(fn ($line) => [$line->tax_code_id, $line->secondary_tax_code_id]),
                 CarbonImmutable::parse($bill->bill_date),
             );
 
@@ -90,12 +94,12 @@ class BillPoster
                 'source_id' => $bill->id,
             ]);
 
-            $this->writeExpenseAndControlLines($bill, $entry, 0);
+            $stockCosts = $this->writeExpenseAndControlLines($bill, $entry, 0);
 
             $entry->refresh();
             $this->journalPoster->post($entry);
 
-            $this->writeStockReceipts($bill, $entry);
+            $this->writeStockReceipts($bill, $entry, $stockCosts);
 
             $bill->forceFill([
                 'status' => BillStatus::Posted,
@@ -136,7 +140,9 @@ class BillPoster
     public function void(Bill $bill, ?CarbonImmutable $voidDate = null): void
     {
         DB::transaction(fn () => AuditMute::silence(function () use ($bill, $voidDate) {
-            $bill->loadMissing('journalEntry', 'contact', 'company');
+            PostingGuard::lock($bill);
+            PurchaseStock::guardCompany($bill);
+            $bill->load('journalEntry', 'contact', 'company');
 
             if (! $bill->journal_entry_id) {
                 throw new RuntimeException('Bill is not posted.');
@@ -150,9 +156,9 @@ class BillPoster
                 throw new RuntimeException('Cannot void a bill with applied payments. Void those first.');
             }
 
-            $this->reverseStockMovementsForBill($bill, $bill->journalEntry);
-
-            $this->journalPoster->void($bill->journalEntry, $voidDate, "Void of {$bill->bill_type->label()} {$bill->bill_no}");
+            PurchaseStock::guardBillVoid($bill);
+            $reversal = $this->journalPoster->void($bill->journalEntry, $voidDate, "Void of {$bill->bill_type->label()} {$bill->bill_no}");
+            $this->reverseStockMovementsForBill($bill, $reversal);
 
             $bill->forceFill([
                 'status' => BillStatus::Void,
@@ -181,8 +187,10 @@ class BillPoster
      * mirror of an invoice on the AP side), converting to home cents for a foreign
      * bill and carrying the foreign amount as a memo. Rounding between the
      * converted legs and the converted total is plugged onto the largest debit leg.
+     *
+     * @return array<int, int> Inventory receipt costs in home cents, keyed by bill line.
      */
-    protected function writeExpenseAndControlLines(Bill $bill, JournalEntry $entry, int $order): int
+    protected function writeExpenseAndControlLines(Bill $bill, JournalEntry $entry, int $order): array
     {
         $isForeign = $bill->isForeignCurrency();
         $currency = $isForeign ? mb_strtoupper((string) $bill->currency_code) : null;
@@ -196,7 +204,8 @@ class BillPoster
         /** @var list<array{account_id: int, class_id: ?int, location_id: ?int, foreign: int, home: int, memo: ?string}> $legs */
         $legs = [];
 
-        foreach ($this->expenseByAccount($bill) as $expense) {
+        $expenses = $this->expenseByAccount($bill);
+        foreach ($expenses as $expense) {
             $legs[] = ['account_id' => $expense['account_id'], 'class_id' => $expense['class_id'], 'location_id' => $expense['location_id'], 'foreign' => $expense['cents'], 'home' => Currency::toHomeCents($expense['cents'], $rate), 'memo' => $this->descriptionMemo($expense['descriptions'])];
         }
 
@@ -238,7 +247,22 @@ class BillPoster
             $bill->forceFill(['fx_rate' => $rate, 'home_total_cents' => $controlHome])->save();
         }
 
-        return $order;
+        // Allocate the actual posted debit, including its FX rounding plug.
+        // Differences of cumulative shares give the last item every residual cent.
+        $stockCosts = [];
+        foreach ($expenses as $index => $expense) {
+            $foreign = $allocated = 0;
+            foreach ($expense['stock'] as $lineId => $cents) {
+                $foreign += $cents;
+                $share = $expense['cents'] === 0 ? 0 : WarehouseStock::portion(
+                    $legs[$index]['home'], (string) $foreign, (string) $expense['cents'],
+                );
+                $stockCosts[$lineId] = $share - $allocated;
+                $allocated = $share;
+            }
+        }
+
+        return $stockCosts;
     }
 
     /**
@@ -267,7 +291,7 @@ class BillPoster
      * key collapses to the account, reproducing the pre-dimension grouping exactly.
      * Each leg carries the descriptions of the lines folded into it for its memo.
      *
-     * @return list<array{account_id: int, class_id: ?int, location_id: ?int, cents: int, descriptions: list<?string>}>
+     * @return list<array{account_id: int, class_id: ?int, location_id: ?int, cents: int, descriptions: list<?string>, stock: array<int, int>}>
      */
     protected function expenseByAccount(Bill $bill): array
     {
@@ -292,9 +316,13 @@ class BillPoster
                 'location_id' => $line->location_id,
                 'cents' => 0,
                 'descriptions' => [],
+                'stock' => [],
             ];
             $grouped[$key]['cents'] += $cents;
             $grouped[$key]['descriptions'][] = $line->description;
+            if ($line->item?->track_inventory) {
+                $grouped[$key]['stock'][$line->id] = $cents;
+            }
         }
 
         return array_values($grouped);
@@ -327,17 +355,12 @@ class BillPoster
 
     /**
      * Record stock receipts on the journal entry for each tracked-inventory line.
-     * Receipt unit cost = (line_subtotal + non-recoverable tax) / qty, mirroring
-     * the same gross-up rule applied to expense lines.
+     *
+     * @param  array<int, int>  $stockCosts
      */
-    protected function writeStockReceipts(Bill $bill, JournalEntry $entry): void
+    protected function writeStockReceipts(Bill $bill, JournalEntry $entry, array $stockCosts): void
     {
         $costing = $this->costingFactory->for($bill->company);
-
-        // Inventory is carried in the home currency, so a foreign bill's line cost
-        // is converted at the bill's locked rate before computing the unit cost.
-        $isForeign = $bill->isForeignCurrency();
-        $rate = $isForeign ? (string) $bill->fx_rate : '1';
 
         foreach ($bill->lines as $line) {
             $item = $line->item;
@@ -345,22 +368,8 @@ class BillPoster
                 continue;
             }
 
-            $qty = (float) $line->quantity;
-            if ($qty <= 0) {
-                continue;
-            }
-
-            $base = (int) $line->line_subtotal_cents;
-            $base += $this->nonRecoverableTax([
-                [$line->taxCode, (int) $line->line_tax_cents],
-                [$line->secondaryTaxCode, (int) $line->secondary_tax_cents],
-            ]);
-
-            if ($isForeign) {
-                $base = Currency::toHomeCents($base, $rate);
-            }
-
-            $unitCostCents = (int) round($base / $qty);
+            $base = $stockCosts[$line->id];
+            $unitCostCents = WarehouseStock::portion($base, '1', (string) $line->quantity);
 
             $ctx = MovementContext::for(
                 $bill->bill_date,
@@ -369,24 +378,30 @@ class BillPoster
                 $line->id,
                 $entry->id,
                 "Bill {$bill->bill_no}",
+                warehouseId: $line->warehouse_id,
+                totalCostCents: $base,
             );
 
             $costing->recordReceipt($item, (string) $line->quantity, $unitCostCents, $ctx);
         }
     }
 
-    protected function reverseStockMovementsForBill(Bill $bill, JournalEntry $entry): void
+    protected function reverseStockMovementsForBill(Bill $bill, JournalEntry $reversal): void
     {
         $costing = $this->costingFactory->for($bill->company);
 
         $movements = StockMovement::query()
-            ->where('journal_entry_id', $entry->id)
+            ->where('company_id', $bill->company_id)
+            ->where('source_type', Bill::class)
+            ->where('source_id', $bill->id)
+            ->where('journal_entry_id', $bill->journal_entry_id)
             ->whereNull('reversal_of_movement_id')
             ->orderByDesc('id')
             ->get();
 
         foreach ($movements as $movement) {
-            $costing->reverse($movement);
+            WarehouseAccess::resolve($bill->company_id, $movement->warehouse_id, 'issue');
+            $costing->reverse($movement, MovementContext::for($reversal->entry_date, journalEntryId: $reversal->id));
         }
     }
 

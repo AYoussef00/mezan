@@ -13,9 +13,8 @@ use Throwable;
 /**
  * Queued wrapper around {@see CompanyExporter::export()}.
  *
- * Flips the backup row to Running, binds `current_company` so model
- * accessors that read it during the export still work inside the worker,
- * and delegates the actual orchestration to the service. On failure the
+ * Flips the backup row to Running and delegates the tenant binding and
+ * export to the service. On failure the
  * service has already persisted the Failed status; {@see failed()} is a
  * belt-and-suspenders guard in case the worker is killed mid-export.
  */
@@ -41,12 +40,8 @@ class ExportCompanyDataJob implements ShouldQueue
 
     public function handle(CompanyExporter $exporter): void
     {
-        // Defensive: BelongsToCompany's automatic company_id stamping on
-        // creating() looks at the bound `current_company`. The export is
-        // read-only against tenant rows, but services we pass through (e.g.
-        // model boot callbacks) may still touch it.
-        app()->instance('current_company', $this->backup->company);
-
+        // CompanyExporter scopes current_company to this export and restores
+        // the worker's previous binding. Don't overwrite it before that scope.
         $this->backup->forceFill(['status' => CompanyBackupStatus::Running])->save();
 
         $exporter->export($this->backup);

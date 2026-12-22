@@ -24,6 +24,7 @@ use App\Models\JournalLine;
 use App\Models\ReceiptApplication;
 use App\Models\SalesReceipt;
 use App\Models\SalesReceiptLine;
+use App\Models\SalesReceiptPayment;
 use App\Models\StockAdjustment;
 use App\Models\StockAdjustmentLine;
 use App\Models\TaxReturnPayment;
@@ -61,6 +62,7 @@ final class PostedRecordObserver
         ChequeLine::class => [Cheque::class, 'cheque_id'],
         DepositLine::class => [Deposit::class, 'deposit_id'],
         SalesReceiptLine::class => [SalesReceipt::class, 'sales_receipt_id'],
+        SalesReceiptPayment::class => [SalesReceipt::class, 'sales_receipt_id'],
         ExpenseLine::class => [Expense::class, 'expense_id'],
         StockAdjustmentLine::class => [StockAdjustment::class, 'stock_adjustment_id'],
         ReceiptApplication::class => [CustomerReceipt::class, 'customer_receipt_id'],

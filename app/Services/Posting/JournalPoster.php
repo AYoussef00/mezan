@@ -53,8 +53,6 @@ class JournalPoster
      */
     public function postYearEndClose(JournalEntry $entry): JournalEntry
     {
-        $this->assertYearEndCloseEntry($entry);
-
         return $this->commit($entry, recompute: true, allowLockedYearEndClose: true);
     }
 
@@ -64,18 +62,28 @@ class JournalPoster
      */
     public function voidYearEndClose(JournalEntry $entry, CarbonImmutable $voidDate, ?string $memo = null): JournalEntry
     {
-        $this->assertYearEndCloseEntry($entry);
-
         return $this->reverse($entry, $voidDate, $memo, allowLockedYearEndClose: true);
+    }
+
+    private function lockEntry(JournalEntry $entry, bool $allowLockedYearEndClose): void
+    {
+        PostingGuard::lock($entry);
+
+        if ($allowLockedYearEndClose) {
+            $this->assertYearEndCloseEntry($entry);
+        }
+
+        // Period close/reopen takes an exclusive company lock. Read the current
+        // lock date and hold it through commit, even inside a document transaction.
+        $entry->load(['company' => fn ($company) => $company->sharedLock(), 'lines']);
     }
 
     private function commit(JournalEntry $entry, bool $recompute, bool $allowLockedYearEndClose): JournalEntry
     {
         return DB::transaction(function () use ($entry, $recompute, $allowLockedYearEndClose) {
-            PostingGuard::lock($entry);
-            $entry->load('lines', 'company');
+            $this->lockEntry($entry, $allowLockedYearEndClose);
 
-            if ($entry->isPosted()) {
+            if (PostingGuard::locked($entry)) {
                 throw AlreadyPostedException::for((int) $entry->id);
             }
 
@@ -85,7 +93,7 @@ class JournalPoster
 
             $entryDate = CarbonImmutable::parse($entry->entry_date);
 
-            if ($entry->company->isLockedFor($entryDate) && ! ($allowLockedYearEndClose && $this->isYearEndCloseEntry($entry))) {
+            if (! $allowLockedYearEndClose && $entry->company->isLockedFor($entryDate)) {
                 throw PeriodLockedException::for($entryDate, CarbonImmutable::parse($entry->company->lock_date));
             }
 
@@ -97,6 +105,22 @@ class JournalPoster
 
             $this->ensureLineAccountsInCompany($entry);
 
+            // Different reversal drafts have different locks. Serialize on the
+            // original too, before either draft (or a competing void) hits the GL.
+            $original = null;
+            if ($entry->reverses_entry_id !== null) {
+                $original = JournalEntry::withoutGlobalScopes()
+                    ->where('company_id', $entry->company_id)
+                    ->lockForUpdate()
+                    ->find($entry->reverses_entry_id);
+
+                if (! $original || ! $original->isPosted()) {
+                    throw new PostingValidationException(__('A reversal requires a posted entry in this organization.'));
+                }
+
+                $this->ensureNotReversed($original);
+            }
+
             // No reconciliation check here: a new entry has no lines a completed
             // reconciliation has claimed, so a back-dated posting changes no
             // reconciliation — it shows up as uncleared on the account's next one.
@@ -107,17 +131,8 @@ class JournalPoster
                 'posted_by_user_id' => Auth::id(),
             ])->save());
 
-            // When this entry reverses another (an accrual-style draft reversal that
-            // has now been posted), stamp the original so its "Reversed by" link
-            // resolves. Voids set this themselves; guard against clobbering.
-            if ($entry->reverses_entry_id !== null) {
-                $original = JournalEntry::withoutGlobalScopes()
-                    ->where('company_id', $entry->company_id)
-                    ->find($entry->reverses_entry_id);
-
-                if ($original && ! $original->isVoided() && $original->reversed_by_entry_id === null) {
-                    AuditMute::silence(fn () => $original->forceFill(['reversed_by_entry_id' => $entry->id])->save());
-                }
+            if ($original !== null) {
+                AuditMute::silence(fn () => $original->forceFill(['reversed_by_entry_id' => $entry->id])->save());
             }
 
             if ($recompute) {
@@ -149,22 +164,31 @@ class JournalPoster
         return $this->reverse($entry, $voidDate, $memo, allowLockedYearEndClose: false);
     }
 
+    private function ensureNotReversed(JournalEntry $entry): void
+    {
+        if ($entry->isVoided()) {
+            throw new PostingValidationException(__('Entry is already voided.'));
+        }
+
+        if ($entry->reversed_by_entry_id !== null) {
+            throw new PostingValidationException(__('Entry is already reversed.'));
+        }
+    }
+
     private function reverse(JournalEntry $entry, ?CarbonImmutable $voidDate, ?string $memo, bool $allowLockedYearEndClose): JournalEntry
     {
         return DB::transaction(function () use ($entry, $voidDate, $memo, $allowLockedYearEndClose) {
-            $entry->loadMissing('lines', 'company');
+            $this->lockEntry($entry, $allowLockedYearEndClose);
 
             if (! $entry->isPosted()) {
                 throw new \RuntimeException('Cannot void a draft entry. Delete it instead.');
             }
 
-            if ($entry->isVoided()) {
-                throw new \RuntimeException('Entry is already voided.');
-            }
+            $this->ensureNotReversed($entry);
 
             $voidDate ??= $entry->company->currentDateTime();
 
-            if ($entry->company->isLockedFor($voidDate) && ! ($allowLockedYearEndClose && $this->isYearEndCloseEntry($entry))) {
+            if (! $allowLockedYearEndClose && $entry->company->isLockedFor($voidDate)) {
                 throw PeriodLockedException::for($voidDate, CarbonImmutable::parse($entry->company->lock_date));
             }
 

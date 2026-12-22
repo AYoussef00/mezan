@@ -58,6 +58,23 @@ it('creates a non-inventory item', function () {
         ->assertJsonPath('data.default_price_cents', 1500);
 });
 
+it('round-trips leading-zero barcodes and additive pack units', function () {
+    $id = $this->postJson('/api/v1/items', itemPayload([
+        'base_unit' => 'piece',
+        'units' => [['name' => 'pack', 'factor' => '6']],
+        'barcodes' => [['code' => '001ABC', 'unit' => 'pack'], ['code' => '036000291452', 'type' => 'gtin']],
+    ]), $this->h)->assertCreated()->assertJsonPath('data.base_unit', 'piece')
+        ->assertJsonPath('data.barcodes.0.code', '001ABC')
+        ->assertJsonPath('data.barcodes.0.quantity', '6.0000')->json('data.id');
+
+    $this->patchJson("/api/v1/items/{$id}", ['barcode' => '001XYZ'], $this->h)
+        ->assertOk()->assertJsonCount(3, 'data.barcodes')->assertJsonPath('data.default_price_cents', 1500);
+    $this->getJson('/api/v1/items?search=001ABC', $this->h)->assertOk()->assertJsonPath('data.0.id', $id);
+    $this->postJson('/api/v1/items', itemPayload(['barcode' => '001ABC']), $this->h)->assertUnprocessable();
+    $this->postJson('/api/v1/items', itemPayload(['barcode' => '036000291453', 'barcode_type' => 'gtin']), $this->h)
+        ->assertUnprocessable();
+});
+
 it('requires inventory accounts when tracking inventory', function () {
     $this->postJson('/api/v1/items', itemPayload(['track_inventory' => true]), $this->h)
         ->assertStatus(422)

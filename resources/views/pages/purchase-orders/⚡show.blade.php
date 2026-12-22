@@ -6,6 +6,9 @@ use App\Livewire\Attributes\GuardsEditLock;
 use App\Livewire\Concerns\ShowsEditLock;
 use App\Models\Company;
 use App\Models\PurchaseOrder;
+use App\Services\Inventory\BarcodeResolver;
+use App\Services\Inventory\WarehouseAccess;
+use App\Support\Quantity;
 use App\Support\Tax\LineTaxBreakdown;
 use Flux\Flux;
 use Illuminate\Database\Eloquent\Model;
@@ -21,6 +24,8 @@ new #[Title('Purchase Order')] class extends Component {
     public PurchaseOrder $purchaseOrder;
 
     public bool $receiving = false;
+
+    public string $barcode = '';
 
     /**
      * Quantities to bill, keyed by purchase_order_line_id.
@@ -75,6 +80,43 @@ new #[Title('Purchase Order')] class extends Component {
         $this->receiveQty = [];
     }
 
+    public function clearReceiveQuantities(): void
+    {
+        $this->receiveQty = array_fill_keys($this->purchaseOrder->lines->modelKeys(), '0');
+        $this->resetErrorBag('barcode');
+    }
+
+    public function scanBarcode(): void
+    {
+        $this->resetErrorBag('barcode');
+        $this->validate(['barcode' => ['required', 'string', 'max:255']]);
+        $scan = BarcodeResolver::resolve($this->company->id, $this->barcode);
+        $this->barcode = '';
+        if (! $scan) {
+            $this->addError('barcode', __('purchase_stock.unknown_barcode'));
+
+            return;
+        }
+
+        $matches = $this->purchaseOrder->lines->where('item_id', $scan['item_id'])
+            ->filter(fn ($line) => $line->qtyBackordered() > 0
+                && (! $line->warehouse_id || WarehouseAccess::can($this->company, $line->warehouse_id, 'receive')));
+        if ($matches->count() !== 1) {
+            $this->addError('barcode', __('purchase_stock.ambiguous_order'));
+
+            return;
+        }
+
+        $line = $matches->first();
+        $quantity = round((float) ($this->receiveQty[$line->id] ?? 0) + $scan['quantity'], 4);
+        if ($quantity > round($line->qtyBackordered(), 4)) {
+            $this->addError('barcode', __('Cannot bill more than the outstanding quantity for a line.'));
+
+            return;
+        }
+        $this->receiveQty[$line->id] = Quantity::format(number_format($quantity, 4, '.', ''));
+    }
+
     #[GuardsEditLock]
     public function receive(FulfillPurchaseOrder $action): void
     {
@@ -113,6 +155,10 @@ new #[Title('Purchase Order')] class extends Component {
 
 <section class="w-full">
     <x-edit-lock.banner :lock="$this->editLockBanner" />
+    @php
+        $warehouses = $purchaseOrder->lines->whereNotNull('warehouse_id')->isEmpty()
+            ? collect() : \App\Services\Inventory\WarehouseAccess::visible($company)->keyBy('id');
+    @endphp
 
     <div class="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
@@ -170,9 +216,13 @@ new #[Title('Purchase Order')] class extends Component {
     </div>
 
     @if ($receiving)
-        <div class="mb-6 rounded-lg border border-border p-4" data-test="receiving-panel">
+        <div class="mb-6 overflow-x-auto rounded-lg border border-border p-4" data-test="receiving-panel">
             <flux:heading size="lg" class="mb-3">{{ __('Create bill for these quantities') }}</flux:heading>
             <flux:text class="mb-4 text-muted-foreground">{{ __('Each quantity is prefilled with the amount still outstanding. Adjust as needed; a draft bill will be created for what you enter.') }}</flux:text>
+            <div class="mb-4 flex flex-wrap items-end gap-2">
+                <x-purchase-stock.scanner />
+                <flux:button type="button" wire:click="clearReceiveQuantities">{{ __('purchase_stock.clear_quantities') }}</flux:button>
+            </div>
 
             <table class="w-full text-sm">
                 <thead class="bg-muted">
@@ -190,7 +240,12 @@ new #[Title('Purchase Order')] class extends Component {
                             $backordered = $line->qtyBackordered();
                         @endphp
                         <tr wire:key="receive-{{ $line->id }}">
-                            <td class="px-4 py-2">{{ $line->description }}</td>
+                            <td class="px-4 py-2">
+                                {{ $line->description }}
+                                @if ($warehouse = $warehouses->get($line->warehouse_id))
+                                    <div class="text-xs text-muted-foreground">{{ $warehouse->code }} — {{ $warehouse->name }}</div>
+                                @endif
+                            </td>
                             <td class="px-4 py-2 text-right font-mono">{{ rtrim(rtrim((string) $line->quantity, '0'), '.') }}</td>
                             <td class="px-4 py-2 text-right font-mono">{{ rtrim(rtrim(number_format($line->qtyBilled(), 4, '.', ''), '0'), '.') }}</td>
                             <td class="px-4 py-2 text-right font-mono">{{ rtrim(rtrim(number_format($backordered, 4, '.', ''), '0'), '.') }}</td>
@@ -230,7 +285,12 @@ new #[Title('Purchase Order')] class extends Component {
             <tbody class="divide-y divide-border">
                 @foreach ($purchaseOrder->lines as $line)
                     <tr data-test="purchase-order-line">
-                        <td class="px-4 py-2">{{ $line->description }}</td>
+                        <td class="px-4 py-2">
+                            {{ $line->description }}
+                            @if ($warehouse = $warehouses->get($line->warehouse_id))
+                                <div class="text-xs text-muted-foreground">{{ $warehouse->code }} — {{ $warehouse->name }}</div>
+                            @endif
+                        </td>
                         <td class="px-4 py-2 text-muted-foreground">{{ optional($line->account)->code }} — {{ optional($line->account)->displayName() }}</td>
                         <td class="px-4 py-2 text-right font-mono">{{ rtrim(rtrim((string) $line->quantity, '0'), '.') }}</td>
                         <td class="px-4 py-2 text-right font-mono">{{ rtrim(rtrim(number_format($line->qtyBilled(), 4, '.', ''), '0'), '.') }}</td>

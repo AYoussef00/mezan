@@ -8,6 +8,7 @@ use App\Enums\Section;
 use App\Hr\Support\HrPayrollJurisdiction;
 use App\Models\Company;
 use App\Models\User;
+use App\Services\Pos\PosAccess;
 use Illuminate\Support\Facades\Route;
 
 /**
@@ -107,6 +108,12 @@ class SidebarNavCatalog
             $items[] = self::item('sales.invoices', __('Invoices'), 'document-text', 'invoices.index', ['invoices.*']);
             $items[] = self::item('sales.invoice_templates', __('Invoice templates'), 'document-duplicate', 'invoice-templates.index', ['invoice-templates.*']);
             $items[] = self::item('sales.sales_receipts', __('Sales receipts'), 'currency-dollar', 'sales-receipts.index', ['sales-receipts.*']);
+            // The cashier app is its own document (service worker, no Livewire), so no wire:navigate.
+            $items[] = ['standalone' => true] + self::item('sales.pos_terminal', __('pos.nav.terminal'), 'calculator', 'pos.terminal', ['pos.terminal']);
+            if (PosAccess::manages($user, $company)) {
+                $items[] = self::item('sales.pos_registers', __('pos.nav.registers'), 'computer-desktop', 'pos.registers.index', ['pos.registers.*']);
+                $items[] = self::item('sales.pos_sessions', __('pos.nav.sessions'), 'clock', 'pos.sessions.index', ['pos.sessions.*']);
+            }
             $items[] = self::item('sales.credit_memos', __('Credit memos'), 'receipt-refund', 'credit-memos.index', ['credit-memos.*']);
             if ($featuresRecurringInvoices) {
                 $items[] = self::item('sales.recurring_invoices', __('Recurring'), 'arrow-path', 'recurring.index', ['recurring.*'], ['type' => 'invoice']);
@@ -135,6 +142,10 @@ class SidebarNavCatalog
         if ($featuresInventory && $can(Section::Inventory)) {
             $groups[] = self::group('inventory', __('Inventory'), 'archive-box', [
                 self::item('inventory.stock_on_hand', __('Stock on hand'), 'archive-box', 'inventory.index', ['inventory.index']),
+                self::item('inventory.warehouses', __('warehouses.title'), 'building-storefront', 'inventory.warehouses.index', ['inventory.warehouses.*']),
+                self::item('inventory.transfers', __('stock_transfers.title'), 'arrows-right-left', 'inventory.transfers.index', ['inventory.transfers.*']),
+                self::item('inventory.counts', __('stock_counts.title'), 'clipboard-document-check', 'inventory.counts.index', ['inventory.counts.*']),
+                self::item('inventory.barcodes', __('inventory_barcodes.title'), 'qr-code', 'inventory.barcodes.index', ['inventory.barcodes.*']),
                 self::item('inventory.adjustments', __('Adjustments'), 'adjustments-horizontal', 'inventory.adjustments.index', ['inventory.adjustments.*']),
             ]);
         }

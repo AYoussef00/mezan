@@ -4,16 +4,19 @@ namespace App\Actions\Purchasing;
 
 use App\Enums\BillStatus;
 use App\Enums\BillType;
+use App\Enums\PurchaseOrderStatus;
 use App\Models\Bill;
 use App\Models\Company;
 use App\Models\Contact;
 use App\Models\PaymentTerm;
+use App\Models\PurchaseOrder;
 use App\Models\TaxCode;
 use App\Services\Posting\DocumentNumberGenerator;
 use App\Services\Posting\PostingGuard;
 use App\Services\Posting\TaxCalculator;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Builds or updates a bill header and its line items, recalculating totals.
@@ -31,7 +34,7 @@ use Illuminate\Support\Facades\DB;
  *   terms_id:         ?int
  *   memo:             ?string
  *   lines: array<int, array{
- *     item_id: ?int, account_id: int, description: ?string,
+ *     item_id: ?int, warehouse_id?: ?int, purchase_order_line_id?: ?int, account_id: int, description: ?string,
  *     quantity: string|int|float, unit_price_cents: int,
  *     line_discount_cents: ?int, line_discount_pct: ?string, tax_code_id: ?int,
  *     tax_override_cents: ?int, class_id: ?int, location_id: ?int
@@ -58,9 +61,20 @@ final class SaveBill
             }
 
             $company = app('current_company');
+            if ($bill?->exists && (int) $bill->company_id !== (int) $company->id) {
+                abort(404);
+            }
             $billType = isset($data['bill_type'])
                 ? BillType::from($data['bill_type'])
                 : ($bill?->bill_type ?? BillType::Vendor);
+
+            $orderId = $bill?->exists ? $bill->purchase_order_id : ($data['purchase_order_id'] ?? null);
+            $order = $orderId ? PurchaseOrder::where('company_id', $company->id)
+                ->where('contact_id', $data['contact_id'])->where('status', '!=', PurchaseOrderStatus::Cancelled)
+                ->lockForUpdate()->find($orderId) : null;
+            if ($orderId && (! $order || $billType !== BillType::Vendor)) {
+                throw ValidationException::withMessages(['contact_id' => __('purchase_stock.invalid_order')]);
+            }
 
             $billDate = CarbonImmutable::parse($data['bill_date']);
             $dueDate = $this->resolveDueDate($data, $billDate);
@@ -98,9 +112,31 @@ final class SaveBill
                 ]);
             }
 
+            $previous = $bill->lines()->get()->values();
             $bill->lines()->delete();
+            $sources = $order?->lines()->with('billLines.bill')->get()->keyBy('id');
+            $requested = [];
 
             foreach (array_values($data['lines']) as $index => $line) {
+                // Older clients omit both fields when editing a draft. Preserve
+                // the original association for an unchanged item in that slot.
+                $old = $previous->get($index);
+                $sameItem = $old && (int) $old->item_id === (int) ($line['item_id'] ?? null);
+                $sourceId = $line['purchase_order_line_id'] ?? ($sameItem ? $old->purchase_order_line_id : null);
+                $source = $sources?->get($sourceId);
+                $warehouseId = $line['warehouse_id'] ?? $source?->warehouse_id ?? ($sameItem ? $old->warehouse_id : null);
+                if ($sourceId || ($order && ! empty($line['item_id']))) {
+                    if (! $source || (int) $source->item_id !== (int) ($line['item_id'] ?? null)
+                        || ($source->warehouse_id && (int) $source->warehouse_id !== (int) $warehouseId)) {
+                        throw ValidationException::withMessages(["lines.$index.purchase_order_line_id" => __('purchase_stock.invalid_order')]);
+                    }
+                    $qty = (int) round($line['quantity'] * 10000);
+                    $requested[$sourceId] = ($requested[$sourceId] ?? 0) + $qty;
+                    if ($qty <= 0 || $requested[$sourceId] > round($source->qtyBackordered() * 10000)) {
+                        throw ValidationException::withMessages(["lines.$index.quantity" => __('Cannot bill more than the outstanding quantity for a line.')]);
+                    }
+                }
+
                 $taxCode = isset($line['tax_code_id'])
                     ? TaxCode::withoutGlobalScopes()->where('company_id', $company->id)->find($line['tax_code_id'])
                     : null;
@@ -131,7 +167,8 @@ final class SaveBill
 
                 $bill->lines()->create([
                     'item_id' => $line['item_id'] ?? null,
-                    'purchase_order_line_id' => $line['purchase_order_line_id'] ?? null,
+                    'warehouse_id' => PurchaseStock::draftWarehouse($company->id, $line['item_id'] ?? null, $warehouseId, 'receive'),
+                    'purchase_order_line_id' => $sourceId,
                     'account_id' => $line['account_id'],
                     'description' => $line['description'] ?? null,
                     'quantity' => $line['quantity'],

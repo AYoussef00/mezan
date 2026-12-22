@@ -2,6 +2,7 @@
 
 use App\Enums\InterestRequestStatus;
 use App\Models\InterestRequest;
+use App\Support\Marketing\CampaignCatalog;
 use Flux\Flux;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Title;
@@ -17,6 +18,9 @@ new #[Title('Site Admin — Requests')] class extends Component {
 
     #[Url(as: 'status')]
     public string $statusFilter = 'all';
+
+    #[Url(as: 'source')]
+    public string $sourceFilter = 'all';
 
     public function mount(): void
     {
@@ -51,6 +55,7 @@ new #[Title('Site Admin — Requests')] class extends Component {
     {
         return InterestRequest::query()
             ->when($this->statusFilter !== 'all', fn ($q) => $q->where('status', $this->statusFilter))
+            ->when($this->sourceFilter !== 'all', fn ($q) => $q->where('source', $this->sourceFilter))
             ->when($this->search !== '', function ($q) {
                 $term = '%'.$this->search.'%';
                 $q->where(function ($q) use ($term) {
@@ -72,6 +77,35 @@ new #[Title('Site Admin — Requests')] class extends Component {
     public function statusOptions(): array
     {
         return ['all' => __('All statuses')] + InterestRequestStatus::options();
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    #[Computed]
+    public function sourceOptions(): array
+    {
+        return ['all' => __('campaigns.admin.all_sources'), 'website' => __('campaigns.admin.website')]
+            + collect(CampaignCatalog::slugs())->mapWithKeys(fn (string $slug) => [$slug => __("campaigns.{$slug}.admin_name")])->all();
+    }
+
+    /**
+     * The ad click behind a lead, e.g. "google / cpc · PMax_POS".
+     */
+    public function origin(InterestRequest $request): string
+    {
+        $a = $request->attribution ?? [];
+        $line = collect([
+            collect([$a['utm_source'] ?? null, $a['utm_medium'] ?? null])->filter()->implode(' / '),
+            $a['utm_campaign'] ?? null,
+            $a['utm_term'] ?? null,
+        ])->filter()->implode(' · ');
+
+        if ($line === '' && (isset($a['gclid']) || isset($a['gbraid']) || isset($a['wbraid']))) {
+            return 'Google Ads';
+        }
+
+        return $line;
     }
 
     private function authorizedRequest(int $id): InterestRequest
@@ -100,6 +134,11 @@ new #[Title('Site Admin — Requests')] class extends Component {
                 <flux:select.option value="{{ $value }}">{{ $label }}</flux:select.option>
             @endforeach
         </flux:select>
+        <flux:select wire:model.live="sourceFilter" class="sm:max-w-[220px]" data-test="request-source-filter">
+            @foreach ($this->sourceOptions as $value => $label)
+                <flux:select.option value="{{ $value }}">{{ $label }}</flux:select.option>
+            @endforeach
+        </flux:select>
     </div>
 
     <div class="space-y-3 lg:hidden">
@@ -114,8 +153,16 @@ new #[Title('Site Admin — Requests')] class extends Component {
                 </div>
                 <div class="mt-2 space-y-1 text-sm text-muted-foreground">
                     <div dir="ltr">{{ $request->phone }} · {{ $request->email }}</div>
-                    <div>{{ $request->activity }} · {{ $request->team_size }}</div>
-                    <div>{{ implode(' · ', $request->needs ?? []) }}</div>
+                    @if ($request->campaign())
+                        <div><flux:badge size="sm" color="sky">{{ __("campaigns.{$request->source}.admin_name") }}</flux:badge></div>
+                    @endif
+                    <div>{{ $request->summary() }}</div>
+                    @if ($request->needs)
+                        <div>{{ implode(' · ', $request->needs) }}</div>
+                    @endif
+                    @if ($origin = $this->origin($request))
+                        <div class="text-xs" dir="ltr">{{ $origin }}</div>
+                    @endif
                     <div>{{ $request->created_at?->diffForHumans() }}</div>
                 </div>
                 <div class="mt-3 flex flex-wrap gap-2">
@@ -164,8 +211,16 @@ new #[Title('Site Admin — Requests')] class extends Component {
                             <div dir="ltr" class="text-xs">{{ $request->email }}</div>
                         </td>
                         <td class="px-4 py-2 text-muted-foreground">
-                            <div>{{ $request->activity }} · {{ $request->team_size }}</div>
-                            <div class="text-xs">{{ implode(' · ', $request->needs ?? []) }}</div>
+                            @if ($request->campaign())
+                                <flux:badge size="sm" color="sky" class="mb-1">{{ __("campaigns.{$request->source}.admin_name") }}</flux:badge>
+                            @endif
+                            <div>{{ $request->summary() }}</div>
+                            @if ($request->needs)
+                                <div class="text-xs">{{ implode(' · ', $request->needs) }}</div>
+                            @endif
+                            @if ($origin = $this->origin($request))
+                                <div class="text-xs" dir="ltr" title="{{ __('campaigns.admin.attribution') }}">{{ $origin }}</div>
+                            @endif
                         </td>
                         <td class="px-4 py-2">
                             <flux:badge size="sm" :color="$request->status->color()">{{ $request->status->label() }}</flux:badge>

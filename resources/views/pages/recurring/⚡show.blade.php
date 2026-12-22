@@ -6,6 +6,7 @@ use App\Models\Bill;
 use App\Models\Company;
 use App\Models\Invoice;
 use App\Models\RecurringDocument;
+use App\Services\Inventory\WarehouseAccess;
 use App\Services\Recurring\RecurringDocumentGenerator;
 use Flux\Flux;
 use Illuminate\Database\Eloquent\Model;
@@ -75,6 +76,12 @@ new #[Title('Recurring schedule')] class extends Component {
         $this->recurring->delete();
         Flux::toast(variant: 'success', text: __('Schedule deleted.'));
         $this->redirectRoute('recurring.index', ['company' => $this->company->slug], navigate: true);
+    }
+
+    #[Computed]
+    public function warehouseNames()
+    {
+        return WarehouseAccess::visible($this->company)->pluck('name', 'id');
     }
 
     #[Computed]
@@ -187,7 +194,12 @@ new #[Title('Recurring schedule')] class extends Component {
             <tbody class="divide-y divide-border">
                 @foreach ($recurring->lines as $line)
                     <tr>
-                        <td class="px-4 py-2">{{ $line->description }}</td>
+                        <td class="px-4 py-2">
+                            {{ $line->description }}
+                            @if ($line->warehouse_id)
+                                <flux:text size="sm">{{ __('recurring_stock.warehouse') }}: {{ $this->warehouseNames->get($line->warehouse_id) ?? '—' }}</flux:text>
+                            @endif
+                        </td>
                         <td class="px-4 py-2">{{ optional($line->account)->code }} — {{ optional($line->account)->displayName() }}</td>
                         <td class="px-4 py-2 text-right font-mono">{{ rtrim(rtrim((string) $line->quantity, '0'), '.') ?: '0' }}</td>
                         <td class="px-4 py-2 text-right font-mono">{{ number_format($line->unit_price_cents / 100, 2) }}</td>

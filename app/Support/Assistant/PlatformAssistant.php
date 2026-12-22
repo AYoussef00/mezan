@@ -44,6 +44,10 @@ final class PlatformAssistant
             }
         }
 
+        if (preg_match('/\b(?:inventory|stock|on hand|warehouses?|barcodes?|sku|in transit)\b|مخزون|مستودع|مستودعات|باركود|كمية الصنف|كم باقي من/iu', $message)) {
+            return $this->inventoryReply($message, $locale, $sources, $company);
+        }
+
         if ($company && $sources->allowed(Section::Customers)) {
             $books['invoices'] = $this->invoiceLines($company, $company->currency_code);
         }
@@ -62,13 +66,14 @@ final class PlatformAssistant
         return implode("\n", [
             'You are the assistant inside MEZAN. Answer the actual question first. When users are stuck, reason from their current screen, prior attempts, jurisdiction and available records. If they ask for just one step, give one and wait.',
             'Talk the way ChatGPT talks: intelligent, calm, and natural. Follow the conversation. Understand what they are trying to get done, even if they say it loosely.',
-            'Official voice: whenever you reply in Arabic (regardless of the user’s Arabic dialect), always speak in warm, natural, friendly Saudi Arabic — like a helpful Saudi colleague. Naturally weave in polite Saudi expressions such as «أبشر»، «سم»، «طال عمرك»، «حياك الله»، «يا هلا»، «ولا يهمك»، «تفضل»، «شوف»، «وش تبي» where they fit naturally, without forcing them into every single sentence or sounding exaggerated. If the user writes in English or another non-Arabic language, reply in that language. Default locale: '.$locale.'.',
+            'Official voice: when the reply is Arabic, speak as a senior Saudi accountant: clear, calm, and professional. Use natural Saudi courtesy such as «أبشر»، «سم»، «طال عمرك» once when it fits, not in every sentence. Prefer precise accounting words over slang. If the user writes in English or another non-Arabic language, reply in that language. Default locale: '.$locale.'.',
             'If a greeting or small talk arrives, answer it like a person in one or two sentences. Do not bring up invoices or menus until they do.',
             'If their request is ambiguous, ask one clear question before you give steps. Example: a quote for a new customer or an existing one, which period for a statement, which invoice they mean.',
             'When you understand the task, explain it in normal sentences and, if there is a path through the product, add a short numbered list: sidebar group, screen name, then what they do there. Use only the menu and procedures below. Do not invent screens, buttons, or figures.',
             'An invoice is created from Sales → Invoices → New invoice. Estimates are only for quotes. Do not send someone who asked for an invoice to estimates.',
             'Answer questions about this organization from the snapshot: legal name, tax number, registration number, address, phone, email, and missing setup steps. If a value is present, say it. If it is empty, say it is not recorded yet and where to add it. Never claim a stored company field is unavailable.',
             'For invoices, bills, customers and other records use lookup. A limited result is not the full ledger. Never infer missing totals or add different currencies. Unavailable data does not mean zero. Do not suggest restricted actions as available.',
+            'For stock use lookup topic inventory with just the item, barcode or site as query. Answer per visible warehouse, in base units. Available excludes reservations. Incoming in transit is not available and only covers transfers between visible warehouses. Never infer hidden costs, values, warehouses or company totals.',
             'Keep each reply focused. Do not repeat the same offer at the end of every message.',
             'Screens they can open:',
             $books['menu'] !== '' ? $books['menu'] : 'No verified menu. Give general help only.',
@@ -77,6 +82,45 @@ final class PlatformAssistant
             'Procedures:',
             $this->procedureNotes(),
         ]);
+    }
+
+    private function inventoryReply(string $message, string $locale, AssistantSources $sources, ?Company $company): string
+    {
+        $language = str_starts_with($locale, 'ar') || preg_match('/\p{Arabic}/u', $message) ? 'ar' : 'en';
+        $say = fn (string $key, array $args = []) => trans('inventory_lookup.'.$key, $args, $language);
+        if (! $company || ! $sources->allowed(Section::Inventory)) {
+            return $say('denied');
+        }
+
+        // Keep the original case and leading zeros of scanned codes.
+        $query = preg_replace('/\b(?:please|show|list|check|me|what|is|the|how|much|many|do|we|have|our|for|of|at|in|on|hand|available|reserved|transit|stock|inventory|warehouses?|barcodes?|sku|items?|cost|value|quantity|all|by|الكمية|كمية|كم|وش|عندنا|باقي|عندي|عطني|ورني|أبغى|ابغى|في|من|عن|كل|حسب|قيمة|تكلفة|(?:ال)?(?:مخزون|صنف|أصناف|مستودعات|مستودع|باركود|متاح|محجوز))\b/iu', ' ', $message);
+        $query = trim(preg_replace('/[\s:،,؟?!"]+/u', ' ', $query));
+        $rows = $sources->inventory($query);
+        if ($rows === []) {
+            return $say('empty');
+        }
+
+        $showValue = preg_match('/\b(?:cost|value)\b|تكلفة|قيمة/iu', $message);
+        $lines = [$say('heading')];
+        foreach ($rows as $row) {
+            $line = $say('balance', [
+                'item' => $row['name'].($row['sku'] ? ' ['.$row['sku'].']' : ''),
+                'site' => $row['warehouse_name'].' ['.$row['warehouse_code'].']',
+                'on_hand' => $row['on_hand'], 'reserved' => $row['reserved'],
+                'available' => $row['available'], 'incoming' => $row['in_transit'],
+            ]);
+            if ($row['below_reorder']) {
+                $line .= ' · '.$say('low');
+            }
+            if ($showValue) {
+                $line .= ' · '.(isset($row['value_cents']) ? $say('value', [
+                    'amount' => number_format($row['value_cents'] / 100, 2).' '.$company->currency_code,
+                ]) : $say('hidden'));
+            }
+            $lines[] = $line;
+        }
+
+        return implode("\n", $lines);
     }
 
     /**
@@ -503,6 +547,10 @@ final class PlatformAssistant
             return $this->hrSteps($arabic);
         }
 
+        if (preg_match('/مخزون|مستودع|تحويل|جرد|باركود|inventory|warehouse|barcode/u', $text) === 1 && ($asking || ! $aboutTheirBooks)) {
+            return $this->inventorySteps($arabic);
+        }
+
         return null;
     }
 
@@ -701,6 +749,31 @@ final class PlatformAssistant
         ]);
     }
 
+    private function inventorySteps(bool $arabic): string
+    {
+        if ($arabic) {
+            return implode("\n", [
+                'أبشر، المخزون يُدار من قائمة «المخزون»، وكل حركة مرحّلة تنعكس على دفتر الأستاذ.',
+                '1. «المخزون» يعرض الرصيد الفعلي، والمحجوز، والمتاح، والبضاعة قيد النقل.',
+                '2. المتاح = الرصيد الفعلي − المحجوز. البضاعة المشحونة ولم تُستلم بعد ليست متاحة للبيع.',
+                '3. التحويل بين مستودعين: أنشئه من «التحويلات»، ثم اعتمده واشحنه واستلمه. القيمة تنتقل ولا تُحتسب إيرادًا.',
+                '4. الجرد يُدخل بدون إظهار الرصيد الدفتري، ويعتمده شخص آخر غير الذي عدّ.',
+                '5. الباركود ووحدات التعبئة والملصقات من «الباركود».',
+                'سم، إذا تبي كمية صنف معيّن اكتب اسمه أو رمزه أو الباركود.',
+            ]);
+        }
+
+        return implode("\n", [
+            'Inventory is managed under Inventory, and every posted movement updates the general ledger.',
+            '1. Stock on hand shows physical quantity, reservations, available quantity, and goods in transit.',
+            '2. Available equals on hand minus reserved. Shipped goods are not available until received.',
+            '3. Create a warehouse transfer, then approve, ship, and receive it. The value moves; it is not revenue.',
+            '4. A stock count hides the book quantity, and a different person approves it.',
+            '5. Barcodes, pack units, and labels are under Barcodes.',
+            'Ask for an item by name, SKU, or barcode if you want its quantity.',
+        ]);
+    }
+
     private function procedureNotes(): string
     {
         return implode("\n", [
@@ -712,6 +785,7 @@ final class PlatformAssistant
             'Journal: Accounting → Journal. Debits must equal credits, then post.',
             'Banking: Banking → Bank register → import statement → match → reconcile.',
             'HR: Human Resources → employee profiles, contracts, leave, attendance, payroll, custody.',
+            'Inventory: Inventory → Stock on hand, Warehouses, Transfers, Counts, Barcodes. Available = on hand minus reserved. In-transit stock is not available. A transfer between warehouses moves value, it is not revenue. Counts need a second person to approve.',
             'Users: the signed-in user count in the snapshot answers "how many users".',
         ]);
     }

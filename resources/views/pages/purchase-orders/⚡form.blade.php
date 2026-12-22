@@ -3,6 +3,7 @@
 use App\Actions\Purchasing\SavePurchaseOrder;
 use App\Enums\AccountType;
 use App\Livewire\Concerns\GuardsEditLockedForm;
+use App\Livewire\Concerns\InteractsWithPurchaseStock;
 use App\Models\Account;
 use App\Models\Classification;
 use App\Models\Company;
@@ -28,6 +29,9 @@ use Livewire\Component;
 new #[Title('Purchase Order')] class extends Component
 {
     use GuardsEditLockedForm;
+    use InteractsWithPurchaseStock;
+
+    protected const WAREHOUSE_ABILITY = 'receive';
 
     public Company $company;
 
@@ -89,6 +93,7 @@ new #[Title('Purchase Order')] class extends Component
 
             $this->lines = $purchaseOrder->lines->map(fn ($l) => [
                 'item_id' => $l->item_id,
+                'warehouse_id' => $l->warehouse_id,
                 'account_id' => $l->account_id,
                 'description' => $l->description ?? '',
                 'quantity' => Quantity::format($l->quantity),
@@ -118,6 +123,7 @@ new #[Title('Purchase Order')] class extends Component
     {
         return [
             'item_id' => null,
+            'warehouse_id' => null,
             'account_id' => null,
             'description' => '',
             'quantity' => '1',
@@ -183,6 +189,7 @@ new #[Title('Purchase Order')] class extends Component
 
         $i = (int) explode('.', $key)[0];
         $itemId = $value;
+        $this->lines[$i]['warehouse_id'] = null;
 
         if ($itemId) {
             $item = Item::find($itemId);
@@ -323,6 +330,7 @@ new #[Title('Purchase Order')] class extends Component
             'vendor_message' => ['nullable', 'string'],
             'lines' => ['array', 'min:1'],
             'lines.*.item_id' => ['nullable', 'integer', Rule::exists('items', 'id')->where('company_id', $companyId)],
+            'lines.*.warehouse_id' => ['nullable', 'integer', Rule::exists('warehouses', 'id')->where('company_id', $companyId)],
             'lines.*.account_id' => ['required', 'integer', Rule::exists('accounts', 'id')->where('company_id', $companyId)],
             'lines.*.description' => ['nullable', 'string'],
             'lines.*.quantity' => ['required', 'numeric', 'min:0'],
@@ -345,6 +353,7 @@ new #[Title('Purchase Order')] class extends Component
             'vendor_message' => $validated['vendor_message'] ?: null,
             'lines' => array_map(fn (array $line): array => [
                 'item_id' => $line['item_id'] ?? null,
+                'warehouse_id' => ($line['warehouse_id'] ?? null) ?: null,
                 'account_id' => $line['account_id'],
                 'description' => $line['description'] ?? '',
                 'quantity' => $line['quantity'],
@@ -390,7 +399,7 @@ new #[Title('Purchase Order')] class extends Component
     #[Computed]
     public function itemOptions()
     {
-        return Item::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'sku']);
+        return Item::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'sku', 'track_inventory']);
     }
 
     #[Computed]
@@ -533,6 +542,8 @@ new #[Title('Purchase Order')] class extends Component
         <flux:input wire:model="memo" :label="__('Memo')" />
         <flux:textarea wire:model="vendor_message" :label="__('Vendor message')" :description="__('Shown to the vendor on the printed purchase order.')" rows="2" />
 
+        <x-purchase-stock.scanner />
+
         <div class="overflow-x-auto rounded-lg border border-border">
             <table
                 class="w-full text-sm"
@@ -584,6 +595,9 @@ new #[Title('Purchase Order')] class extends Component
                             <td class="block px-2 py-1 lg:table-cell lg:py-2">
                                 <span class="mb-1 block text-xs font-medium text-muted-foreground lg:hidden">{{ __('Item') }}</span>
                                 <x-line-item-combo :index="$i" :items="$this->itemOptions" />
+                                @if ($this->trackedPurchaseItems->has($line['item_id'] ?? null))
+                                    <x-purchase-stock.line :index="$i" :line="$line" :warehouses="$this->purchaseWarehouses" />
+                                @endif
                             </td>
                             <td class="block px-2 py-1 lg:table-cell lg:py-2">
                                 <span class="mb-1 block text-xs font-medium text-muted-foreground lg:hidden">{{ __('Description') }}</span>

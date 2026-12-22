@@ -3,6 +3,7 @@
 namespace App\Actions\Purchasing;
 
 use App\Enums\VendorCreditStatus;
+use App\Models\BillLine;
 use App\Models\Company;
 use App\Models\Contact;
 use App\Models\TaxCode;
@@ -25,7 +26,8 @@ use Illuminate\Support\Facades\DB;
  *   memo:               ?string
  *   vendor_message:     ?string
  *   lines: array<int, array{
- *     item_id: ?int, account_id: int, description: ?string, service_date: ?string,
+ *     item_id: ?int, warehouse_id?: ?int, returns_stock?: bool, source_bill_line_id?: ?int,
+ *     account_id: int, description: ?string, service_date: ?string,
  *     quantity: string|int|float, unit_price_cents: int,
  *     line_discount_cents: ?int, line_discount_pct: ?string, tax_code_id: ?int,
  *     class_id: ?int, location_id: ?int
@@ -49,6 +51,9 @@ final class SaveVendorCredit
             }
 
             $company = app('current_company');
+            if ($credit?->exists && (int) $credit->company_id !== (int) $company->id) {
+                abort(404);
+            }
 
             $header = [
                 'contact_id' => $data['contact_id'],
@@ -78,6 +83,15 @@ final class SaveVendorCredit
             $credit->lines()->delete();
 
             foreach (array_values($data['lines']) as $index => $line) {
+                $warehouseId = $line['warehouse_id'] ?? null;
+                if (! $warehouseId && ! empty($line['source_bill_line_id'])) {
+                    $warehouseId = BillLine::whereHas('bill', fn ($q) => $q->where('company_id', $company->id))
+                        ->whereKey($line['source_bill_line_id'])->value('warehouse_id');
+                }
+                $warehouseId = ($line['returns_stock'] ?? true)
+                    ? PurchaseStock::draftWarehouse($company->id, $line['item_id'] ?? null, $warehouseId, 'issue')
+                    : null;
+
                 $taxCode = isset($line['tax_code_id'])
                     ? TaxCode::withoutGlobalScopes()->where('company_id', $company->id)->find($line['tax_code_id'])
                     : null;
@@ -108,6 +122,9 @@ final class SaveVendorCredit
                     'line_discount_pct' => $line['line_discount_pct'] ?? null,
                     'account_id' => $line['account_id'],
                     'item_id' => $line['item_id'] ?? null,
+                    'source_bill_line_id' => $line['source_bill_line_id'] ?? null,
+                    'returns_stock' => $warehouseId !== null,
+                    'warehouse_id' => $warehouseId,
                     'tax_code_id' => $taxCode?->id,
                     'secondary_tax_code_id' => $secondaryTaxCode?->id,
                     'line_subtotal_cents' => $totals['subtotal_cents'],
@@ -122,6 +139,8 @@ final class SaveVendorCredit
 
             $credit->refresh();
             $credit->recalculateTotals();
+            $credit->load('lines.item');
+            PurchaseStock::validateReturns($credit, posting: false);
 
             return $credit;
         });

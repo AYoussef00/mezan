@@ -2,7 +2,7 @@
 
 namespace App\Console\Commands;
 
-use App\Console\Concerns\ResolvesCompanyArgument;
+use App\Console\Concerns\RunsForScheduledCompanies;
 use App\Jobs\GenerateRecurringDocumentsForCompany;
 use App\Models\Company;
 use App\Models\RecurringDocument;
@@ -13,7 +13,7 @@ use Illuminate\Console\Command;
 
 class GenerateRecurringDocuments extends Command
 {
-    use ResolvesCompanyArgument;
+    use RunsForScheduledCompanies;
 
     protected $signature = 'recurring:generate {company? : Company ID or slug; all companies when omitted} {--sync : Generate inline instead of dispatching a queued job per company}';
 
@@ -21,29 +21,7 @@ class GenerateRecurringDocuments extends Command
 
     public function handle(RecurringDocumentGenerator $generator, RecurringJournalEntryGenerator $journalGenerator): int
     {
-        $arg = $this->argument('company');
-
-        // Live companies only: Company's one global scope is soft-deletion, so
-        // enumerating without scopes queued work for deleted tenants that the
-        // per-company job could then never load (nightly failed jobs).
-        $companies = $arg !== null
-            ? $this->whereCompanyArgument(Company::query(), $arg)->get()
-            : Company::query()->orderBy('id')->get();
-
-        if ($companies->isEmpty()) {
-            $this->error('No matching company.');
-
-            return self::FAILURE;
-        }
-
-        foreach ($companies as $company) {
-            if (! $this->option('sync')) {
-                GenerateRecurringDocumentsForCompany::dispatch($company->id);
-                $this->line(sprintf('%s — queued.', $company->slug));
-
-                continue;
-            }
-
+        return $this->runForScheduledCompanies(GenerateRecurringDocumentsForCompany::class, function (Company $company) use ($generator, $journalGenerator): void {
             $today = $company->currentDateTime()->startOfDay();
 
             $count = 0;
@@ -66,8 +44,6 @@ class GenerateRecurringDocuments extends Command
                 });
 
             $this->line(sprintf('%s — generated %d draft(s).', $company->slug, $count));
-        }
-
-        return self::SUCCESS;
+        });
     }
 }

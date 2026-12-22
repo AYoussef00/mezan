@@ -33,6 +33,7 @@ Route::middleware(['auth', 'verified', EnsureSiteAdmin::class, ...$confirmsPassw
         Route::livewire('users', 'pages::admin.users')->name('admin.users');
         Route::livewire('plans', 'pages::admin.plans')->name('admin.plans');
         Route::livewire('requests', 'pages::admin.requests')->name('admin.requests');
+        Route::livewire('campaigns', 'pages::admin.campaigns')->name('admin.campaigns');
         Route::livewire('support', 'pages::admin.support-tickets')->name('admin.support');
         Route::livewire('support/{ticket}', 'pages::admin.support-ticket-show')->name('admin.support.show');
         Route::livewire('companies', 'pages::admin.companies')->name('admin.companies');

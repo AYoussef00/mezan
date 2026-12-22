@@ -29,8 +29,8 @@ info:
 
     **Pagination, filtering & sorting** — list endpoints return `data`, `meta`
     (current_page, per_page, total, last_page) and `links`. Page size defaults
-    to 25 and is capped at 100. Every list accepts `search` (LIKE over the
-    columns named in its description), `sort` (one of the sortable columns
+    to 25 and is capped at 100. Where supported, `search` matches the
+    columns named in the description. Every list accepts `sort` (one of the sortable columns
     named in its description) and `direction` (`asc` or `desc`, default `desc`,
     applied only together with `sort`). Dated documents also accept `from` /
     `to` on the date named in the description, and documents with a lifecycle
@@ -53,7 +53,7 @@ info:
     updates, deletes and actions on that record return **423** with a
     `Retry-After` header (seconds left on their lease). Nothing is written; wait
     and retry. Reads and creates are never refused. Bank reconciliations, stock
-    adjustments and tax-return payments are not covered by edit locks and never
+    adjustments, stock counts and tax-return payments are not covered by edit locks and never
     return 423 — a member can be working on a reconciliation in the web app at
     the same time, and the last write wins.
 
@@ -74,7 +74,11 @@ tags:
   - name: Accounting
     description: Chart of accounts, journal entries, fixed assets.
   - name: Inventory
-    description: Items and stock adjustments.
+    description: >
+      Items, stock adjustments, warehouses, balances, movements, barcodes, counts and stock transfers.
+      Warehouse reads, barcode resolution, counts and stock transfers require a key issued to a current
+      inventory member with inventory:read (inventory:write for mutations). Warehouse grants also apply.
+      Cost fields are omitted without cost permission. Counts and transfers start as drafts.
   - name: Tax
     description: Tax codes, agencies, returns and return payments.
   - name: Settings
@@ -555,12 +559,191 @@ paths:
     delete: { $ref: '#/components/x-ops/resourceDelete', tags: [Accounting], summary: Delete an asset category }
 
   # ---- Inventory ---------------------------------------------------------
+  /warehouses:
+    get:
+      tags: [Inventory]
+      summary: List visible active physical warehouses
+      description: "Search by code or name. Sortable: id, code, name (default code asc)."
+      parameters:
+        - { $ref: '#/components/parameters/page' }
+        - { $ref: '#/components/parameters/perPage' }
+        - { $ref: '#/components/parameters/search' }
+        - { $ref: '#/components/parameters/sort' }
+        - { $ref: '#/components/parameters/direction' }
+      responses:
+        '200': { $ref: '#/components/responses/WarehouseCollection' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /inventory/balances:
+    get:
+      tags: [Inventory]
+      summary: List tracked items by visible warehouse, including empty balances
+      description: >
+        Search by exact barcode or SKU, otherwise item name, SKU, warehouse name or code.
+        Sortable: warehouse_id (default asc), item_id, name, sku, on_hand, reserved.
+        Inbound transit requires access to both sites and does not count as available.
+      parameters:
+        - { $ref: '#/components/parameters/page' }
+        - { $ref: '#/components/parameters/perPage' }
+        - { $ref: '#/components/parameters/warehouseId' }
+        - { $ref: '#/components/parameters/itemId' }
+        - { $ref: '#/components/parameters/search' }
+        - { $ref: '#/components/parameters/sort' }
+        - { $ref: '#/components/parameters/direction' }
+      responses:
+        '200': { $ref: '#/components/responses/StockBalanceCollection' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /inventory/movements:
+    get:
+      tags: [Inventory]
+      summary: List movements at visible warehouses
+      description: "Filter by movement_date inclusive. Sortable: id, movement_date (default desc), item_id, warehouse_id, qty_change."
+      parameters:
+        - { $ref: '#/components/parameters/page' }
+        - { $ref: '#/components/parameters/perPage' }
+        - { $ref: '#/components/parameters/warehouseId' }
+        - { $ref: '#/components/parameters/itemId' }
+        - { $ref: '#/components/parameters/from' }
+        - { $ref: '#/components/parameters/to' }
+        - { $ref: '#/components/parameters/sort' }
+        - { $ref: '#/components/parameters/direction' }
+      responses:
+        '200': { $ref: '#/components/responses/StockMovementCollection' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /inventory/barcodes/resolve:
+    post:
+      tags: [Inventory]
+      summary: Resolve an active barcode or unique exact SKU (read only)
+      description: "Requires inventory:read. Preserve leading zeros. Retired, unknown and ambiguous codes return 404."
+      requestBody: { $ref: '#/components/requestBodies/BarcodeLookup' }
+      responses:
+        '200': { $ref: '#/components/responses/BarcodeMatch' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /stock-counts:
+    get:
+      tags: [Inventory]
+      summary: List visible stock counts
+      description: "Date filters use created_at. Sortable: id (default desc), created_at, submitted_at, approved_at."
+      parameters:
+        - { $ref: '#/components/parameters/page' }
+        - { $ref: '#/components/parameters/perPage' }
+        - { $ref: '#/components/parameters/warehouseId' }
+        - { $ref: '#/components/parameters/status' }
+        - { $ref: '#/components/parameters/from' }
+        - { $ref: '#/components/parameters/to' }
+        - { $ref: '#/components/parameters/sort' }
+        - { $ref: '#/components/parameters/direction' }
+      responses:
+        '200': { $ref: '#/components/responses/StockCountCollection' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Inventory]
+      summary: Start a blind stock count
+      requestBody: { $ref: '#/components/requestBodies/StockCountStart' }
+      responses:
+        '201': { $ref: '#/components/responses/StockCount' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /stock-counts/{stockCount}:
+    parameters: [{ $ref: '#/components/parameters/stockCount' }]
+    get: { tags: [Inventory], summary: Get a stock count, responses: { '200': {$ref: '#/components/responses/StockCount'}, '404': {$ref: '#/components/responses/NotFound'} } }
+    patch:
+      tags: [Inventory]
+      summary: Record counted quantities against the current revision
+      requestBody: { $ref: '#/components/requestBodies/StockCountRecord' }
+      responses: &countWriteResponses
+        '200': { $ref: '#/components/responses/StockCount' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /stock-counts/{stockCount}/submit:
+    parameters: [{ $ref: '#/components/parameters/stockCount' }]
+    post:
+      tags: [Inventory]
+      summary: Submit a complete count for review
+      requestBody: { $ref: '#/components/requestBodies/StockCountSubmit' }
+      responses: *countWriteResponses
+  /stock-counts/{stockCount}/recount:
+    parameters: [{ $ref: '#/components/parameters/stockCount' }]
+    post:
+      tags: [Inventory]
+      summary: Refresh snapshots and clear counted quantities
+      requestBody: { $ref: '#/components/requestBodies/StockCountRevision' }
+      responses: *countWriteResponses
+  /stock-counts/{stockCount}/approve:
+    parameters: [{ $ref: '#/components/parameters/stockCount' }]
+    post:
+      tags: [Inventory]
+      summary: Approve as a different member and post any variance
+      requestBody: { $ref: '#/components/requestBodies/StockCountApproval' }
+      responses: *countWriteResponses
+  /stock-transfers:
+    get:
+      tags: [Inventory]
+      summary: List transfers visible at both warehouses
+      description: "Search transfer_no and notes. Date filters use transfer_date. Sortable: id (default desc), transfer_date, transfer_no, status."
+      parameters:
+        - { $ref: '#/components/parameters/page' }
+        - { $ref: '#/components/parameters/perPage' }
+        - { $ref: '#/components/parameters/status' }
+        - { $ref: '#/components/parameters/search' }
+        - { $ref: '#/components/parameters/from' }
+        - { $ref: '#/components/parameters/to' }
+        - { $ref: '#/components/parameters/sort' }
+        - { $ref: '#/components/parameters/direction' }
+      responses:
+        '200': { $ref: '#/components/responses/StockTransferCollection' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+    post:
+      tags: [Inventory]
+      summary: Create a stock transfer draft
+      parameters: [{ $ref: '#/components/parameters/stockRequestKey' }]
+      requestBody: { $ref: '#/components/requestBodies/StockTransfer' }
+      responses:
+        '201': { $ref: '#/components/responses/StockTransfer' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /stock-transfers/{stockTransfer}:
+    parameters: [{ $ref: '#/components/parameters/stockTransfer' }]
+    get: { tags: [Inventory], summary: Get a transfer with events and shipment balances, responses: { '200': {$ref: '#/components/responses/StockTransfer'}, '404': {$ref: '#/components/responses/NotFound'} } }
+    patch:
+      tags: [Inventory]
+      summary: Replace a transfer draft at its current version
+      parameters: [{ $ref: '#/components/parameters/stockRequestKey' }]
+      requestBody: { $ref: '#/components/requestBodies/StockTransferUpdate' }
+      responses: &transferWriteResponses
+        '200': { $ref: '#/components/responses/StockTransfer' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '423': { $ref: '#/components/responses/Locked' }
+  /stock-transfers/{stockTransfer}/{action}:
+    parameters:
+      - { $ref: '#/components/parameters/stockTransfer' }
+      - { name: action, in: path, required: true, schema: { type: string, enum: [approve, ship, receive, direct, cancel, return, shortage] } }
+    post:
+      tags: [Inventory]
+      summary: Reserve, ship, settle, transfer directly or cancel
+      parameters: [{ $ref: '#/components/parameters/stockRequestKey' }]
+      requestBody: { $ref: '#/components/requestBodies/StockTransferAction' }
+      responses: *transferWriteResponses
   /items:
     get:
       tags: [Inventory]
       summary: List items
-      description: "Sortable: name, sku, default_price_cents, id (default name asc). search matches name and sku. No status or date filters."
+      description: "Sortable: name, sku, default_price_cents, id (default name asc). Search matches name, SKU and barcode. Stock covers visible sites or the requested warehouse."
       parameters:
+        - { $ref: '#/components/parameters/warehouseId' }
         - { $ref: '#/components/parameters/page' }
         - { $ref: '#/components/parameters/perPage' }
         - { $ref: '#/components/parameters/search' }
@@ -798,6 +981,11 @@ components:
     journalEntry: { name: journalEntry, in: path, required: true, schema: { type: integer } }
     item: { name: item, in: path, required: true, schema: { type: integer } }
     stockAdjustment: { name: stockAdjustment, in: path, required: true, schema: { type: integer } }
+    warehouseId: { name: warehouse_id, in: query, schema: { type: integer, minimum: 1 }, description: "Limit to a visible physical warehouse." }
+    itemId: { name: item_id, in: query, schema: { type: integer, minimum: 1 } }
+    stockCount: { name: stockCount, in: path, required: true, schema: { type: integer } }
+    stockTransfer: { name: stockTransfer, in: path, required: true, schema: { type: integer } }
+    stockRequestKey: { name: Idempotency-Key, in: header, required: true, schema: { type: string, minLength: 1, maxLength: 128 }, description: "Use a new key per stock transfer operation. Reuse it only to retry the same request." }
     taxCode: { name: taxCode, in: path, required: true, schema: { type: integer } }
     taxAgency: { name: taxAgency, in: path, required: true, schema: { type: integer } }
     taxReturn: { name: taxReturn, in: path, required: true, schema: { type: integer } }
@@ -857,6 +1045,11 @@ components:
         unit_price_cents: { type: integer }
         account_id: { type: integer }
         item_id: { type: [integer, "null"] }
+        warehouse_id: { type: [integer, "null"] }
+        sales_order_line_id: { type: [integer, "null"] }
+        purchase_order_line_id: { type: [integer, "null"] }
+        source_invoice_line_id: { type: [integer, "null"] }
+        return_to_stock: { type: boolean }
         tax_code_id: { type: [integer, "null"] }
         secondary_tax_code_id: { type: [integer, "null"] }
         line_subtotal_cents: { type: integer }
@@ -873,6 +1066,8 @@ components:
         unit_price_cents: { type: integer, minimum: 0, maximum: 999999999999 }
         account_id: { type: integer }
         item_id: { type: [integer, "null"] }
+        warehouse_id: { type: [integer, "null"], description: "Choose a physical warehouse for tracked stock at multi-site companies." }
+        purchase_order_line_id: { type: [integer, "null"], description: "Bills only." }
         tax_code_id: { type: [integer, "null"] }
         secondary_tax_code_id: { type: [integer, "null"], description: "Second tax on the same line (e.g. QST alongside GST)." }
     CreditMemoLineInput:
@@ -892,6 +1087,9 @@ components:
         unit_price_cents: { type: integer, minimum: 0, maximum: 999999999999 }
         account_id: { type: integer }
         item_id: { type: [integer, "null"] }
+        warehouse_id: { type: [integer, "null"] }
+        source_invoice_line_id: { type: [integer, "null"] }
+        return_to_stock: { type: boolean }
         tax_code_id: { type: [integer, "null"] }
         secondary_tax_code_id: { type: [integer, "null"], description: "Second tax on the same line (e.g. QST alongside GST)." }
     InvoiceLineInput:
@@ -911,6 +1109,7 @@ components:
         unit_price_cents: { type: integer, minimum: -999999999999, maximum: 999999999999, description: "May be negative (discount / credit line); the invoice total must still be greater than zero." }
         account_id: { type: integer }
         item_id: { type: [integer, "null"] }
+        warehouse_id: { type: [integer, "null"] }
         tax_code_id: { type: [integer, "null"] }
         secondary_tax_code_id: { type: [integer, "null"], description: "Second tax on the same line (e.g. QST alongside GST)." }
 
@@ -992,6 +1191,8 @@ components:
               qty_ordered: { type: string }
               qty_invoiced: { type: string }
               qty_backordered: { type: string }
+              warehouse_id: { type: [integer, "null"] }
+              reserved_quantity: { type: string }
               unit_price_cents: { type: integer }
               account_id: { type: integer }
               item_id: { type: [integer, "null"] }
@@ -1660,6 +1861,196 @@ components:
         is_active: { type: boolean }
 
     # ---- Items & stock --------------------------------------------------
+    Warehouse:
+      type: object
+      properties:
+        id: { type: integer }
+        code: { type: string }
+        name: { type: string }
+        kind: { type: string, const: physical }
+        location_id: { type: [integer, "null"] }
+        is_default: { type: boolean }
+        can_cost: { type: boolean }
+    StockBalance:
+      type: object
+      properties:
+        warehouse_id: { type: integer }
+        warehouse_code: { type: string }
+        warehouse_name: { type: string }
+        item_id: { type: integer }
+        name: { type: string }
+        sku: { type: [string, "null"] }
+        on_hand: { type: string }
+        reserved: { type: string }
+        available: { type: string, description: "On hand minus reserved." }
+        in_transit: { type: string, description: "Outstanding inbound quantity between visible warehouses." }
+        reorder_point: { type: [string, "null"], description: "Warehouse override, falling back to item reorder point." }
+        below_reorder: { type: boolean, description: "Available quantity is at or below the effective reorder point." }
+        version: { type: integer }
+        value_cents: { type: integer, description: "Only included with cost permission at this site." }
+    StockMovement:
+      type: object
+      properties:
+        id: { type: integer }
+        warehouse_id: { type: integer }
+        item_id: { type: integer }
+        movement_date: { type: string, format: date }
+        qty_change: { type: string }
+        source_type: { type: [string, "null"] }
+        source_id: { type: [integer, "null"] }
+        reversal_of_movement_id: { type: [integer, "null"] }
+        unit_cost_cents: { type: integer }
+        total_cost_cents: { type: integer }
+    BarcodeLookupInput:
+      type: object
+      required: [code]
+      properties:
+        code: { type: string, minLength: 1, maxLength: 100 }
+        warehouse_id: { type: integer, minimum: 1, description: "If supplied, must be visible." }
+    BarcodeMatch:
+      type: object
+      properties:
+        item_id: { type: integer }
+        name: { type: string }
+        unit: { type: string }
+        quantity: { type: string, description: "Base units per scan." }
+    StockCount:
+      type: object
+      properties:
+        id: { type: integer }
+        warehouse_id: { type: integer }
+        status: { type: string, enum: [draft, submitted, completed, posted] }
+        revision: { type: integer }
+        counted_by_user_id: { type: integer }
+        submitted_at: { type: [string, "null"], format: date-time }
+        approved_by_user_id: { type: [integer, "null"] }
+        approved_at: { type: [string, "null"], format: date-time }
+        stock_adjustment_id: { type: [integer, "null"] }
+        reason: { type: [string, "null"] }
+        lines:
+          type: array
+          description: "Not included on lists. Snapshot and variance are for authorized independent reviewers only."
+          items:
+            type: object
+            properties:
+              item_id: { type: integer }
+              counted_qty: { type: [string, "null"] }
+              snapshot_qty: { type: string }
+              snapshot_version: { type: integer }
+              variance: { type: string }
+    StockCountStartInput:
+      type: object
+      required: [warehouse_id, item_ids]
+      properties:
+        warehouse_id: { type: integer }
+        item_ids: { type: array, items: { type: integer, minimum: 1 }, uniqueItems: true, minItems: 1, maxItems: 1000 }
+    StockCountRevisionInput:
+      type: object
+      required: [revision]
+      properties:
+        revision: { type: integer, minimum: 1 }
+    StockCountSubmitInput:
+      allOf:
+        - { $ref: '#/components/schemas/StockCountRevisionInput' }
+        - type: object
+          properties:
+            lines:
+              type: array
+              maxItems: 1000
+              items:
+                type: object
+                required: [item_id, counted_qty]
+                properties:
+                  item_id: { type: integer }
+                  counted_qty: { type: [string, number, "null"], description: "Nonnegative, up to four decimals. Null clears the draft quantity." }
+    StockCountRecordInput:
+      allOf:
+        - { $ref: '#/components/schemas/StockCountSubmitInput' }
+        - { type: object, required: [lines], properties: { lines: { type: array, minItems: 1 } } }
+    StockCountApprovalInput:
+      allOf:
+        - { $ref: '#/components/schemas/StockCountRevisionInput' }
+        - type: object
+          properties:
+            reason: { type: [string, "null"], maxLength: 1000, description: "Required for any nonzero variance." }
+            unit_costs: { type: object, description: "Surplus cost in cents by item ID. Requires cost permission.", additionalProperties: { type: [integer, "null"], minimum: 1, maximum: 999999999999 } }
+    StockTransfer:
+      type: object
+      properties:
+        id: { type: integer }
+        transfer_no: { type: string }
+        transfer_date: { type: string, format: date }
+        from_warehouse_id: { type: integer }
+        to_warehouse_id: { type: integer }
+        version: { type: integer }
+        status: { type: string, enum: [draft, approved, partially_shipped, in_transit, partially_received, completed, cancelled, closed] }
+        notes: { type: [string, "null"] }
+        lines:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: integer }
+              item_id: { type: integer }
+              quantity: { type: string }
+              reserved: { type: string }
+              shipped: { type: string }
+              received: { type: string }
+              returned: { type: string }
+              shortage: { type: string }
+              cancelled: { type: string }
+              in_transit: { type: string }
+        events:
+          type: array
+          description: "Not included on lists. Cost details and journal references require cost access at both sites."
+          items:
+            type: object
+            properties:
+              id: { type: integer }
+              action: { type: string }
+              event_date: { type: string, format: date }
+              posted_at: { type: [string, "null"], format: date-time }
+              user_id: { type: [integer, "null"] }
+              shipment_id: { type: [integer, "null"] }
+              notes: { type: [string, "null"] }
+              lines: { type: array, items: { type: object, properties: { item_id: { type: integer }, quantity: { type: string } } } }
+              outstanding: { type: object, additionalProperties: { type: string } }
+              journal_entry_id: { type: [integer, "null"] }
+    StockTransferLinesInput:
+      type: array
+      minItems: 1
+      maxItems: 200
+      items:
+        type: object
+        required: [item_id, quantity]
+        additionalProperties: false
+        properties:
+          item_id: { type: integer, minimum: 1, description: "Distinct per request." }
+          quantity: { type: [string, number], description: "Positive, up to ten integer digits and four decimal places." }
+    StockTransferInput:
+      type: object
+      required: [from_warehouse_id, to_warehouse_id, transfer_date, lines]
+      properties:
+        from_warehouse_id: { type: integer, minimum: 1 }
+        to_warehouse_id: { type: integer, minimum: 1, description: "Must differ from source." }
+        transfer_date: { type: string, format: date }
+        notes: { type: [string, "null"], maxLength: 2000 }
+        lines: { $ref: '#/components/schemas/StockTransferLinesInput' }
+    StockTransferUpdateInput:
+      allOf:
+        - { $ref: '#/components/schemas/StockTransferInput' }
+        - { type: object, required: [version], properties: { version: { type: integer, minimum: 1 } } }
+    StockTransferActionInput:
+      type: object
+      description: >
+        Supply lines for ship, receive, return and shortage only. Receive, return and shortage also require
+        shipment_id (the ship event ID); other actions prohibit it. Return and shortage require notes.
+      properties:
+        version: { type: integer, minimum: 1 }
+        event_date: { type: string, format: date }
+        shipment_id: { type: integer, minimum: 1 }
+        notes: { type: [string, "null"], maxLength: 2000 }
+        lines: { $ref: '#/components/schemas/StockTransferLinesInput' }
     Item:
       type: object
       properties:
@@ -1676,8 +2067,12 @@ components:
         inventory_asset_account_id: { type: [integer, "null"] }
         cogs_account_id: { type: [integer, "null"] }
         reorder_point: { type: [string, "null"], description: "Decimal quantity as a string." }
-        qty_on_hand: { type: string, description: "Decimal quantity as a string (cached)." }
-        unit_cost_cents: { type: integer, description: "Current average unit cost (cached)." }
+        qty_on_hand: { type: [string, "null"], description: "On hand across visible warehouses in scope." }
+        qty_reserved: { type: [string, "null"] }
+        unit_cost_cents: { type: [integer, "null"], description: "Average unit cost, null without cost access across the selection." }
+        base_unit: { type: string }
+        units: { type: array, items: { type: object, properties: { id: { type: integer }, name: { type: string }, factor: { type: string }, is_base: { type: boolean } } } }
+        barcodes: { type: array, items: { type: object, properties: { id: { type: integer }, code: { type: string }, type: { type: string }, unit: { type: string }, quantity: { type: string }, is_active: { type: boolean } } } }
         is_active: { type: boolean }
         created_at: { type: [string, "null"], format: date-time }
     ItemInput:
@@ -1698,6 +2093,13 @@ components:
         cogs_account_id: { type: [integer, "null"], description: "Required when track_inventory is true." }
         reorder_point: { type: [string, number, "null"], description: "Decimal quantity ≥ 0." }
         opening_qty: { type: [string, number, "null"], description: "Opening quantity on hand ≥ 0 (tracked items)." }
+        opening_warehouse_id: { type: [integer, "null"], description: "Opening site. Do not also pass warehouse_id." }
+        warehouse_id: { type: [integer, "null"], description: "Alias for opening_warehouse_id." }
+        base_unit: { type: [string, "null"], maxLength: 40 }
+        units: { type: array, maxItems: 50, items: { type: object, required: [name, factor], properties: { name: { type: string, maxLength: 40 }, factor: { type: [string, number], description: "Positive base units, up to four decimals." } } } }
+        barcode: { type: [string, "null"], maxLength: 48 }
+        barcode_type: { type: [string, "null"], enum: [gtin, code128, null] }
+        barcodes: { type: array, maxItems: 100, items: { type: object, required: [code], properties: { code: { type: string, maxLength: 48 }, type: { type: [string, "null"], enum: [gtin, code128, null] }, unit: { type: [string, "null"], maxLength: 40 }, is_active: { type: boolean } } } }
         opening_cost_cents: { type: [integer, "null"], minimum: 0, maximum: 999999999999, description: "Opening cost per unit for opening_qty." }
     StockAdjustment:
       type: object
@@ -1718,6 +2120,7 @@ components:
               id: { type: integer }
               item_id: { type: integer }
               qty_change: { type: string, description: "Signed decimal quantity as a string." }
+              warehouse_id: { type: integer }
               unit_cost_cents: { type: integer }
               notes: { type: [string, "null"] }
     StockAdjustmentInput:
@@ -1738,6 +2141,7 @@ components:
             required: [item_id, qty_change]
             properties:
               item_id: { type: integer, description: "An item with track_inventory on." }
+              warehouse_id: { type: [integer, "null"], description: "Required at multi-site companies." }
               qty_change: { type: [string, number], description: "Signed decimal quantity; must not be 0." }
               unit_cost_cents: { type: [integer, "null"], minimum: 0, maximum: 999999999999, description: "Cost per unit for an increase. Omitted means 0 — the stock is received at zero cost and dilutes the item's average — so send it for any positive qty_change. Ignored on a decrease, which relieves stock at the current average." }
               notes: { type: [string, "null"], maxLength: 1000 }
@@ -1967,6 +2371,15 @@ components:
         is_active: { type: boolean }
 
   requestBodies:
+    BarcodeLookup: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/BarcodeLookupInput' } } } }
+    StockCountStart: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/StockCountStartInput' } } } }
+    StockCountRecord: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/StockCountRecordInput' } } } }
+    StockCountSubmit: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/StockCountSubmitInput' } } } }
+    StockCountRevision: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/StockCountRevisionInput' } } } }
+    StockCountApproval: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/StockCountApprovalInput' } } } }
+    StockTransfer: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/StockTransferInput' } } } }
+    StockTransferUpdate: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/StockTransferUpdateInput' } } } }
+    StockTransferAction: { content: { application/json: { schema: { $ref: '#/components/schemas/StockTransferActionInput' } } } }
     Contact: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ContactInput' } } } }
     SalesOrder: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/SalesOrderInput' } } } }
     SalesOrderFulfillment: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/SalesOrderFulfillmentInput' } } } }
@@ -1998,6 +2411,14 @@ components:
     PaymentMethod: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PaymentMethodInput' } } } }
 
   responses:
+    WarehouseCollection: { description: "Visible physical sites.", content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/Warehouse' } }, meta: { $ref: '#/components/schemas/PaginationMeta' }, links: { $ref: '#/components/schemas/PaginationLinks' } } } } } }
+    StockBalanceCollection: { description: "Visible stock balances.", content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/StockBalance' } }, meta: { $ref: '#/components/schemas/PaginationMeta' }, links: { $ref: '#/components/schemas/PaginationLinks' } } } } } }
+    StockMovementCollection: { description: "Visible stock movements.", content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/StockMovement' } }, meta: { $ref: '#/components/schemas/PaginationMeta' }, links: { $ref: '#/components/schemas/PaginationLinks' } } } } } }
+    BarcodeMatch: { description: "Item and pack size.", content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/BarcodeMatch' } } } } } }
+    StockCount: { description: "A stock count.", content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/StockCount' } } } } } }
+    StockCountCollection: { description: "Visible stock counts.", content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/StockCount' } }, meta: { $ref: '#/components/schemas/PaginationMeta' }, links: { $ref: '#/components/schemas/PaginationLinks' } } } } } }
+    StockTransfer: { description: "A stock transfer.", content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/StockTransfer' } } } } } }
+    StockTransferCollection: { description: "Visible stock transfers.", content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/StockTransfer' } }, meta: { $ref: '#/components/schemas/PaginationMeta' }, links: { $ref: '#/components/schemas/PaginationLinks' } } } } } }
     Unauthorized:
       description: Missing or invalid API key.
       content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }

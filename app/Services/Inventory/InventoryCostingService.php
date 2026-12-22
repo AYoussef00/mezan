@@ -28,5 +28,5 @@ interface InventoryCostingService
     /**
      * Predict whether `recordIssue` would succeed for the given qty, without writing.
      */
-    public function projectedOnHandAfterIssues(Item $item, string $totalIssueQty): string;
+    public function projectedOnHandAfterIssues(Item $item, string $totalIssueQty, ?int $warehouseId = null): string;
 }

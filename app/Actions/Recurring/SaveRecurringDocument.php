@@ -10,6 +10,7 @@ use App\Enums\RecurringAutomationMode;
 use App\Enums\RecurringDocumentType;
 use App\Models\RecurringDocument;
 use App\Services\Recurring\NextRunDateCalculator;
+use App\Services\Recurring\TemplateWarehouses;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -33,7 +34,7 @@ use Illuminate\Support\Facades\DB;
  *   end_date:         ?string
  *   max_occurrences:  ?int
  *   lines: array<int, array{
- *     item_id: ?int, account_id: int, description: ?string,
+ *     item_id: ?int, warehouse_id?: ?int, account_id: int, description: ?string,
  *     quantity: string|int|float, unit_price_cents: int, tax_code_id: ?int
  *   }>
  */
@@ -50,6 +51,11 @@ final class SaveRecurringDocument
     {
         return DB::transaction(function () use ($data, $document): RecurringDocument {
             $type = RecurringDocumentType::from($data['document_type']);
+            $companyId = app('current_company')->id;
+            abort_if($document?->exists && $document->company_id !== $companyId, 403);
+            $warehouses = TemplateWarehouses::resolve(
+                $companyId, $data['lines'], $type === RecurringDocumentType::Invoice ? 'issue' : 'receive',
+            );
             $frequency = RecurrenceFrequency::from($data['frequency']);
             $endType = RecurrenceEndType::from($data['end_type']);
             $anchor = $frequency->usesDayOfMonth()
@@ -81,13 +87,16 @@ final class SaveRecurringDocument
                     : null,
             ];
 
-            if ($document && $document->exists) {
+            // Only the authenticated editor can authorize future inventory runs.
+            $document ??= new RecurringDocument;
+            $document->warehouse_authorized_by_user_id = $warehouses ? auth()->id() : null;
+            if ($document->exists) {
                 $document->update($header);
             } else {
-                $document = RecurringDocument::create($header + [
+                $document->fill($header + [
                     'occurrences_generated' => 0,
                     'is_active' => true,
-                ]);
+                ])->save();
             }
 
             // The upcoming run date is only (re)anchored before the first
@@ -105,6 +114,9 @@ final class SaveRecurringDocument
                 $document->lines()->create([
                     'company_id' => $document->company_id,
                     'item_id' => $line['item_id'] ?? null,
+                    // Actorless single-site imports keep the legacy implicit site.
+                    // They must stop if the company subsequently adds a site.
+                    'warehouse_id' => $document->warehouse_authorized_by_user_id ? ($warehouses[$index] ?? null) : null,
                     'account_id' => $line['account_id'],
                     'description' => $line['description'] ?? null,
                     'quantity' => $line['quantity'],

@@ -176,9 +176,20 @@ new #[Title('Vendor credit')] class extends Component {
                 </tr>
             </thead>
             <tbody class="divide-y divide-border">
+                @php
+                    $warehouses = $vendorCredit->lines->whereNotNull('warehouse_id')->isEmpty()
+                        ? collect() : \App\Services\Inventory\WarehouseAccess::visible($company)->keyBy('id');
+                @endphp
                 @foreach ($vendorCredit->lines as $line)
                     <tr>
-                        <td class="px-4 py-2">{{ $line->description }}</td>
+                        <td class="px-4 py-2">
+                            {{ $line->description }}
+                            @if ($warehouse = $warehouses->get($line->warehouse_id))
+                                <div class="text-xs text-muted-foreground">{{ __('purchase_stock.returns_stock') }} · {{ $warehouse->code }} — {{ $warehouse->name }}</div>
+                            @elseif (!$line->returns_stock && $line->item_id)
+                                <div class="text-xs text-muted-foreground">{{ __('purchase_stock.financial_only') }}</div>
+                            @endif
+                        </td>
                         <td class="px-4 py-2 text-muted-foreground">{{ optional($line->account)->code }} — {{ optional($line->account)->displayName() }}</td>
                         <td class="px-4 py-2 text-right">{{ rtrim(rtrim((string) $line->quantity, '0'), '.') }}</td>
                         <td class="px-4 py-2 text-right font-mono">{{ number_format($line->unit_price_cents / 100, 2) }}</td>

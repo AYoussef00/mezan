@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
-    'sales_order_id', 'item_id', 'account_id', 'description', 'service_date',
+    'sales_order_id', 'item_id', 'warehouse_id', 'account_id', 'description', 'service_date',
     'quantity', 'unit_price_cents', 'line_discount_cents', 'line_discount_pct', 'tax_code_id', 'secondary_tax_code_id', 'secondary_tax_cents',
     'line_subtotal_cents', 'line_tax_cents', 'line_total_cents', 'line_order',
     'class_id', 'location_id', 'fund_id',
@@ -39,6 +39,11 @@ class SalesOrderLine extends Model
     public function item(): BelongsTo
     {
         return $this->belongsTo(Item::class);
+    }
+
+    public function warehouse(): BelongsTo
+    {
+        return $this->belongsTo(Warehouse::class);
     }
 
     /**
@@ -124,6 +129,7 @@ class SalesOrderLine extends Model
         return [
             'service_date' => 'date:Y-m-d',
             'quantity' => 'decimal:4',
+            'reserved_quantity' => 'decimal:4',
             'unit_price_cents' => 'integer',
             'line_discount_cents' => 'integer',
             'line_discount_pct' => 'decimal:4',

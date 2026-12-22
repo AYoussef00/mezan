@@ -484,7 +484,8 @@ class ReceiptPoster
     public function void(CustomerReceipt $receipt, ?CarbonImmutable $voidDate = null): void
     {
         DB::transaction(fn () => AuditMute::silence(function () use ($receipt, $voidDate) {
-            $receipt->loadMissing('journalEntry', 'applications.invoice');
+            // Serialize with refunds and other voids before checking persisted status.
+            PostingGuard::lock($receipt);
 
             if (! $receipt->journal_entry_id) {
                 throw new RuntimeException('Receipt is not posted.');
@@ -494,9 +495,12 @@ class ReceiptPoster
                 throw new RuntimeException('Receipt is already voided.');
             }
 
-            // Lock the row a new refund of this payment locks first, so a refund
-            // and a void can't both go through.
-            CustomerReceipt::query()->lockForUpdate()->find($receipt->id);
+            // Auto-application can add invoices after the receipt was posted.
+            // Lock the current targets before reading any cached payment totals.
+            $invoices = Invoice::query()->where('company_id', $receipt->company_id)
+                ->whereIn('id', $receipt->applications()->select('invoice_id'))
+                ->orderBy('id')->lockForUpdate()->get();
+            $receipt->load('journalEntry', 'applications', 'company', 'contact');
 
             // A refund pays back this payment's unapplied credit. Voiding the
             // payment would leave that refund standing against a credit that no
@@ -506,10 +510,12 @@ class ReceiptPoster
                 throw new PostingValidationException(__('This payment has been refunded. Remove its refunds first, then void the payment.'));
             }
 
-            if ($receipt->isRefund() && ($deposit = $this->refundGuard->depositHolding($receipt)) !== null) {
-                throw new PostingValidationException(__('This refund is on deposit :no. Remove it from the deposit first, then void the refund.', [
-                    'no' => $deposit->deposit_no,
-                ]));
+            if (($deposit = $this->refundGuard->depositHolding($receipt)) !== null) {
+                throw new PostingValidationException(__($receipt->isRefund()
+                    ? 'This refund is on deposit :no. Remove it from the deposit first, then void the refund.'
+                    : 'This payment is on deposit :no. Remove it from the deposit first, then void the payment.',
+                    ['no' => $deposit->deposit_no],
+                ));
             }
 
             $this->journalPoster->void($receipt->journalEntry, $voidDate, "Void of receipt {$receipt->receipt_no}");
@@ -524,10 +530,13 @@ class ReceiptPoster
                 'voided_by_user_id' => Auth::id(),
             ])->save();
 
-            foreach ($receipt->applications as $app) {
-                if ($app->invoice) {
-                    $this->recomputeInvoicePaidFromAllReceipts($app->invoice);
-                }
+            foreach ($invoices as $invoice) {
+                $this->recomputeInvoicePaidFromAllReceipts($invoice);
+            }
+
+            // On-account cash may have closed other invoices via "Close settled balance".
+            if ($receipt->amount_cents > $receipt->applications->sum('amount_cents')) {
+                $this->invoiceReconciler->releaseExcessReconciliation($receipt->company, (int) $receipt->contact_id);
             }
 
             $receipt->contact->recomputeArBalance();

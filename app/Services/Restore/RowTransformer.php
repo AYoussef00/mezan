@@ -80,6 +80,7 @@ final class RowTransformer
         ],
         'invoice_lines' => [
             'invoice_id' => 'invoices',
+            'warehouse_id' => 'warehouses',
             'item_id' => 'items',
             'sales_order_line_id' => 'sales_order_lines',
             'account_id' => 'accounts',
@@ -100,6 +101,7 @@ final class RowTransformer
         'invoice_templates' => [],
         'invoice_template_lines' => [
             'invoice_template_id' => 'invoice_templates',
+            'warehouse_id' => 'warehouses',
             'item_id' => 'items',
             'account_id' => 'accounts',
             'tax_code_id' => 'tax_codes',
@@ -119,6 +121,7 @@ final class RowTransformer
         ],
         'sales_order_lines' => [
             'sales_order_id' => 'sales_orders',
+            'warehouse_id' => 'warehouses',
             'item_id' => 'items',
             'account_id' => 'accounts',
             'tax_code_id' => 'tax_codes',
@@ -129,6 +132,8 @@ final class RowTransformer
         ],
         'credit_memo_lines' => [
             'credit_memo_id' => 'credit_memos',
+            'warehouse_id' => 'warehouses',
+            'source_invoice_line_id' => 'invoice_lines',
             'item_id' => 'items',
             'account_id' => 'accounts',
             'tax_code_id' => 'tax_codes',
@@ -139,6 +144,7 @@ final class RowTransformer
         ],
         'bill_lines' => [
             'bill_id' => 'bills',
+            'warehouse_id' => 'warehouses',
             'item_id' => 'items',
             'purchase_order_line_id' => 'purchase_order_lines',
             'account_id' => 'accounts',
@@ -150,6 +156,7 @@ final class RowTransformer
         ],
         'purchase_order_lines' => [
             'purchase_order_id' => 'purchase_orders',
+            'warehouse_id' => 'warehouses',
             'item_id' => 'items',
             'account_id' => 'accounts',
             'tax_code_id' => 'tax_codes',
@@ -160,6 +167,8 @@ final class RowTransformer
         ],
         'vendor_credit_lines' => [
             'vendor_credit_id' => 'vendor_credits',
+            'warehouse_id' => 'warehouses',
+            'source_bill_line_id' => 'bill_lines',
             'item_id' => 'items',
             'account_id' => 'accounts',
             'tax_code_id' => 'tax_codes',
@@ -198,6 +207,7 @@ final class RowTransformer
         ],
         'stock_adjustment_lines' => [
             'stock_adjustment_id' => 'stock_adjustments',
+            'warehouse_id' => 'warehouses',
             'item_id' => 'items',
             'class_id' => 'classifications',
             'location_id' => 'locations',
@@ -209,6 +219,9 @@ final class RowTransformer
         ],
         'sales_receipt_lines' => [
             'sales_receipt_id' => 'sales_receipts',
+            // A refund line names the sold line it returns; the sale is always older.
+            'source_line_id' => 'sales_receipt_lines',
+            'warehouse_id' => 'warehouses',
             'item_id' => 'items',
             'account_id' => 'accounts',
             'tax_code_id' => 'tax_codes',
@@ -233,6 +246,7 @@ final class RowTransformer
         ],
         'recurring_document_lines' => [
             'recurring_document_id' => 'recurring_documents',
+            'warehouse_id' => 'warehouses',
             'item_id' => 'items',
             'account_id' => 'accounts',
             'tax_code_id' => 'tax_codes',
@@ -275,6 +289,7 @@ final class RowTransformer
         ],
         'credit_memos' => [
             'contact_id' => 'contacts',
+            'source_invoice_id' => 'invoices',
             'sales_rep_id' => 'contacts',
             'journal_entry_id' => 'journal_entries',
         ],
@@ -293,6 +308,30 @@ final class RowTransformer
             'contact_id' => 'contacts',
             'deposit_to_account_id' => 'accounts',
             'payment_method_id' => 'payment_methods',
+            'journal_entry_id' => 'journal_entries',
+            // A refund receipt names the older sale it returns.
+            'refund_of_sales_receipt_id' => 'sales_receipts',
+            'pos_register_id' => 'pos_registers',
+            'pos_session_id' => 'pos_sessions',
+        ],
+        'sales_receipt_payments' => [
+            'sales_receipt_id' => 'sales_receipts',
+            'payment_method_id' => 'payment_methods',
+            'account_id' => 'accounts',
+        ],
+        'pos_registers' => [
+            'warehouse_id' => 'warehouses',
+            'location_id' => 'locations',
+            'cash_account_id' => 'accounts',
+        ],
+        'pos_sessions' => [
+            'pos_register_id' => 'pos_registers',
+            'transfer_account_id' => 'accounts',
+            'closing_journal_entry_id' => 'journal_entries',
+        ],
+        'pos_cash_movements' => [
+            'pos_session_id' => 'pos_sessions',
+            'account_id' => 'accounts',
             'journal_entry_id' => 'journal_entries',
         ],
         'donation_receipts' => [
@@ -399,6 +438,13 @@ final class RowTransformer
             'item_id' => 'items',
             'component_item_id' => 'items',
         ],
+        'item_units' => [
+            'item_id' => 'items',
+        ],
+        'item_barcodes' => [
+            'item_id' => 'items',
+            'item_unit_id' => 'item_units',
+        ],
         'membership_levels' => [
             'revenue_account_id' => 'accounts',
             'default_terms_id' => 'payment_terms',
@@ -447,17 +493,64 @@ final class RowTransformer
             'journal_entry_id' => 'journal_entries',
             'api_key_id' => 'company_api_keys',
         ],
+        'warehouses' => [
+            'location_id' => 'locations',
+        ],
+        'warehouse_members' => [
+            'warehouse_id' => 'warehouses',
+        ],
+        'stock_balances' => [
+            'warehouse_id' => 'warehouses',
+            'item_id' => 'items',
+        ],
         'stock_movements' => [
+            'warehouse_id' => 'warehouses',
             'item_id' => 'items',
             'journal_entry_id' => 'journal_entries',
             'reversal_of_movement_id' => 'stock_movements',
         ],
         'stock_layers' => [
+            'warehouse_id' => 'warehouses',
             'item_id' => 'items',
             'stock_movement_id' => 'stock_movements',
         ],
         'stock_adjustments' => [
             'journal_entry_id' => 'journal_entries',
+        ],
+        'stock_counts' => [
+            'warehouse_id' => 'warehouses',
+            'stock_adjustment_id' => 'stock_adjustments',
+        ],
+        'stock_count_lines' => [
+            'stock_count_id' => 'stock_counts',
+            'item_id' => 'items',
+        ],
+        'stock_transfers' => [
+            'from_warehouse_id' => 'warehouses',
+            'to_warehouse_id' => 'warehouses',
+        ],
+        'stock_transfer_lines' => [
+            'stock_transfer_id' => 'stock_transfers',
+            'item_id' => 'items',
+        ],
+        'stock_transfer_events' => [
+            'stock_transfer_id' => 'stock_transfers',
+            'shipment_id' => 'stock_transfer_events',
+            'api_key_id' => 'company_api_keys',
+            'journal_entry_id' => 'journal_entries',
+        ],
+        'stock_shipment_lines' => [
+            'shipment_id' => 'stock_transfer_events',
+            'stock_transfer_line_id' => 'stock_transfer_lines',
+            'item_id' => 'items',
+            'issue_movement_id' => 'stock_movements',
+            'source_layer_id' => 'stock_layers',
+            'transit_account_id' => 'accounts',
+        ],
+        'stock_shipment_allocations' => [
+            'stock_transfer_event_id' => 'stock_transfer_events',
+            'stock_shipment_line_id' => 'stock_shipment_lines',
+            'receipt_movement_id' => 'stock_movements',
         ],
         'currency_revaluations' => [
             'journal_entry_id' => 'journal_entries',
@@ -680,12 +773,13 @@ final class RowTransformer
             'time_off_request_id' => 'time_off_requests',
         ],
 
-        // `companies` row also references accounts (default_inventory_asset_account_id,
+        // `companies` row also references its default warehouse and accounts (default_inventory_asset_account_id,
         // default_cogs_account_id, exchange_gain_loss_account_id,
         // unrealized_gain_loss_account_id). The orchestrator UPDATEs the freshly
         // created Company with the transformed row after all account ids exist,
         // so these are remapped here just like any other parent FK.
         'companies' => [
+            'default_warehouse_id' => 'warehouses',
             'default_inventory_asset_account_id' => 'accounts',
             'default_cogs_account_id' => 'accounts',
             'exchange_gain_loss_account_id' => 'accounts',
@@ -756,6 +850,10 @@ final class RowTransformer
         // must be patched in after the table loop.
         'accounts' => [
             'default_tax_code_id' => 'tax_codes',
+        ],
+        // payment_methods restore before accounts, so a method's settlement account is patched in later.
+        'payment_methods' => [
+            'account_id' => 'accounts',
         ],
         'journal_entries' => [
             'recurring_journal_entry_id' => 'recurring_journal_entries',
@@ -833,6 +931,10 @@ final class RowTransformer
             // The emailed link opens the original's invitation; an open one comes back expired.
             'code' => 'deactivate',
         ],
+        'pos_registers' => [
+            // The paired browser holds the original's token; the copy's register comes back unpaired.
+            'device_token_hash' => 'drop',
+        ],
         'customer_receipts' => [
             // Stripe's id for a payment the original already recorded; the copy has no Stripe account.
             'stripe_payment_intent_id' => 'drop',
@@ -844,7 +946,7 @@ final class RowTransformer
     ];
 
     /**
-     * @param  array<int, int>  $userIdMap  oldUserId => newUserId, including fallback entries.
+     * @param  array<int, int>  $userIdMap  oldUserId => newUserId for email matches only.
      */
     public function __construct(
         private readonly IdMapper $idMapper,
@@ -870,7 +972,15 @@ final class RowTransformer
             $row['company_id'] = $this->newCompanyId;
         }
 
-        // 3. User id remap.
+        // 3. Audit attribution may fall back to the importer. Access grants
+        // and unattended posting authority must only follow an email match.
+        if ($table === 'warehouse_members' && ! isset($this->userIdMap[$row['user_id'] ?? 0])) {
+            return ['row' => [], 'old_id' => $oldId, 'skip' => true, 'deferred' => []];
+        }
+        if ($table === 'recurring_documents' && isset($row['warehouse_authorized_by_user_id'])
+            && ! isset($this->userIdMap[$row['warehouse_authorized_by_user_id']])) {
+            $row['warehouse_authorized_by_user_id'] = null;
+        }
         $row = $this->remapUserColumns($row);
 
         // Capture original ids before remapping. A self-reference may already
@@ -994,6 +1104,12 @@ final class RowTransformer
             $value = $row[$column];
 
             if ($value === null) {
+                continue;
+            }
+
+            if ($targetTable === 'warehouses' && $this->newCompanyId !== 0) {
+                $row[$column] = $this->idMapper->requireId($targetTable, $value);
+
                 continue;
             }
 
@@ -1171,6 +1287,13 @@ final class RowTransformer
                 // on the PaymentIntent id. The receipt's reference still
                 // names the payment.
                 $row['stripe_payment_intent_id'] = null;
+                break;
+
+            case 'pos_registers':
+                // The original's paired browser must not sell into the copy.
+                $row['device_token_hash'] = null;
+                $row['device_label'] = null;
+                $row['paired_at'] = null;
                 break;
 
             case 'mcp_write_proposals':

@@ -87,10 +87,12 @@ new #[Title('Profit Insights')] class extends Component {
 
         $incomeCur = $incomePri = $expenseCur = $expensePri = 0;
         $expenseMovers = [];
+        $currentChanges = $calc->periodChangesByAccount($this->company, $start, $end, $classId, $locationId);
+        $priorChanges = $calc->periodChangesByAccount($this->company, $priorStart, $priorEnd, $classId, $locationId);
 
         foreach ($accounts as $account) {
-            $cur = $calc->periodChange($account, $start, $end, $classId, $locationId, excludeClosing: true);
-            $pri = $calc->periodChange($account, $priorStart, $priorEnd, $classId, $locationId, excludeClosing: true);
+            $cur = $currentChanges[$account->id] ?? 0;
+            $pri = $priorChanges[$account->id] ?? 0;
 
             if ($account->type === AccountType::Income) {
                 $incomeCur += $cur;

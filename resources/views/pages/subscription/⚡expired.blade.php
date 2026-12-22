@@ -21,10 +21,17 @@ new #[Layout('layouts.onboarding'), Title('Subscription expired')] class extends
             <flux:icon name="clock" class="size-7" />
         </div>
 
-        <flux:heading size="xl" level="1">{{ __('Your trial or subscription has ended') }}</flux:heading>
-        <flux:subheading class="mt-3 leading-7">
-            {{ __('Access to MEZAN is paused. Please contact support to renew your account and continue using the platform.') }}
-        </flux:subheading>
+        @if (auth()->user()?->subscription_plan_id === null)
+            <flux:heading size="xl" level="1">{{ __('Your account is awaiting activation') }}</flux:heading>
+            <flux:subheading class="mt-3 leading-7">
+                {{ __('Thanks for signing up. Please contact support to activate your account and start using the platform.') }}
+            </flux:subheading>
+        @else
+            <flux:heading size="xl" level="1">{{ __('Your trial or subscription has ended') }}</flux:heading>
+            <flux:subheading class="mt-3 leading-7">
+                {{ __('Access to MEZAN is paused. Please contact support to renew your account and continue using the platform.') }}
+            </flux:subheading>
+        @endif
 
         @if ($plan = auth()->user()?->subscriptionPlan)
             <div class="mt-6 rounded-xl border border-border bg-muted/40 px-4 py-3 text-start text-sm">

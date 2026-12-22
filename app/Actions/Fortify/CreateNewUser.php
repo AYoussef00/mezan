@@ -94,7 +94,16 @@ class CreateNewUser implements CreatesNewUsers
 
             $user->save();
         } else {
-            $this->assignTrialSubscription($user);
+            if (! SiteSettings::emailVerificationRequired()) {
+                $user->forceFill(['email_verified_at' => now()])->save();
+            }
+
+            if (SiteSettings::trialEnabled()) {
+                $this->assignTrialSubscription($user);
+            } else {
+                $this->holdForActivation($user);
+            }
+
             $this->notifySiteAdmins($user);
         }
 
@@ -129,6 +138,19 @@ class CreateNewUser implements CreatesNewUsers
             'subscription_plan_id' => $plan->id,
             'subscription_starts_at' => $starts,
             'subscription_ends_at' => $ends,
+        ])->save();
+    }
+
+    /**
+     * With the trial switched off, an already-passed end date keeps the account
+     * on the renew screen until a site admin assigns a plan and dates.
+     */
+    protected function holdForActivation(User $user): void
+    {
+        $user->forceFill([
+            'subscription_plan_id' => null,
+            'subscription_starts_at' => null,
+            'subscription_ends_at' => now()->subDay()->startOfDay(),
         ])->save();
     }
 

@@ -32,6 +32,24 @@ class SiteSettings
     }
 
     /**
+     * Whether self-serve signups receive the free trial. When off, new accounts
+     * are created but held on the renew screen until a site admin assigns a plan.
+     */
+    public static function trialEnabled(): bool
+    {
+        return (bool) self::get('trial_enabled', true);
+    }
+
+    /**
+     * Whether new signups must confirm their email before using the app.
+     * Default off: accounts are marked verified at registration.
+     */
+    public static function emailVerificationRequired(): bool
+    {
+        return (bool) self::get('email_verification_required', false);
+    }
+
+    /**
      * Whether the app is in operator-controlled maintenance mode. Default off.
      */
     public static function maintenanceMode(): bool

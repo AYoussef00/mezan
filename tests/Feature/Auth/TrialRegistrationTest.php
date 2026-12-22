@@ -5,6 +5,7 @@ use App\Models\User;
 use App\Notifications\Users\TrialUserRegistered;
 use App\Support\Locales;
 use App\Support\SiteSettings;
+use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Support\Facades\Notification;
 
 beforeEach(function () {
@@ -41,6 +42,70 @@ test('self-serve registration creates a 14-day trial with phone and locale', fun
         User::where('email', 'admin@example.com')->first(),
         TrialUserRegistered::class,
     );
+});
+
+test('self-serve registration skips email verification by default', function () {
+    Notification::fake();
+
+    User::factory()->siteAdmin()->create();
+
+    $this->post(route('register.store'), [
+        'name' => 'Direct User',
+        'email' => 'direct@example.com',
+        'phone' => '0501234567',
+        'password' => 'password',
+        'password_confirmation' => 'password',
+        'terms' => '1',
+    ])->assertSessionHasNoErrors();
+
+    $user = User::where('email', 'direct@example.com')->firstOrFail();
+
+    expect($user->hasVerifiedEmail())->toBeTrue();
+    Notification::assertNotSentTo($user, VerifyEmail::class);
+});
+
+test('self-serve registration requires email verification when the admin turns it on', function () {
+    Notification::fake();
+    SiteSettings::set('email_verification_required', true);
+
+    User::factory()->siteAdmin()->create();
+
+    $this->post(route('register.store'), [
+        'name' => 'Verify User',
+        'email' => 'verify@example.com',
+        'phone' => '0501234567',
+        'password' => 'password',
+        'password_confirmation' => 'password',
+        'terms' => '1',
+    ])->assertSessionHasNoErrors();
+
+    expect(User::where('email', 'verify@example.com')->firstOrFail()->hasVerifiedEmail())->toBeFalse();
+});
+
+test('with the trial off, new signups are held until an admin activates them', function () {
+    Notification::fake();
+    SiteSettings::set('trial_enabled', false);
+
+    User::factory()->siteAdmin()->create();
+
+    $this->post(route('register.store'), [
+        'name' => 'Held User',
+        'email' => 'held@example.com',
+        'phone' => '0501234567',
+        'password' => 'password',
+        'password_confirmation' => 'password',
+        'terms' => '1',
+    ])->assertSessionHasNoErrors();
+
+    $user = User::where('email', 'held@example.com')->firstOrFail();
+
+    expect($user->subscription_plan_id)->toBeNull()
+        ->and($user->subscriptionRequiresRenewal())->toBeTrue();
+
+    $this->actingAs($user)
+        ->get(route('subscription.expired'))
+        ->assertOk()
+        ->assertSee(__('Your account is awaiting activation'), false);
 });
 
 test('login adopts the marketing locale onto the user profile', function () {

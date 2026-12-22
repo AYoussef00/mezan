@@ -3,6 +3,7 @@
 use App\Models\SiteSetting;
 use App\Models\User;
 use App\Support\MailSettings;
+use App\Support\SiteSettings;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Mail;
 use Livewire\Livewire;
@@ -75,6 +76,7 @@ it('still makes the first account verify when mail works', function () {
 it('makes later accounts verify even without a mail server', function () {
     User::factory()->create();
     withoutMailServer();
+    SiteSettings::set('email_verification_required', true);
 
     test()->post(route('register.store'), [
         'name' => 'Second User',

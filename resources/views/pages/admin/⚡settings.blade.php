@@ -9,6 +9,10 @@ use Livewire\Component;
 new #[Title('Site Admin — Feature toggles')] class extends Component {
     public bool $registrationsEnabled = true;
 
+    public bool $trialEnabled = true;
+
+    public bool $emailVerificationRequired = false;
+
     public bool $maintenanceMode = false;
 
     /** @var array<string, bool> section value => enabled */
@@ -19,6 +23,8 @@ new #[Title('Site Admin — Feature toggles')] class extends Component {
         abort_unless(auth()->user()?->site_admin, 404);
 
         $this->registrationsEnabled = SiteSettings::registrationsEnabled();
+        $this->trialEnabled = SiteSettings::trialEnabled();
+        $this->emailVerificationRequired = SiteSettings::emailVerificationRequired();
         $this->maintenanceMode = SiteSettings::maintenanceMode();
 
         foreach ($this->toggleableSections() as $section) {
@@ -29,6 +35,18 @@ new #[Title('Site Admin — Feature toggles')] class extends Component {
     public function updatedRegistrationsEnabled(bool $value): void
     {
         SiteSettings::set('registrations_enabled', $value);
+        $this->saved();
+    }
+
+    public function updatedTrialEnabled(bool $value): void
+    {
+        SiteSettings::set('trial_enabled', $value);
+        $this->saved();
+    }
+
+    public function updatedEmailVerificationRequired(bool $value): void
+    {
+        SiteSettings::set('email_verification_required', $value);
         $this->saved();
     }
 
@@ -86,6 +104,22 @@ new #[Title('Site Admin — Feature toggles')] class extends Component {
                     <flux:text class="mt-1 text-sm text-muted-foreground">{{ __('Allow new users to create an account. When off, the sign-up page is closed.') }}</flux:text>
                 </div>
                 <flux:switch wire:model.live="registrationsEnabled" data-test="toggle-registrations" />
+            </div>
+
+            <div class="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-border p-4">
+                <div class="min-w-0">
+                    <flux:text class="font-medium">{{ __('14-day free trial') }}</flux:text>
+                    <flux:text class="mt-1 text-sm text-muted-foreground">{{ __('Give new sign-ups 14 days of full access, after which they are locked until renewed. When off, new accounts wait for you to assign a plan from Users.') }}</flux:text>
+                </div>
+                <flux:switch wire:model.live="trialEnabled" data-test="toggle-trial" />
+            </div>
+
+            <div class="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-border p-4">
+                <div class="min-w-0">
+                    <flux:text class="font-medium">{{ __('Require email verification') }}</flux:text>
+                    <flux:text class="mt-1 text-sm text-muted-foreground">{{ __('New sign-ups must click a link in a confirmation email before using the app. When off, they go straight in.') }}</flux:text>
+                </div>
+                <flux:switch wire:model.live="emailVerificationRequired" data-test="toggle-email-verification" />
             </div>
 
             <div class="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-border p-4">

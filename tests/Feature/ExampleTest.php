@@ -12,7 +12,7 @@ test('guests see the marketing home page', function () {
         ->assertSee('mezan-wordmark', false)
         ->assertSee('/logo/mezan-wordmark-v4.png', false)
         ->assertSee(route('login'), false)
-        ->assertSee('تعرّف على وضع منشأتك', false)
+        ->assertSee('سيطر على حساباتك..', false)
         ->assertSee('برنامج محاسبة سحابي للشركات في السعودية', false)
         ->assertSee('mezan', false)
         ->assertSee('id="register"', false)

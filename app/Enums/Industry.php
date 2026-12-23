@@ -54,16 +54,24 @@ enum Industry: string
     }
 
     /**
+     * Whether this industry typically uses the in-person cashier / POS terminal.
+     */
+    public function recommendsPos(): bool
+    {
+        return in_array($this, [self::Restaurant, self::Retail], true);
+    }
+
+    /**
      * The modules pre-enabled on the wizard's Features step for this industry —
      * a starting suggestion the owner can still override. Keys map to the
      * company's feature_* columns; any module omitted defaults to off.
      *
-     * @return array{inventory: bool, employees: bool, fixed_assets: bool, estimates: bool, sales_orders: bool, recurring_invoices: bool, recurring_bills: bool, classes: bool, locations: bool, budgets: bool, membership: bool, fundraising: bool}
+     * @return array{inventory: bool, employees: bool, fixed_assets: bool, estimates: bool, sales_orders: bool, recurring_invoices: bool, recurring_bills: bool, classes: bool, locations: bool, budgets: bool, membership: bool, fundraising: bool, pos: bool}
      */
     public function recommendedFeatures(): array
     {
         $on = fn (string ...$keys): array => array_merge(
-            array_fill_keys(['inventory', 'employees', 'fixed_assets', 'estimates', 'sales_orders', 'recurring_invoices', 'recurring_bills', 'classes', 'locations', 'budgets', 'membership', 'fundraising'], false),
+            array_fill_keys(['inventory', 'employees', 'fixed_assets', 'estimates', 'sales_orders', 'recurring_invoices', 'recurring_bills', 'classes', 'locations', 'budgets', 'membership', 'fundraising', 'pos'], false),
             array_fill_keys($keys, true),
         );
 
@@ -72,10 +80,10 @@ enum Industry: string
             self::Contractor, self::Manufacturing => $on('inventory', 'fixed_assets', 'estimates', 'employees'),
             self::NonProfit => $on('employees', 'fixed_assets', 'membership', 'fundraising'),
             self::RealEstate => $on('employees', 'fixed_assets'),
-            self::Retail => $on('inventory', 'fixed_assets'),
+            self::Retail => $on('inventory', 'fixed_assets', 'pos'),
             self::ProfessionalServices => $on('employees', 'estimates'),
             self::HealthWellness => $on('recurring_invoices', 'membership'),
-            self::Restaurant => $on('inventory', 'fixed_assets', 'employees'),
+            self::Restaurant => $on('inventory', 'fixed_assets', 'employees', 'pos'),
         };
     }
 

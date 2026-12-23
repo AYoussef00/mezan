@@ -22,6 +22,7 @@ use App\Models\StockAdjustment;
 use App\Models\StockCount;
 use App\Models\TaxReturn;
 use App\Models\VendorCredit;
+use App\Services\Zatca\ZatcaCompanySettings;
 use App\Support\Storage\StorageDisks;
 use Carbon\CarbonImmutable;
 use Closure;
@@ -228,6 +229,15 @@ final class CompanyExporter
                     if (is_string($key) && str_starts_with($key, 'stripe_')) {
                         unset($row[$key]);
                     }
+                }
+
+                // Transforms the exported copy only; the company's stored
+                // ZATCA credentials are never read back from the bundle.
+                if (array_key_exists('settings', $row)) {
+                    $row['settings'] = ZatcaCompanySettings::transferCompanySettings(
+                        $row['settings'],
+                        isset($row['id']) ? (int) $row['id'] : null,
+                    );
                 }
 
                 if ($logoRelativePath !== null) {

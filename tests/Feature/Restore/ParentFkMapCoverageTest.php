@@ -32,6 +32,8 @@ beforeEach(function () {
     $this->quirkHandled = [
         'document_folders.created_by_member_id', // RowTransformer nulls skipped owner memberships.
         'stock_movements.source_line_id', // FinancialRestore resolves the line table via source_type.
+        'invoices.zatca_chain_id', // RowTransformer nulls it: ZATCA chains are never restored.
+        'credit_memos.zatca_chain_id', // RowTransformer nulls it: ZATCA chains are never restored.
     ];
 
     // Plain values that merely end in `_id` — external handles, not row ids.

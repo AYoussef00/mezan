@@ -18,7 +18,9 @@ use App\Models\User;
 use App\Services\Posting\InvoicePoster;
 use App\Services\Posting\ReceiptPoster;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
 use Livewire\Livewire;
 use Livewire\Mechanisms\HandleRequests\EndpointResolver;
@@ -39,6 +41,8 @@ use Tests\TestCase;
 pest()->extend(TestCase::class)
     ->use(RefreshDatabase::class)
     ->in('Feature');
+
+require_once __DIR__.'/Support/ZatcaChainHelpers.php';
 
 /*
 |--------------------------------------------------------------------------
@@ -202,6 +206,53 @@ function escapeBackBodyTag(string $html): string
     preg_match('/<body\b[^>]*>/s', $html, $match);
 
     return $match[0] ?? '';
+}
+
+/**
+ * Some PHP builds (Windows) ship without a default openssl.cnf, so key
+ * generation in tests needs an explicit minimal config.
+ */
+function zatcaTestOpensslConfig(): string
+{
+    $path = sys_get_temp_dir().DIRECTORY_SEPARATOR.'mezan-zatca-test-openssl.cnf';
+    if (! is_file($path)) {
+        file_put_contents($path, "[req]\ndistinguished_name = dn\n[dn]\n");
+    }
+
+    return $path;
+}
+
+/**
+ * What ZATCA's Clearance API returns for $signedXml: the same document with
+ * ZATCA's own QR and stamp in place of the seller's. Both live in the parts
+ * the invoice hash excludes, so the hash is unchanged.
+ */
+function zatcaStampAsCleared(string $signedXml): string
+{
+    $doc = new DOMDocument;
+    $doc->preserveWhiteSpace = true;
+    $doc->loadXML($signedXml);
+    $xpath = new DOMXPath($doc);
+    $xpath->registerNamespace('cac', 'urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2');
+    $xpath->registerNamespace('cbc', 'urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2');
+    $xpath->registerNamespace('ds', 'http://www.w3.org/2000/09/xmldsig#');
+
+    $xpath->query("//cac:AdditionalDocumentReference[cbc:ID='QR']/cac:Attachment/cbc:EmbeddedDocumentBinaryObject")->item(0)->textContent = base64_encode('zatca-qr');
+    $xpath->query('//ds:SignatureValue')->item(0)->textContent = base64_encode('zatca-stamp');
+
+    return (string) $doc->saveXML();
+}
+
+/**
+ * Http::fake handler for the Clearance API that clears whatever was sent.
+ */
+function zatcaClearanceAccepts(int $status = 200): Closure
+{
+    return fn (ClientRequest $request) => Http::response([
+        'clearanceStatus' => 'CLEARED',
+        'clearedInvoice' => base64_encode(zatcaStampAsCleared((string) base64_decode($request->data()['invoice']))),
+        'validationResults' => ['status' => 'PASS', 'warningMessages' => [], 'errorMessages' => []],
+    ], $status);
 }
 
 /**

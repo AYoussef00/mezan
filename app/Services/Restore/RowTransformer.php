@@ -3,8 +3,11 @@
 namespace App\Services\Restore;
 
 use App\Enums\McpProposalStatus;
+use App\Enums\ZatcaErrorClass;
+use App\Enums\ZatcaSubmissionStatus;
 use App\Services\Backup\BackupTableRegistry;
 use App\Services\Backup\ReferencedUsersExporter;
+use App\Services\Zatca\ZatcaCompanySettings;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 use Throwable;
@@ -44,6 +47,14 @@ use Throwable;
  */
 final class RowTransformer
 {
+    /**
+     * ZATCA statuses a document may still leave (manual intervention through
+     * --resubmit); a restored copy must not.
+     */
+    private const IN_FLIGHT_ZATCA_STATUSES = [
+        'pending', 'queued', 'processing', 'submitted', 'failed', 'submission_unknown', 'requires_manual_intervention',
+    ];
+
     /**
      * Parent FK columns to translate via `IdMapper` for each table.
      *
@@ -1206,6 +1217,55 @@ final class RowTransformer
      * @param  array<string, mixed>  $row
      * @return array{row: array<string, mixed>, old_id: ?int, skip: bool}
      */
+    /**
+     * ZATCA chains are not restored (see BackupTableRegistry), so a copied
+     * chain id would point at the original organization's EGS chain, or at
+     * nothing. A document still in flight belongs to that EGS: whatever ZATCA
+     * holds for it is reconciled in the original organization, so the copy
+     * parks it permanently with the evidence it arrived with. Skipped and
+     * settled documents are left as they were. UUID, ICV, hash, QR and XML
+     * path are kept unchanged.
+     *
+     * @param  array<string, mixed>  $row
+     * @return array<string, mixed>
+     */
+    private function quarantineRestoredZatcaDocument(array $row, ?int $oldId): array
+    {
+        $originalChainId = $row['zatca_chain_id'] ?? null;
+        if (array_key_exists('zatca_chain_id', $row)) {
+            $row['zatca_chain_id'] = null;
+        }
+
+        $status = $row['zatca_status'] ?? null;
+        if (! in_array($status, self::IN_FLIGHT_ZATCA_STATUSES, true)) {
+            return $row;
+        }
+
+        $response = $row['zatca_response'] ?? null;
+        if (is_string($response)) {
+            $response = json_decode($response, true) ?? $response;
+        }
+
+        $originalErrorClass = $row['zatca_error_class'] ?? null;
+
+        $row['zatca_status'] = ZatcaSubmissionStatus::RequiresManualIntervention->value;
+        $row['zatca_error_class'] = ZatcaErrorClass::RestoredCopy->value;
+        $row['zatca_lease_until'] = null;
+        $row['zatca_response'] = [
+            'restored_copy' => [
+                'restored_at' => now()->toIso8601String(),
+                'original_document_id' => $oldId,
+                'original_status' => $status,
+                'original_error_class' => $originalErrorClass,
+                'original_chain_id' => $originalChainId,
+                'original_attempts' => $row['zatca_attempts'] ?? null,
+                'original_response' => $response,
+            ],
+        ];
+
+        return $row;
+    }
+
     private function applyTableQuirks(string $table, array $row, ?int $oldId): array
     {
         $skip = false;
@@ -1237,6 +1297,17 @@ final class RowTransformer
                 // enabled: turning inbox email on mints a new address.
                 $row['inbound_email_token'] = null;
                 $row['inbound_email_enabled'] = false;
+
+                // ZATCA credentials and the EGS identity stay with the original
+                // organization; the copy must onboard a device of its own.
+                if (array_key_exists('settings', $row)) {
+                    $row['settings'] = ZatcaCompanySettings::transferCompanySettings($row['settings'], $oldId);
+                }
+                break;
+
+            case 'invoices':
+            case 'credit_memos':
+                $row = $this->quarantineRestoredZatcaDocument($row, $oldId);
                 break;
 
             case 'attachments':

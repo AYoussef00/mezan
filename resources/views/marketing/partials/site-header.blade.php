@@ -24,9 +24,10 @@
     ];
 
     $links = [
-        ['href' => $anchor('#features'), 'label' => __('marketing.nav.features')],
-        ['href' => $anchor('#solutions'), 'label' => __('marketing.nav.solutions')],
-        ['href' => $anchor('#how'), 'label' => __('marketing.nav.how')],
+        ['href' => $anchor('#fatin'), 'label' => __('marketing.nav.fatin')],
+        ['href' => $anchor('#products'), 'label' => __('marketing.nav.products')],
+        ['href' => $anchor('#sectors'), 'label' => __('marketing.nav.sectors')],
+        ['href' => $anchor('#proof'), 'label' => __('marketing.nav.proof')],
         ['href' => $anchor('#faq'), 'label' => __('marketing.nav.faq')],
         ['href' => route('marketing.about', $localeQuery), 'label' => __('marketing.nav.about')],
     ];
@@ -34,6 +35,12 @@
     $languages = collect(\App\Support\Locales::options())->except(['fr'])->all();
     $currentLocale = app()->getLocale();
     $rowChevron = $rtl ? 'chevron-left' : 'chevron-right';
+    $countries = [
+        ['code' => 'sa', 'label' => __('marketing.header.countries.sa'), 'available' => true],
+        ['code' => 'jo', 'label' => __('marketing.header.countries.jo'), 'available' => true],
+        ['code' => 'ae', 'label' => __('marketing.header.countries.ae'), 'available' => false],
+        ['code' => 'eg', 'label' => __('marketing.header.countries.eg'), 'available' => false],
+    ];
 @endphp
 
 <header data-mezan-nav data-scrolled="false" class="mezan-qnav-shell fixed inset-x-0 top-0 z-50">
@@ -95,27 +102,83 @@
             </ul>
 
             <div class="mezan-qnav__actions">
-                <div class="mezan-qnav__item mezan-qnav__item--menu">
-                    <button type="button" class="mezan-qnav__region" aria-haspopup="true" aria-label="{{ __('marketing.header.language') }}">
-                        @include('marketing.partials.flag-sa')
-                        <span>{{ __('marketing.header.region') }}</span>
+                <div class="mezan-qnav__item mezan-qnav__item--region" data-mezan-region data-open="false">
+                    <button
+                        type="button"
+                        class="mezan-qnav__region"
+                        data-mezan-region-toggle
+                        aria-haspopup="true"
+                        aria-expanded="false"
+                        aria-label="{{ __('marketing.header.select_country') }}"
+                    >
+                        <span data-mezan-region-flag>@include('marketing.partials.flag-sa')</span>
+                        <span data-mezan-region-label>{{ __('marketing.header.region') }}</span>
                         @include('marketing.partials.icon', ['name' => 'chevron-down', 'class' => 'mezan-qnav__chev size-3.5'])
                     </button>
-                    <div class="mezan-qnav__mini mezan-qnav__mini--region">
+                    <div class="mezan-qnav__mini mezan-qnav__mini--region" data-mezan-region-menu role="menu">
+                        <p class="mezan-qnav__mini-title">{{ __('marketing.header.select_country') }}</p>
+                        <div class="mezan-qnav__countries">
+                            @foreach ($countries as $country)
+                                <button
+                                    type="button"
+                                    data-region-option="{{ $country['code'] }}"
+                                    data-region-label="{{ $country['label'] }}"
+                                    @class([
+                                        'mezan-qnav__country',
+                                        'is-active' => $country['code'] === 'sa',
+                                        'is-soon' => ! $country['available'],
+                                    ])
+                                    @if (! $country['available']) disabled @endif
+                                    @if ($country['code'] === 'sa') aria-pressed="true" @else aria-pressed="false" @endif
+                                >
+                                    <span class="mezan-qnav__country-main">
+                                        @if ($country['code'] === 'sa')
+                                            @include('marketing.partials.flag-sa')
+                                        @elseif ($country['code'] === 'jo')
+                                            <svg class="mezan-flag" viewBox="0 0 24 16" width="24" height="16" aria-hidden="true">
+                                                <rect width="24" height="5.33" fill="#000"/>
+                                                <rect y="5.33" width="24" height="5.34" fill="#fff"/>
+                                                <rect y="10.67" width="24" height="5.33" fill="#007A3D"/>
+                                                <polygon points="0,0 10.5,8 0,16" fill="#CE1126"/>
+                                                <circle cx="3.6" cy="8" r="1.1" fill="#fff"/>
+                                            </svg>
+                                        @elseif ($country['code'] === 'ae')
+                                            <svg class="mezan-flag" viewBox="0 0 24 16" width="24" height="16" aria-hidden="true">
+                                                <rect width="24" height="5.33" fill="#00732F"/>
+                                                <rect y="5.33" width="24" height="5.34" fill="#fff"/>
+                                                <rect y="10.67" width="24" height="5.33" fill="#000"/>
+                                                <rect width="6.5" height="16" fill="#FF0000"/>
+                                            </svg>
+                                        @elseif ($country['code'] === 'eg')
+                                            <svg class="mezan-flag" viewBox="0 0 24 16" width="24" height="16" aria-hidden="true">
+                                                <rect width="24" height="5.33" fill="#CE1126"/>
+                                                <rect y="5.33" width="24" height="5.34" fill="#fff"/>
+                                                <rect y="10.67" width="24" height="5.33" fill="#000"/>
+                                                <path d="M12 6.3l1.1 1.4-.4 1.6h-1.4l-.4-1.6z" fill="#C09300"/>
+                                            </svg>
+                                        @endif
+                                        <span>{{ $country['label'] }}</span>
+                                    </span>
+                                    @if (! $country['available'])
+                                        <span class="mezan-qnav__soon">{{ __('marketing.header.soon') }}</span>
+                                    @endif
+                                </button>
+                            @endforeach
+                        </div>
+
+                        <div class="mezan-qnav__divider" role="separator"></div>
+
                         <p class="mezan-qnav__mini-title">{{ __('marketing.header.language') }}</p>
-                        @foreach ($languages as $code => $label)
-                            <a
-                                href="{{ request()->fullUrlWithQuery(['lang' => $code]) }}"
-                                hreflang="{{ str_replace('_', '-', $code) }}"
-                                @class(['mezan-qnav__lang', 'is-active' => $code === $currentLocale])
-                                @if ($code === $currentLocale) aria-current="true" @endif
-                            >
-                                {{ $label }}
-                                @if ($code === $currentLocale)
-                                    <span class="size-1.5 rounded-full bg-primary" aria-hidden="true"></span>
-                                @endif
-                            </a>
-                        @endforeach
+                        <div class="mezan-qnav__lang-seg">
+                            @foreach ($languages as $code => $label)
+                                <a
+                                    href="{{ request()->fullUrlWithQuery(['lang' => $code]) }}"
+                                    hreflang="{{ str_replace('_', '-', $code) }}"
+                                    @class(['mezan-qnav__lang-opt', 'is-active' => $code === $currentLocale])
+                                    @if ($code === $currentLocale) aria-current="true" @endif
+                                >{{ $label }}</a>
+                            @endforeach
+                        </div>
                     </div>
                 </div>
                 <a href="{{ $loginUrl }}" class="mezan-qnav__btn mezan-qnav__btn--primary">{{ __('marketing.log_in') }}</a>

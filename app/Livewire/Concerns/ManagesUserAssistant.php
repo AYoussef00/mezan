@@ -26,7 +26,7 @@ trait ManagesUserAssistant
 
     private function changeAssistant(int $userId, bool $reset): void
     {
-        abort_unless(auth()->user()?->can('access-site-admin'), 404);
+        abort_unless(auth()->user()?->can('access-platform-owner'), 403);
 
         $user = DB::transaction(function () use ($userId, $reset) {
             $target = $this->assistantTarget($userId);

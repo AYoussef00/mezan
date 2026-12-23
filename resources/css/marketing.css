@@ -94,7 +94,7 @@
     }
 
     html {
-        scroll-behavior: auto;
+        scroll-behavior: smooth;
         scroll-padding-top: 5rem;
     }
 
@@ -736,41 +736,151 @@ html[dir='ltr'] .mezan-promo__in {
     transform: translateY(0);
 }
 
+.mezan-qnav__item--region {
+    position: relative;
+}
+
 .mezan-qnav__mini--region {
     inset-inline-start: auto;
     inset-inline-end: 0;
-    width: auto;
-    min-width: 220px;
-    padding: 10px;
-    border-radius: 14px;
-    box-shadow: 0 14px 40px color-mix(in srgb, var(--mezan-ink) 12%, transparent);
+    top: calc(100% + 10px);
+    width: 268px;
+    padding: 14px;
+    border: 1px solid #e6ecf5;
+    border-radius: 18px;
+    background: #fff;
+    box-shadow: 0 20px 50px color-mix(in srgb, var(--mezan-ink) 12%, transparent), 0 2px 8px color-mix(in srgb, var(--mezan-ink) 5%, transparent);
+    transform: translateY(6px) scale(0.98);
+    transform-origin: top end;
+    pointer-events: none;
+    transition: opacity 0.18s ease, transform 0.18s ease, visibility 0.18s ease;
 }
 
-.mezan-qnav__mini-title {
-    padding: 4px 10px 8px;
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--muted-foreground);
+.mezan-qnav__mini--region::before {
+    display: none;
 }
 
-.mezan-qnav__lang {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 9px 10px;
-    border-radius: 10px;
-    font-size: 14px;
-    color: var(--mezan-ink);
-    transition: background 0.15s;
+.mezan-qnav__item--region[data-open='true'] > .mezan-qnav__mini--region {
+    opacity: 1;
+    visibility: visible;
+    transform: translateY(0) scale(1);
+    pointer-events: auto;
 }
 
-.mezan-qnav__lang:hover {
+.mezan-qnav__item--region[data-open='true'] .mezan-qnav__region {
+    border-color: #cbd5e1;
     background: #f8fafc;
 }
 
-.mezan-qnav__lang.is-active {
+.mezan-qnav__item--region[data-open='true'] .mezan-qnav__chev {
+    transform: rotate(180deg);
+}
+
+.mezan-qnav__mini-title {
+    padding: 2px 8px 8px;
+    font-size: 12px;
     font-weight: 600;
-    color: var(--mezan-emerald);
+    color: #64748b;
+}
+
+.mezan-qnav__countries {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.mezan-qnav__country {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    width: 100%;
+    padding: 10px 12px;
+    border: 0;
+    border-radius: 12px;
+    background: transparent;
+    font-size: 14.5px;
+    font-weight: 500;
+    color: var(--mezan-ink);
+    cursor: pointer;
+    text-align: start;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+
+.mezan-qnav__country:hover:not(:disabled) {
+    background: #f8fafc;
+}
+
+.mezan-qnav__country.is-active {
+    background: #eff4ff;
+    font-weight: 700;
+    color: var(--mezan-ink);
+}
+
+.mezan-qnav__country.is-soon,
+.mezan-qnav__country:disabled {
+    cursor: default;
+    color: #64748b;
+}
+
+.mezan-qnav__country.is-soon .mezan-flag {
+    opacity: 0.65;
+}
+
+.mezan-qnav__country-main {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.mezan-qnav__soon {
+    flex: none;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: #f1f5ff;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #1e293b;
+}
+
+.mezan-qnav__divider {
+    height: 1px;
+    margin: 12px 2px;
+    background: #e9eef5;
+}
+
+.mezan-qnav__lang-seg {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+    padding: 4px;
+    border-radius: 12px;
+    background: #f1f5f9;
+}
+
+.mezan-qnav__lang-opt {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 8px 10px;
+    border-radius: 9px;
+    font-size: 14px;
+    font-weight: 500;
+    color: #64748b;
+    text-decoration: none;
+    transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.mezan-qnav__lang-opt:hover {
+    color: var(--mezan-ink);
+}
+
+.mezan-qnav__lang-opt.is-active {
+    background: #fff;
+    font-weight: 700;
+    color: var(--mezan-ink);
+    box-shadow: 0 1px 3px color-mix(in srgb, var(--mezan-ink) 10%, transparent);
 }
 
 .mezan-qnav__row {

@@ -5,6 +5,7 @@ namespace App\Notifications\Sales;
 use App\Models\Company;
 use App\Models\Invoice;
 use App\Services\Reporting\InvoicePdfRenderer;
+use App\Services\Zatca\ZatcaDeliveryGate;
 use App\Support\Locales;
 use Carbon\CarbonImmutable;
 use Illuminate\Bus\Queueable;
@@ -15,7 +16,8 @@ use Illuminate\Support\Str;
 
 /**
  * An automated payment reminder for an outstanding invoice, with the tier's
- * subject/body and a one-click "view & pay" magic link plus the PDF. Mirrors
+ * subject/body and a one-click "view & pay" magic link. The PDF is attached only
+ * when {@see ZatcaDeliveryGate} allows the invoice to be delivered. Mirrors
  * {@see InvoiceSharedNotification}'s company-branded delivery (platform no-reply
  * From, company Reply-To) so reminders read as the company's own.
  */
@@ -75,21 +77,25 @@ class InvoiceReminderNotification extends Notification implements ShouldQueue
             $mail->cc($this->cc);
         }
 
-        return $mail
-            ->markdown('emails.invoice-shared', [
-                'companyName' => $companyName,
-                'introMessage' => $this->body,
-                'detailLine' => __('Invoice :no — :amount outstanding, due :due.', [
-                    'no' => $this->invoice->invoice_no,
-                    'amount' => $amount,
-                    'due' => $this->invoice->due_date
-                        ? CarbonImmutable::parse($this->invoice->due_date)->toDateString()
-                        : __('on receipt'),
-                ]),
-                'actionUrl' => $this->payUrl,
-            ])
-            ->attachData($renderer->raw($this->company, $this->invoice), $renderer->filename($this->invoice), [
+        $mail->markdown('emails.invoice-shared', [
+            'companyName' => $companyName,
+            'introMessage' => $this->body,
+            'detailLine' => __('Invoice :no — :amount outstanding, due :due.', [
+                'no' => $this->invoice->invoice_no,
+                'amount' => $amount,
+                'due' => $this->invoice->due_date
+                    ? CarbonImmutable::parse($this->invoice->due_date)->toDateString()
+                    : __('on receipt'),
+            ]),
+            'actionUrl' => $this->payUrl,
+        ]);
+
+        if (ZatcaDeliveryGate::invoiceMayBeDelivered($this->invoice)) {
+            $mail->attachData($renderer->raw($this->company, $this->invoice), $renderer->filename($this->invoice), [
                 'mime' => 'application/pdf',
             ]);
+        }
+
+        return $mail;
     }
 }

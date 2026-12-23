@@ -201,7 +201,7 @@
         @endif
 
         {{-- Pain points --}}
-        <section class="mezan-pains py-16 lg:py-20">
+        <section id="pains" class="mezan-pains scroll-mt-28 py-16 lg:py-20">
             <div class="mezan-pains__grid mx-auto px-5 lg:px-8">
                 <div class="mezan-reveal" data-mezan-reveal>
                     <p class="mezan-pains__eyebrow"><i aria-hidden="true"></i>{{ __('marketing.pains.eyebrow') }}</p>
@@ -252,7 +252,7 @@
         </section>
 
         {{-- Fatin AI accountant --}}
-        <section class="mezan-fatin py-16 lg:py-20">
+        <section id="fatin" class="mezan-fatin scroll-mt-28 py-16 lg:py-20">
             <div class="mx-auto max-w-[1000px] px-5 lg:px-8">
                 <div class="mezan-reveal text-center" data-mezan-reveal>
                     <p class="mezan-fatin__badge">
@@ -589,7 +589,7 @@
         </section>
 
         {{-- Social proof: stats + testimonials --}}
-        <section class="mezan-proof py-16 lg:py-20">
+        <section id="proof" class="mezan-proof scroll-mt-28 py-16 lg:py-20">
             <div class="mx-auto max-w-[1000px] px-5 lg:px-8">
                 <div class="mezan-reveal text-center" data-mezan-reveal>
                     <p class="mezan-proof__badge">

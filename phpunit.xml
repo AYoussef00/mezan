@@ -19,6 +19,9 @@
     </source>
     <php>
         <env name="APP_ENV" value="testing"/>
+        <!-- A cached config (php artisan optimize / config:cache) would ignore the
+             DB_* values below and point RefreshDatabase at the real database. -->
+        <env name="APP_CONFIG_CACHE" value="bootstrap/cache/config.testing.php"/>
         <!-- Pin a plain-HTTP base URL so tests are deterministic regardless of a
              developer's local .env (which may set an https host). Matches CI /
              .env.example and keeps request-scheme-sensitive assertions (e.g. the

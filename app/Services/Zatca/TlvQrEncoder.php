@@ -19,6 +19,7 @@ final class TlvQrEncoder
      *     invoice_hash?: string|null,
      *     signature?: string|null,
      *     public_key?: string|null,
+     *     certificate_signature?: string|null,
      * }  $fields
      */
     public function encode(array $fields): string
@@ -39,6 +40,10 @@ final class TlvQrEncoder
 
         if (! empty($fields['public_key'])) {
             $tlv .= $this->tag(8, (string) $fields['public_key']);
+        }
+
+        if (! empty($fields['certificate_signature'])) {
+            $tlv .= $this->tag(9, (string) $fields['certificate_signature']);
         }
 
         return base64_encode($tlv);

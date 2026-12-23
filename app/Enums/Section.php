@@ -121,6 +121,10 @@ enum Section: string
             // Site-admin user provisioning lives under {company}/users but is
             // not a company section — the Livewire page self-gates on site_admin.
             'users' => [],
+            // ZATCA regulatory phase: read-only for Accountants, who have no
+            // Settings access. Ungated by section; the page and the evidence
+            // download check ZatcaRegulatoryAccess themselves.
+            'zatca' => [],
             'lists' => [self::Lists],
             'documents' => [self::Documents],
             'settings', 'migration' => [self::Settings],

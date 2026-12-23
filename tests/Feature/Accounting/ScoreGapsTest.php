@@ -127,18 +127,18 @@ it('writes the real VAT rate, exempt category, and national address into ZATCA X
         ->and($xml)->not->toContain('<cbc:Percent>15.00</cbc:Percent>');
 });
 
-it('keeps the ZATCA counter unchanged when reporting fails and reuses it on retry', function () {
+it('keeps the ZATCA counter when the reporting outcome is unknown and reuses it on retry', function () {
     Http::fake([
         '*/invoices/reporting/single' => Http::sequence()
-            ->push(['reportingStatus' => 'ERROR', 'validationResults' => ['errorMessages' => [['message' => 'rejected']], 'warningMessages' => []]], 400)
+            ->push(['message' => 'unavailable'], 503)
             ->push(['reportingStatus' => 'REPORTED', 'validationResults' => ['errorMessages' => [], 'warningMessages' => []]], 200),
     ]);
 
-    $config = ['digest_alg' => 'sha256', 'private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1'];
+    $config = ['config' => zatcaTestOpensslConfig(), 'digest_alg' => 'sha256', 'private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1'];
     $key = openssl_pkey_new($config);
     $csr = openssl_csr_new(['commonName' => 'MEZAN', 'countryName' => 'SA'], $key, $config);
     $cert = openssl_csr_sign($csr, null, $key, 365, $config);
-    openssl_pkey_export($key, $privatePem);
+    openssl_pkey_export($key, $privatePem, null, $config);
     openssl_x509_export($cert, $certPem);
 
     ZatcaCompanySettings::for($this->company)->merge([
@@ -175,12 +175,14 @@ it('keeps the ZATCA counter unchanged when reporting fails and reuses it on retr
     $invoice->forceFill(['status' => InvoiceStatus::Posted, 'posted_at' => now()])->save();
 
     $failed = app(ZatcaSubmissionService::class)->processPostedInvoice($invoice->fresh());
-    expect($failed->zatca_status)->toBe(ZatcaSubmissionStatus::Failed)
-        ->and(ZatcaCompanySettings::for($this->company->fresh())->acceptedIcv())->toBe(0);
+    expect($failed->zatca_status)->toBe(ZatcaSubmissionStatus::SubmissionUnknown)
+        ->and($failed->zatca_icv)->toBe(1)
+        ->and(ZatcaCompanySettings::for($this->company->fresh())->acceptedIcv())->toBe(1);
 
     $retried = app(ZatcaSubmissionService::class)->processPostedInvoice($failed->fresh());
     expect($retried->zatca_status)->toBe(ZatcaSubmissionStatus::Reported)
         ->and($retried->zatca_icv)->toBe($failed->zatca_icv)
+        ->and($retried->zatca_invoice_hash)->toBe($failed->zatca_invoice_hash)
         ->and(ZatcaCompanySettings::for($this->company->fresh())->acceptedIcv())->toBe(1);
 });
 

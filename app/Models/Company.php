@@ -137,6 +137,7 @@ use Illuminate\Support\Facades\Storage;
     'features_budgets',
     'features_membership',
     'features_fundraising',
+    'features_pos',
     'stripe_account_id',
     'stripe_connected_at',
     'inbound_email_token',
@@ -947,6 +948,11 @@ class Company extends Model
         return (bool) $this->features_fundraising;
     }
 
+    public function posEnabled(): bool
+    {
+        return (bool) ($this->features_pos ?? false);
+    }
+
     /**
      * @return array<string, string>
      */
@@ -997,6 +1003,7 @@ class Company extends Model
             'features_budgets' => 'boolean',
             'features_membership' => 'boolean',
             'features_fundraising' => 'boolean',
+            'features_pos' => 'boolean',
             'stripe_connected_at' => 'datetime',
             'stripe_disconnected_at' => 'datetime',
             'payroll_admin_enabled_at' => 'datetime',

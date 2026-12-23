@@ -1,3 +1,4 @@
+@if ($user->site_admin)
 <div class="flex flex-col items-start gap-1.5" wire:key="assistant-toggle-{{ $user->id }}-{{ (int) $user->assistant_enabled }}-{{ $user->assistant_generation }}">
     <div class="inline-flex items-center gap-2">
         <flux:switch
@@ -17,3 +18,6 @@
         wire:confirm="{{ trans('assistant.reset_confirm', ['name' => $user->name]) }}"
         data-test="assistant-factory-reset">{{ trans('assistant.reset') }}</flux:button>
 </div>
+@else
+    <span class="text-xs text-muted-foreground">—</span>
+@endif

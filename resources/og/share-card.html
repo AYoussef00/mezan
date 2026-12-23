@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<!--
+  Source for public/marketing/og/mezan-share.jpg (1200×630 link-preview card).
+  Re-render after editing, then convert the PNG to JPEG (WhatsApp skips previews over ~300 KB):
+  msedge --headless --hide-scrollbars --force-device-scale-factor=1 --window-size=1200,630 --virtual-time-budget=6000 --screenshot=mezan-share.png resources/og/share-card.html
+-->
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@300;400;600;700&display=block" rel="stylesheet">
+<style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 1200px; height: 630px; overflow: hidden; }
+    body {
+        font-family: 'Readex Pro', sans-serif;
+        color: #f4f1ea;
+        background:
+            radial-gradient(circle at 12% 18%, rgba(61, 220, 151, .22), transparent 42%),
+            radial-gradient(circle at 92% 95%, rgba(247, 201, 72, .16), transparent 40%),
+            linear-gradient(135deg, #0a0e24 0%, #151b3d 100%);
+        position: relative;
+    }
+    .grid {
+        position: absolute; inset: 0;
+        background-image:
+            linear-gradient(rgba(244, 241, 234, .04) 1px, transparent 1px),
+            linear-gradient(90deg, rgba(244, 241, 234, .04) 1px, transparent 1px);
+        background-size: 48px 48px;
+        mask-image: linear-gradient(180deg, transparent, #000 30%, #000 70%, transparent);
+    }
+    .card { position: relative; height: 100%; padding: 64px 72px; display: flex; flex-direction: column; }
+    .top { display: flex; align-items: center; justify-content: space-between; }
+    .logo { height: 96px; }
+    .trial {
+        font-size: 24px; font-weight: 600; color: #0a0e24;
+        background: linear-gradient(90deg, #3ddc97, #f7c948);
+        padding: 12px 28px; border-radius: 999px;
+    }
+    h1 { margin-top: 56px; font-size: 64px; font-weight: 700; line-height: 1.25; letter-spacing: -.5px; }
+    h1 span {
+        background: linear-gradient(90deg, #3ddc97, #f7c948);
+        -webkit-background-clip: text; background-clip: text; color: transparent;
+    }
+    p.sub { margin-top: 18px; font-size: 28px; font-weight: 300; color: rgba(244, 241, 234, .78); }
+    .chips { margin-top: auto; display: flex; gap: 12px; flex-wrap: nowrap; }
+    .chip {
+        font-size: 21px; font-weight: 400; white-space: nowrap;
+        padding: 10px 20px; border-radius: 14px;
+        background: rgba(244, 241, 234, .07);
+        border: 1px solid rgba(244, 241, 234, .14);
+    }
+    .chip b { color: #3ddc97; font-weight: 600; margin-inline-end: 8px; }
+</style>
+</head>
+<body>
+<div class="grid"></div>
+<div class="card">
+    <div class="top">
+        <img class="logo" src="../../public/logo/mezan-wordmark-v4-on-dark.png" alt="mezan">
+        <div class="trial">جرّبه مجاناً 14 يوماً</div>
+    </div>
+
+    <h1>محاسبة منشأتك كاملة<br><span>في مكان واحد</span></h1>
+    <p class="sub">برنامج محاسبة سحابي للشركات والمنشآت في السعودية</p>
+
+    <div class="chips">
+        <div class="chip"><b>✓</b>الفوترة الإلكترونية</div>
+        <div class="chip"><b>✓</b>ضريبة القيمة المضافة</div>
+        <div class="chip"><b>✓</b>نقاط البيع والمخزون</div>
+        <div class="chip"><b>✓</b>الرواتب</div>
+    </div>
+</div>
+</body>
+</html>

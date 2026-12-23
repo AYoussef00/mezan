@@ -28,7 +28,7 @@
             <x-app-footer class="mt-auto pt-4 text-center text-xs" />
         </div>
 
-        @if (request()->routeIs('welcome.create-company', 'companies.setup') && auth()->user()?->assistant_enabled)
+        @if (request()->routeIs('welcome.create-company', 'companies.setup') && auth()->user()?->site_admin && auth()->user()?->assistant_enabled)
             <livewire:platform-assistant />
         @endif
 

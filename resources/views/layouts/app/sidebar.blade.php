@@ -39,12 +39,12 @@
                         {{ __('Management') }}
                     </p>
                     <flux:sidebar.group class="grid">
-                        @can('access-site-admin')
+                        @php($currentCompany = auth()->user()?->currentCompany)
+                        @if (auth()->user()?->can('access-site-admin') || ($currentCompany && auth()->user()?->can('update', $currentCompany)))
                             <flux:sidebar.item icon="shield-check" :href="route('users.index')" :current="request()->routeIs('users.*')" wire:navigate data-test="sidebar-users">
                                 {{ __('Users') }}
                             </flux:sidebar.item>
-                        @endcan
-                        @php($currentCompany = auth()->user()?->currentCompany)
+                        @endif
                         @if ($currentCompany)
                             @can('update', $currentCompany)
                                 <flux:sidebar.item icon="building-office-2" :href="route('companies.edit', $currentCompany)" :current="request()->routeIs('companies.edit')" wire:navigate data-test="sidebar-organization">
@@ -214,7 +214,7 @@
         {{ $slot }}
 
         @auth
-            @if (auth()->user()->assistant_enabled)
+            @if (auth()->user()->site_admin && auth()->user()->assistant_enabled)
                 <livewire:platform-assistant />
             @endif
         @endauth

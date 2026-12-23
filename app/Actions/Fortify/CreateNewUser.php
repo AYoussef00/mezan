@@ -13,7 +13,6 @@ use App\Support\MailSettings;
 use App\Support\SiteSettings;
 use App\Support\SyncsUserLocale;
 use Illuminate\Support\Facades\Notification;
-use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 use Laravel\Fortify\Contracts\CreatesNewUsers;
@@ -49,16 +48,13 @@ class CreateNewUser implements CreatesNewUsers
             ]);
         }
 
-        if (! $isFirstUser) {
-            $this->ensureNotThrottled();
-        }
-
         if (isset($input['phone'])) {
             $input['phone'] = preg_replace('/\D+/', '', (string) $input['phone']) ?: '';
         }
 
         Validator::make($input, [
             ...$this->profileRules(),
+            'company_name' => ['nullable', 'string', 'max:255'],
             'phone' => $this->phoneRules(required: true),
             'password' => $this->passwordRules(),
             // A single checkbox covers both required documents; both are
@@ -68,6 +64,11 @@ class CreateNewUser implements CreatesNewUsers
             'terms.accepted' => __('You must accept the Terms of Service and Privacy Policy.'),
             'phone.regex' => __('Enter a valid Saudi mobile number, e.g. 05XXXXXXXX'),
         ])->validate();
+
+        $companyName = trim((string) ($input['company_name'] ?? ''));
+        if ($companyName !== '') {
+            session()->put('registration.company_name', $companyName);
+        }
 
         $locale = $this->resolvedGuestLocale(request()) ?? Locales::canonicalize(app()->getLocale());
 
@@ -85,10 +86,7 @@ class CreateNewUser implements CreatesNewUsers
         if ($isFirstUser) {
             $user->forceFill(['site_admin' => true]);
 
-            // A fresh one-click install has no mail server yet, so this address
-            // could never be verified. Let the site admin in; they set mail up
-            // in /admin/mail, and every later account still verifies.
-            if (! MailSettings::configured()) {
+            if (! SiteSettings::emailVerificationRequired() || ! MailSettings::configured()) {
                 $user->forceFill(['email_verified_at' => now()]);
             }
 
@@ -166,39 +164,5 @@ class CreateNewUser implements CreatesNewUsers
         }
 
         Notification::send($admins, new TrialUserRegistered($registrant));
-    }
-
-    /**
-     * Per-IP throttle on account creation.
-     *
-     * Fortify ships POST /register with no throttle and exposes no limiter hook
-     * for it (see the `registration_throttle` note in config/fortify.php), so
-     * the check lives here beside the registrations-closed gate. Skipped for the
-     * very first user so a fresh install can always be bootstrapped.
-     *
-     * Counted on every attempt rather than only on success: the cost being
-     * limited is the attempt itself — validation work and, on success, an
-     * outbound verification email.
-     */
-    protected function ensureNotThrottled(): void
-    {
-        $maxAttempts = (int) config('fortify.registration_throttle.max_attempts', 5);
-        $decayMinutes = (int) config('fortify.registration_throttle.decay_minutes', 10);
-
-        if ($maxAttempts <= 0) {
-            return;
-        }
-
-        $key = 'register|'.request()->ip();
-
-        if (RateLimiter::tooManyAttempts($key, $maxAttempts)) {
-            throw ValidationException::withMessages([
-                'email' => __('Too many registration attempts. Please try again in :seconds seconds.', [
-                    'seconds' => RateLimiter::availableIn($key),
-                ]),
-            ]);
-        }
-
-        RateLimiter::hit($key, $decayMinutes * 60);
     }
 }

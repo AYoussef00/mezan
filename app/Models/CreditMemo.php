@@ -6,6 +6,7 @@ use App\Concerns\BelongsToCompany;
 use App\Concerns\TracksCustomerRefunds;
 use App\Enums\CreditMemoStatus;
 use App\Enums\ZatcaDocumentType;
+use App\Enums\ZatcaErrorClass;
 use App\Enums\ZatcaSubmissionStatus;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
@@ -171,6 +172,9 @@ class CreditMemo extends Model
             'zatca_icv' => 'integer',
             'zatca_submitted_at' => 'datetime',
             'zatca_response' => 'array',
+            'zatca_attempts' => 'integer',
+            'zatca_lease_until' => 'datetime',
+            'zatca_error_class' => ZatcaErrorClass::class,
         ];
     }
 }

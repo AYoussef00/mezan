@@ -29,7 +29,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 beforeEach(function () {
-    $this->company = Company::factory()->forCountry(Country::SaudiArabia)->create(['costing_method' => 'weighted_average']);
+    $this->company = Company::factory()->forCountry(Country::SaudiArabia)->create(['costing_method' => 'weighted_average', 'features_pos' => true]);
     $this->company->forceFill(['tax_number' => '300000000000003'])->save();
     app()->instance('current_company', $this->company);
     $this->user = User::factory()->create();

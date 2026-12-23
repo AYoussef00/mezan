@@ -59,3 +59,7 @@ Schedule::command('security:monitor')->hourly()->withoutOverlapping()->onOneServ
 // recurring-doc generation, and mail run, so a silent failure there is invisible.
 Schedule::command('ops:monitor-failed-jobs')->hourly()->withoutOverlapping()->onOneServer()
     ->onFailure(SchedulerFailureAlert::for('ops:monitor-failed-jobs'));
+// Requeue ZATCA submissions left behind by a dead worker or a lost job.
+// Idempotent; never moves the ICV/PIH chain.
+Schedule::command('zatca:recover')->everyFiveMinutes()->withoutOverlapping()->onOneServer()
+    ->onFailure(SchedulerFailureAlert::for('zatca:recover'));

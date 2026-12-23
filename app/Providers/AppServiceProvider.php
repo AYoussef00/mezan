@@ -124,7 +124,8 @@ class AppServiceProvider extends ServiceProvider
         // Platform-level (cross-tenant) authorization for the site admin portal.
         // Used for menu visibility and Blade @can; route access is additionally
         // enforced (with a 2FA nudge) by the EnsureSiteAdmin middleware.
-        Gate::define('access-site-admin', fn (User $user): bool => $user->site_admin);
+        Gate::define('access-site-admin', fn (User $user): bool => $user->site_admin || $user->platform_owner);
+        Gate::define('access-platform-owner', fn (User $user): bool => (bool) $user->platform_owner);
 
         // Mail settings saved in /admin/mail win over MAIL_*; with neither, mail
         // goes to the log instead of failing. Applied when something first sends.

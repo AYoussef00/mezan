@@ -32,6 +32,10 @@ final class PostedGuardTriggers
         'zatca_xml_path',
         'zatca_submitted_at',
         'zatca_response',
+        'zatca_chain_id',
+        'zatca_attempts',
+        'zatca_lease_until',
+        'zatca_error_class',
         'stripe_payment_intent_id',
         'stripe_fee_cents',
     ];

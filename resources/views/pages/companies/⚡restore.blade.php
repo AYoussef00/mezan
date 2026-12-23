@@ -393,6 +393,27 @@ new #[Layout('layouts.onboarding'), Title('Restore from backup')] class extends 
                 @endif
             </div>
 
+            @php
+                $zatcaExclusions = collect($preview['manifest']['exclusions'] ?? [])
+                    ->filter(fn ($exclusion) => str_starts_with((string) ($exclusion['table'] ?? ''), 'zatca_'))
+                    ->values();
+            @endphp
+            <flux:callout variant="warning" icon="exclamation-triangle" class="mb-4" data-test="restore-zatca-notice">
+                <flux:callout.heading>{{ __('ZATCA: the restored company must onboard again') }}</flux:callout.heading>
+                <flux:callout.text>
+                    <p>{{ __('ZATCA credentials, keys, certificates and the device identity are never restored. The new company cannot issue tax invoices until it onboards a new ZATCA device of its own.') }}</p>
+                    <p class="mt-2">{{ __('Documents that were still being submitted to ZATCA are restored as read-only copies. They are never submitted from the new company; reconcile them in the original organization.') }}</p>
+                    @if ($zatcaExclusions->isNotEmpty())
+                        <p class="mt-2 font-medium">{{ __('Not included in this restore:') }}</p>
+                        <ul class="list-disc pl-5" data-test="restore-zatca-exclusions">
+                            @foreach ($zatcaExclusions as $exclusion)
+                                <li><span class="font-mono">{{ $exclusion['table'] }}</span> — {{ $exclusion['reason'] ?? '' }}</li>
+                            @endforeach
+                        </ul>
+                    @endif
+                </flux:callout.text>
+            </flux:callout>
+
             @if (! empty($preview['warnings']))
                 <flux:callout variant="warning" icon="exclamation-triangle" class="mb-4" data-test="restore-warnings">
                     <flux:callout.heading>{{ __('Heads up') }}</flux:callout.heading>

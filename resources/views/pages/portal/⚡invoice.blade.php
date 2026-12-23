@@ -2,7 +2,9 @@
 
 use App\Models\Company;
 use App\Models\Invoice;
+use App\Services\Zatca\ZatcaDeliveryGate;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
@@ -12,6 +14,13 @@ new #[Layout('layouts.portal')] #[Title('Invoice')] class extends Component
 
     public Invoice $invoice;
 
+    /**
+     * Whether the invoice document may be shown. Until it is, the customer
+     * still sees what they owe and can pay, but not the document itself.
+     */
+    #[Locked]
+    public bool $deliverable = false;
+
     public function mount(Company $company, Invoice $invoice): void
     {
         $customer = auth('customer')->user();
@@ -19,7 +28,8 @@ new #[Layout('layouts.portal')] #[Title('Invoice')] class extends Component
         abort_unless($invoice->company_id === $company->id && $invoice->contact_id === $customer->id, 404);
 
         $this->company = $company;
-        $this->invoice = $invoice->load('lines.taxCode');
+        $this->deliverable = ZatcaDeliveryGate::invoiceMayBeDelivered($invoice);
+        $this->invoice = $this->deliverable ? $invoice->load('lines.taxCode') : $invoice;
     }
 }; ?>
 
@@ -39,9 +49,11 @@ new #[Layout('layouts.portal')] #[Title('Invoice')] class extends Component
             <flux:button size="sm" variant="ghost" icon="arrow-left" :href="route('portal.dashboard', ['company' => $company->slug])" wire:navigate>
                 {{ __('Back') }}
             </flux:button>
-            <flux:button size="sm" variant="filled" icon="arrow-down-tray" :href="route('portal.invoices.pdf', ['company' => $company->slug, 'invoice' => $invoice->id])">
-                {{ __('PDF') }}
-            </flux:button>
+            @if ($deliverable)
+                <flux:button size="sm" variant="filled" icon="arrow-down-tray" :href="route('portal.invoices.pdf', ['company' => $company->slug, 'invoice' => $invoice->id])" data-test="portal-invoice-pdf">
+                    {{ __('PDF') }}
+                </flux:button>
+            @endif
             @if ($invoice->status->isOpen() && $invoice->balanceCents() > 0 && $company->canAcceptCardPayments())
                 <flux:button size="sm" variant="primary" icon="credit-card" :href="route('portal.pay', ['company' => $company->slug])" wire:navigate data-test="portal-invoice-pay">
                     {{ __('Pay now') }}
@@ -50,6 +62,18 @@ new #[Layout('layouts.portal')] #[Title('Invoice')] class extends Component
         </div>
     </div>
 
+    @if (! $deliverable)
+        <flux:callout variant="secondary" icon="clock" heading="{{ __('Invoice document temporarily unavailable') }}" data-test="portal-invoice-pending">
+            <flux:callout.text>{{ __('This invoice document will be available once its regulatory processing is complete. You can still pay the balance due below.') }}</flux:callout.text>
+        </flux:callout>
+
+        <div class="rounded-lg border border-border p-4">
+            <div class="flex items-center justify-between text-sm">
+                <span class="font-semibold">{{ __('Balance due') }}</span>
+                <span class="font-mono font-semibold" data-test="portal-invoice-balance">{{ number_format($invoice->balanceCents() / 100, 2) }} {{ $company->currency_code }}</span>
+            </div>
+        </div>
+    @else
     <div class="overflow-x-auto rounded-lg border border-border">
         <table class="w-full text-sm">
             <thead class="bg-muted">
@@ -108,6 +132,7 @@ new #[Layout('layouts.portal')] #[Title('Invoice')] class extends Component
                 </tbody>
             </table>
         </div>
+    @endif
     @endif
 
     @php($paymentInstructions = $company->invoiceSettingsOrNew()->payment_instructions)

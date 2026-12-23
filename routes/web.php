@@ -42,6 +42,7 @@ use App\Http\Controllers\Stripe\ConnectController;
 use App\Http\Controllers\Stripe\WebhookController as StripeWebhookController;
 use App\Http\Controllers\SwitchCompanyController;
 use App\Http\Controllers\VerificationDownloadController;
+use App\Http\Controllers\Zatca\ZatcaRegulatoryEvidenceController;
 use App\Http\Middleware\EnforceTwoFactor;
 use App\Http\Middleware\EnsureCompanyMembership;
 use App\Http\Middleware\EnsureSectionAccess;
@@ -186,6 +187,13 @@ Route::prefix('{company}')
         // Daily "Did you know?" insight history — ungated like the dashboard
         // the card lives on (see Section::forRouteName).
         Route::livewire('insights', 'pages::insights.index')->name('insights.index');
+
+        // ZATCA regulatory phase. Ungated by section (see Section::forRouteName);
+        // both routes check ZatcaRegulatoryAccess themselves.
+        Route::livewire('zatca/regulatory', 'pages::zatca.regulatory')->name('zatca.regulatory');
+        Route::get('zatca/regulatory/evidence/{evidence}', ZatcaRegulatoryEvidenceController::class)
+            ->whereNumber('evidence')
+            ->name('zatca.regulatory.evidence');
 
         // Site-admin only: provision platform logins that land on company setup.
         // Ungated by section (see Section::forRouteName); page self-gates on site_admin.

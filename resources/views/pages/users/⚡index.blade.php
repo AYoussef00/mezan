@@ -75,15 +75,36 @@ new #[Title('Users')] class extends Component {
 
     public string $new_password_confirmation = '';
 
+    #[Locked]
+    public ?int $roleUserId = null;
+
+    public string $roleUserName = '';
+
+    public string $rolePlatformRole = 'user';
+
+    public string $roleCompanyId = '';
+
+    public string $roleCompanyRole = '';
+
     public function mount(Company $company): void
     {
-        // Same gate as the sidebar item — company Admin/Owner alone is not enough.
-        abort_unless(Auth::user()?->can('access-site-admin'), 404);
-
         $this->company = $company;
+        abort_unless($this->canManageUsers(), 404);
+
         $this->subscription_starts_at = now()->toDateString();
         $this->subscription_ends_at = now()->addYear()->toDateString();
         $this->billing_cycle = SubscriptionBillingCycle::Yearly->value;
+    }
+
+    private function canManageUsers(): bool
+    {
+        $actor = Auth::user();
+
+        if (! $actor) {
+            return false;
+        }
+
+        return $actor->can('access-site-admin') || $actor->can('update', $this->company);
     }
 
     public function updatedSearch(): void
@@ -107,7 +128,7 @@ new #[Title('Users')] class extends Component {
 
     public function createUser(ProvisionUser $provisioner, SecurityLogRecorder $recorder): void
     {
-        abort_unless(Auth::user()?->can('access-site-admin'), 404);
+        abort_unless($this->canManageUsers(), 404);
 
         $user = $provisioner->handle([
             'name' => $this->name,
@@ -119,6 +140,16 @@ new #[Title('Users')] class extends Component {
             'subscription_ends_at' => $this->subscription_ends_at,
             'billing_cycle' => $this->billing_cycle,
         ], $this->company);
+
+        if (! Auth::user()?->isPlatformOwner()) {
+            $this->company->members()->syncWithoutDetaching([
+                $user->id => ['role' => CompanyRole::Accountant->value],
+            ]);
+
+            if ($user->current_company_id === null) {
+                $user->forceFill(['current_company_id' => $this->company->id])->save();
+            }
+        }
 
         $recorder->record(SecurityEvent::UserUpdatedByAdmin, $user, metadata: [
             'action' => 'provisioned',
@@ -174,7 +205,7 @@ new #[Title('Users')] class extends Component {
 
     public function openSetPassword(int $userId): void
     {
-        abort_unless(Auth::user()?->can('access-site-admin'), 404);
+        abort_unless($this->canManageUsers(), 404);
 
         $user = $this->platformUser($userId);
 
@@ -189,7 +220,7 @@ new #[Title('Users')] class extends Component {
 
     public function savePassword(SecurityLogRecorder $recorder): void
     {
-        abort_unless(Auth::user()?->can('access-site-admin'), 404);
+        abort_unless($this->canManageUsers(), 404);
         abort_unless($this->passwordUserId !== null, 404);
 
         $validated = $this->validate([
@@ -221,12 +252,18 @@ new #[Title('Users')] class extends Component {
 
     public function deleteUser(int $userId, DeletePlatformUser $deleter): void
     {
-        abort_unless(Auth::user()?->can('access-site-admin'), 404);
+        abort_unless($this->canManageUsers(), 404);
 
         $user = $this->platformUser($userId);
 
         if ($user->is(Auth::user())) {
             Flux::toast(variant: 'warning', text: __('You cannot delete your own account.'));
+
+            return;
+        }
+
+        if ($user->isPlatformOwner()) {
+            Flux::toast(variant: 'warning', text: __('Platform owner accounts cannot be deleted.'));
 
             return;
         }
@@ -244,9 +281,127 @@ new #[Title('Users')] class extends Component {
         Flux::toast(variant: 'success', text: __(':name has been deleted.', ['name' => $name]));
     }
 
+    public function openEditRole(int $userId): void
+    {
+        abort_unless($this->canManageUsers(), 404);
+
+        $user = $this->platformUser($userId);
+
+        $this->resetValidation();
+        $this->roleUserId = $user->id;
+        $this->roleUserName = $user->name;
+        $this->rolePlatformRole = $user->platformRole()->value;
+        $this->roleCompanyId = '';
+        $this->roleCompanyRole = '';
+
+        $first = $user->companies()->orderBy('name')->first();
+        if ($first !== null) {
+            $this->roleCompanyId = (string) $first->id;
+            $this->roleCompanyRole = (string) ($first->pivot->role ?? '');
+        }
+
+        Flux::modal('user-role')->show();
+    }
+
+    public function updatedRoleCompanyId(string $value): void
+    {
+        if ($this->roleUserId === null || $value === '') {
+            $this->roleCompanyRole = '';
+
+            return;
+        }
+
+        $user = $this->platformUser($this->roleUserId);
+        $company = $user->companies()->where('companies.id', (int) $value)->first();
+        $this->roleCompanyRole = $company !== null ? (string) ($company->pivot->role ?? '') : '';
+    }
+
+    public function saveUserRole(): void
+    {
+        abort_unless($this->canManageUsers(), 404);
+
+        if ($this->roleUserId === null) {
+            return;
+        }
+
+        $user = $this->platformUser($this->roleUserId);
+
+        if (Auth::user()?->can('access-platform-owner') && ! $user->isPlatformOwner()) {
+            $this->validate([
+                'rolePlatformRole' => ['required', Rule::in(array_column(\App\Enums\PlatformRole::cases(), 'value'))],
+            ]);
+
+            $user->forceFill([
+                'platform_owner' => $this->rolePlatformRole === \App\Enums\PlatformRole::PlatformOwner->value,
+                'site_admin' => in_array($this->rolePlatformRole, [
+                    \App\Enums\PlatformRole::PlatformOwner->value,
+                    \App\Enums\PlatformRole::SiteAdmin->value,
+                ], true),
+            ])->save();
+        }
+
+        if ($this->roleCompanyId !== '' && $this->roleCompanyRole !== '') {
+            $this->validate([
+                'roleCompanyRole' => ['required', Rule::in(array_column(\App\Enums\CompanyRole::cases(), 'value'))],
+            ]);
+
+            $company = $user->companies()->where('companies.id', (int) $this->roleCompanyId)->first();
+            if ($company !== null) {
+                $user->companies()->updateExistingPivot($company->id, [
+                    'role' => $this->roleCompanyRole,
+                ]);
+            }
+        }
+
+        $this->roleUserId = null;
+        unset($this->users);
+        Flux::modal('user-role')->close();
+        Flux::toast(variant: 'success', text: __('User role updated.'));
+    }
+
+    /** @return list<array{id: string, name: string}> */
+    #[Computed]
+    public function roleCompanies(): array
+    {
+        if ($this->roleUserId === null) {
+            return [];
+        }
+
+        return $this->platformUser($this->roleUserId)
+            ->companies()
+            ->orderBy('name')
+            ->get(['companies.id', 'companies.name'])
+            ->map(fn (Company $company) => ['id' => (string) $company->id, 'name' => $company->name])
+            ->all();
+    }
+
+    public function toggleSiteAdmin(int $userId): void
+    {
+        abort_unless(Auth::user()?->can('access-platform-owner'), 403);
+
+        $user = $this->platformUser($userId);
+
+        if ($user->isPlatformOwner()) {
+            Flux::toast(variant: 'warning', text: __('Platform owner role cannot be changed.'));
+
+            return;
+        }
+
+        $makeAdmin = ! $user->site_admin;
+        $user->forceFill(['site_admin' => $makeAdmin])->save();
+
+        unset($this->users);
+        Flux::toast(
+            variant: 'success',
+            text: $makeAdmin
+                ? __(':name is now a site admin.', ['name' => $user->name])
+                : __(':name is no longer a site admin.', ['name' => $user->name]),
+        );
+    }
+
     public function openSidebarAccess(int $userId): void
     {
-        abort_unless(Auth::user()?->can('access-site-admin'), 404);
+        abort_unless($this->canManageUsers(), 404);
 
         $user = $this->platformUser($userId);
 
@@ -284,7 +439,7 @@ new #[Title('Users')] class extends Component {
 
     public function saveSidebarAccess(SecurityLogRecorder $recorder): void
     {
-        abort_unless(Auth::user()?->can('access-site-admin'), 404);
+        abort_unless($this->canManageUsers(), 404);
         abort_unless($this->sidebarUserId !== null, 404);
 
         $validated = $this->validate([
@@ -379,6 +534,10 @@ new #[Title('Users')] class extends Component {
     public function users()
     {
         $page = User::query()
+            ->when(! Auth::user()?->isPlatformOwner(), function ($query) {
+                $query->where('platform_owner', false)
+                    ->whereHas('companies', fn ($q) => $q->where('companies.id', $this->company->id));
+            })
             ->with([
                 'subscriptionPlan',
                 'subscriptionInvoice',
@@ -430,9 +589,16 @@ new #[Title('Users')] class extends Component {
 
     private function platformUser(int $userId): User
     {
-        abort_unless(Auth::user()?->can('access-site-admin'), 404);
+        abort_unless($this->canManageUsers(), 404);
 
-        return User::query()->whereKey($userId)->firstOrFail();
+        $query = User::query()->whereKey($userId);
+
+        if (! Auth::user()?->isPlatformOwner()) {
+            $query->where('platform_owner', false)
+                ->whereHas('companies', fn ($q) => $q->where('companies.id', $this->company->id));
+        }
+
+        return $query->firstOrFail();
     }
 
     /**
@@ -586,7 +752,9 @@ new #[Title('Users')] class extends Component {
                     <th class="px-4 py-2 text-left">{{ __('Customer type') }}</th>
                     <th class="px-4 py-2 text-left">{{ __('Plan') }}</th>
                     <th class="px-4 py-2 text-left">{{ __('Joined') }}</th>
-                    <th class="px-4 py-2 text-left">{{ __('Chat') }}</th>
+                    @can('access-platform-owner')
+                        <th class="px-4 py-2 text-left">{{ __('Chat') }}</th>
+                    @endcan
                     <th class="px-4 py-2 text-right">{{ __('Actions') }}</th>
                 </tr>
             </thead>
@@ -597,7 +765,9 @@ new #[Title('Users')] class extends Component {
                         <td class="px-4 py-3 align-top">
                             <div class="font-medium">
                                 {{ $user->name }}
-                                @if ($user->site_admin)
+                                @if ($user->platform_owner)
+                                    <flux:badge size="sm" color="amber" class="ms-1">{{ __('Platform owner') }}</flux:badge>
+                                @elseif ($user->site_admin)
                                     <flux:badge size="sm" color="purple" class="ms-1">{{ __('Site admin') }}</flux:badge>
                                 @endif
                             </div>
@@ -666,9 +836,11 @@ new #[Title('Users')] class extends Component {
                         <td class="px-4 py-3 align-top text-muted-foreground">
                             {{ \App\Support\Locales::displayDate($user->created_at?->timezone(config('app.timezone'))) }}
                         </td>
-                        <td class="px-4 py-3 align-top" data-test="user-chat-toggle">
-                            @include('pages.admin.partials.user-assistant')
-                        </td>
+                        @can('access-platform-owner')
+                            <td class="px-4 py-3 align-top" data-test="user-chat-toggle">
+                                @include('pages.admin.partials.user-assistant')
+                            </td>
+                        @endcan
                         <td class="px-4 py-3 align-top text-right" data-test="user-actions-cell">
                             <flux:dropdown align="end">
                                 <flux:button variant="ghost" size="sm" icon="ellipsis-horizontal" data-test="user-actions" />
@@ -696,7 +868,13 @@ new #[Title('Users')] class extends Component {
                                         >{{ __('Login as user') }}</flux:menu.item>
                                     @endif
 
-                                    @if (Auth::id() !== $user->id)
+                                    <flux:menu.item
+                                        icon="shield-check"
+                                        wire:click="openEditRole({{ $user->id }})"
+                                        data-test="edit-user-role"
+                                    >{{ __('Edit role') }}</flux:menu.item>
+
+                                    @if (Auth::id() !== $user->id && ! $user->platform_owner)
                                         <flux:menu.item
                                             icon="trash"
                                             variant="danger"
@@ -721,6 +899,44 @@ new #[Title('Users')] class extends Component {
     <div class="mt-4">
         {{ $this->users->links() }}
     </div>
+
+    <flux:modal name="user-role" class="max-w-lg">
+        <form wire:submit="saveUserRole" class="space-y-6" data-test="user-role-form">
+            <div>
+                <flux:heading size="lg">{{ __('Edit role') }}</flux:heading>
+                <flux:subheading>{{ $roleUserName }}</flux:subheading>
+            </div>
+
+            @can('access-platform-owner')
+                <flux:select wire:model="rolePlatformRole" :label="__('Platform role')" data-test="role-platform-select">
+                    @foreach (\App\Enums\PlatformRole::cases() as $platformRole)
+                        <flux:select.option value="{{ $platformRole->value }}">{{ $platformRole->label() }}</flux:select.option>
+                    @endforeach
+                </flux:select>
+            @endcan
+
+            @if ($this->roleCompanies !== [])
+                <flux:select wire:model.live="roleCompanyId" :label="__('Organization')" data-test="role-company-select">
+                    @foreach ($this->roleCompanies as $org)
+                        <flux:select.option value="{{ $org['id'] }}">{{ $org['name'] }}</flux:select.option>
+                    @endforeach
+                </flux:select>
+
+                <flux:select wire:model="roleCompanyRole" :label="__('Organization role')" data-test="role-company-role-select">
+                    @foreach (\App\Enums\CompanyRole::cases() as $companyRole)
+                        <flux:select.option value="{{ $companyRole->value }}">{{ $companyRole->label() }}</flux:select.option>
+                    @endforeach
+                </flux:select>
+            @endif
+
+            <div class="flex justify-end gap-2">
+                <flux:modal.close>
+                    <flux:button variant="filled">{{ __('Cancel') }}</flux:button>
+                </flux:modal.close>
+                <flux:button variant="primary" type="submit" data-test="edit-role-save">{{ __('Save') }}</flux:button>
+            </div>
+        </form>
+    </flux:modal>
 
     <flux:modal name="user-password" class="max-w-lg">
         <form wire:submit="savePassword" class="space-y-6" data-test="user-password-form">

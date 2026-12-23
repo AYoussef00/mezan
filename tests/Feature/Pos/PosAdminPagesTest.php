@@ -14,7 +14,7 @@ use App\Services\Pos\PosDevices;
 use Livewire\Livewire;
 
 beforeEach(function () {
-    $this->company = Company::factory()->forCountry(Country::SaudiArabia)->create();
+    $this->company = Company::factory()->forCountry(Country::SaudiArabia)->create(['features_pos' => true]);
     app()->instance('current_company', $this->company);
     $this->owner = User::factory()->create();
     $this->company->members()->attach($this->owner, ['role' => CompanyRole::Owner->value]);
@@ -94,4 +94,32 @@ it('renders the shifts page and the cashier shell', function () {
     $this->get(route('pos.terminal', $this->company))->assertOk()->assertSee('pos-app', false);
     $this->get(route('pos.worker', $this->company))->assertOk()->assertHeader('Service-Worker-Allowed');
     $this->get(route('pos.manifest', $this->company))->assertOk()->assertJsonPath('display', 'standalone');
+});
+
+it('hides POS when disabled and auto-enables it when industry is set to restaurant in settings', function () {
+    $this->company->update(['industry' => \App\Enums\Industry::General, 'features_pos' => false]);
+
+    $this->get(route('pos.terminal', $this->company))->assertForbidden();
+    $this->get(route('pos.registers.index', $this->company))->assertForbidden();
+
+    $navKeys = fn () => collect(\App\Support\Navigation\SidebarNavCatalog::forUser($this->company->fresh(), $this->owner))
+        ->flatMap(fn ($group) => collect($group['items'])->pluck('key'))
+        ->all();
+
+    expect($navKeys())->not->toContain('sales.pos_terminal');
+
+    Livewire::test('pages::companies.edit', ['company' => $this->company])
+        ->set('industry', \App\Enums\Industry::Restaurant->value)
+        ->assertSet('featuresPos', true)
+        ->call('updateCompany')
+        ->assertHasNoErrors();
+
+    $this->company->refresh();
+    expect($this->company->industry)->toBe(\App\Enums\Industry::Restaurant)
+        ->and($this->company->posEnabled())->toBeTrue()
+        ->and($navKeys())->toContain('sales.pos_terminal')
+        ->and($navKeys())->toContain('sales.pos_registers')
+        ->and($navKeys())->toContain('sales.pos_sessions');
+
+    $this->get(route('pos.terminal', $this->company))->assertOk();
 });

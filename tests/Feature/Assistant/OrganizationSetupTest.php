@@ -30,10 +30,20 @@ beforeEach(function () {
 });
 
 it('opens setup before the first company, respects the switch and keeps the standard wizard', function () {
-    $this->get(route('welcome.create-company'))
+    // The chat is for site admins only.
+    $admin = $this->owner->fresh();
+    $admin->forceFill(['site_admin' => true, 'assistant_enabled' => true])->save();
+
+    $this->actingAs($admin)->get(route('welcome.create-company'))
         ->assertOk()->assertSee('data-test="assistant-setup"', false)
         ->assertSee('data-test="onboarding-logout"', false);
-    $this->actingAs($this->owner->forceFill(['assistant_enabled' => false]))->get(route('welcome.create-company'))
+
+    $admin->forceFill(['assistant_enabled' => false])->save();
+    $this->actingAs($admin)->get(route('welcome.create-company'))
+        ->assertOk()->assertDontSee('data-test="platform-assistant"', false);
+
+    $admin->forceFill(['site_admin' => false, 'assistant_enabled' => true])->save();
+    $this->actingAs($admin)->get(route('welcome.create-company'))
         ->assertOk()->assertDontSee('data-test="platform-assistant"', false);
 });
 

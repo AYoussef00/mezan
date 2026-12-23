@@ -7,6 +7,7 @@ use App\Enums\AuditAction;
 use App\Enums\CompanyRole;
 use App\Enums\ContributionMethod;
 use App\Enums\Country;
+use App\Enums\Industry;
 use App\Enums\LegalStructure;
 use App\Enums\OrganizationType;
 use App\Enums\PeriodLockMode;
@@ -114,6 +115,10 @@ new class extends Component
     public bool $featuresMembership = false;
 
     public bool $featuresFundraising = false;
+
+    public bool $featuresPos = false;
+
+    public string $industry = '';
 
     public string $organizationType = '';
 
@@ -231,6 +236,8 @@ new class extends Component
         $this->featuresBudgets = (bool) $company->features_budgets;
         $this->featuresMembership = (bool) $company->features_membership;
         $this->featuresFundraising = (bool) $company->features_fundraising;
+        $this->featuresPos = (bool) ($company->features_pos ?? false);
+        $this->industry = $company->industry?->value ?? '';
         $this->organizationType = $company->organization_type?->value ?? '';
         $this->legalStructure = $company->legal_structure?->value ?? '';
         $this->charityRegistrationNumber = (string) ($company->charity_registration_number ?? '');
@@ -278,6 +285,13 @@ new class extends Component
         }
     }
 
+    public function updatedIndustry(string $value): void
+    {
+        if (Industry::tryFrom($value)?->recommendsPos()) {
+            $this->featuresPos = true;
+        }
+    }
+
     public function updateCompany(): void
     {
         Gate::authorize('update', $this->companyModel);
@@ -316,6 +330,8 @@ new class extends Component
             'featuresBudgets' => ['boolean'],
             'featuresMembership' => ['boolean'],
             'featuresFundraising' => ['boolean'],
+            'featuresPos' => ['boolean'],
+            'industry' => ['nullable', Rule::in(array_column(Industry::options(), 'value'))],
             'warnDuplicateBillNo' => ['boolean'],
             'chequeOffsetX' => ['nullable', 'numeric', 'between:-999,999'],
             'chequeOffsetY' => ['nullable', 'numeric', 'between:-999,999'],
@@ -397,6 +413,8 @@ new class extends Component
                 'features_budgets' => (bool) ($validated['featuresBudgets'] ?? false),
                 'features_membership' => (bool) ($validated['featuresMembership'] ?? false),
                 'features_fundraising' => (bool) ($validated['featuresFundraising'] ?? false),
+                'features_pos' => (bool) ($validated['featuresPos'] ?? false),
+                'industry' => ($validated['industry'] ?? '') !== '' ? $validated['industry'] : null,
                 'address_region' => $validated['region'] ?: null,
                 'address_line1' => filled($validated['addressLine1'] ?? null) ? $validated['addressLine1'] : null,
                 'address_line2' => filled($validated['addressLine2'] ?? null) ? $validated['addressLine2'] : null,
@@ -1481,6 +1499,31 @@ new class extends Component
                                         data-test="company-features-fundraising-input"
                                     />
                                 @endif
+
+                                <flux:switch
+                                    wire:model="featuresPos"
+                                    :label="__('Point of sale (Cashier)')"
+                                    :description="__('Enable the cashier terminal, registers, and shifts for in-person sales.')"
+                                    data-test="company-features-pos-input"
+                                />
+                            </div>
+
+                            <div class="space-y-4 rounded-lg border border-border p-4" data-test="company-industry-card">
+                                <div>
+                                    <flux:heading size="sm">{{ __('Business type') }}</flux:heading>
+                                    <flux:subheading>{{ __('Specify your industry. Selecting Restaurant or Retail automatically enables the Cashier (POS) module.') }}</flux:subheading>
+                                </div>
+
+                                <flux:select
+                                    wire:model.live="industry"
+                                    :label="__('Industry')"
+                                    data-test="company-industry-select"
+                                >
+                                    <flux:select.option value="">{{ __('Not set') }}</flux:select.option>
+                                    @foreach (Industry::options() as $option)
+                                        <flux:select.option value="{{ $option['value'] }}">{{ $option['label'] }} — {{ $option['description'] }}</flux:select.option>
+                                    @endforeach
+                                </flux:select>
                             </div>
 
                             <div class="space-y-4 rounded-lg border border-border p-4" data-test="company-organization-type-card">

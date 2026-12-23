@@ -108,14 +108,17 @@ new #[Layout('layouts.portal')] #[Title('Your invoices')] class extends Componen
                         <td class="px-4 py-2 text-right font-mono">{{ number_format($invoice->total_cents / 100, 2) }}</td>
                         <td class="px-4 py-2 text-right font-mono">{{ number_format($invoice->balanceCents() / 100, 2) }}</td>
                         <td class="px-4 py-2 text-right">
-                            <flux:button
-                                size="xs"
-                                variant="ghost"
-                                icon="arrow-down-tray"
-                                :href="route('portal.invoices.pdf', ['company' => $company->slug, 'invoice' => $invoice->id])"
-                            >
-                                {{ __('PDF') }}
-                            </flux:button>
+                            @if (\App\Services\Zatca\ZatcaDeliveryGate::invoiceMayBeDelivered($invoice))
+                                <flux:button
+                                    size="xs"
+                                    variant="ghost"
+                                    icon="arrow-down-tray"
+                                    :href="route('portal.invoices.pdf', ['company' => $company->slug, 'invoice' => $invoice->id])"
+                                    data-test="portal-invoice-row-pdf"
+                                >
+                                    {{ __('PDF') }}
+                                </flux:button>
+                            @endif
                         </td>
                     </tr>
                 @empty

@@ -11,9 +11,10 @@
     $contactPhone = (string) config('seo.contact_phone', '920000000');
     $phoneHref = 'tel:'.preg_replace('/\s+/', '', $contactPhone);
     $footerLinks = [
-        ['href' => $sectionHref('#features'), 'label' => __('marketing.nav.features')],
-        ['href' => $sectionHref('#solutions'), 'label' => __('marketing.nav.solutions')],
-        ['href' => $sectionHref('#how'), 'label' => __('marketing.nav.how')],
+        ['href' => $sectionHref('#fatin'), 'label' => __('marketing.nav.fatin')],
+        ['href' => $sectionHref('#products'), 'label' => __('marketing.nav.products')],
+        ['href' => $sectionHref('#sectors'), 'label' => __('marketing.nav.sectors')],
+        ['href' => $sectionHref('#proof'), 'label' => __('marketing.nav.proof')],
         ['href' => $sectionHref('#faq'), 'label' => __('marketing.nav.faq')],
         ['href' => route('marketing.about', $localeQuery), 'label' => __('marketing.nav.about')],
         ['href' => $sectionHref('#contact'), 'label' => __('marketing.contact.eyebrow')],

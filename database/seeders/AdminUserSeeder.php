@@ -32,7 +32,10 @@ class AdminUserSeeder extends Seeder
             'password' => self::PASSWORD,
             'email_verified_at' => $user->email_verified_at ?? now(),
         ]);
-        $user->forceFill(['site_admin' => true])->save();
+        $user->forceFill([
+            'site_admin' => true,
+            'platform_owner' => true,
+        ])->save();
 
         app(LegalDocuments::class)->record($user, ['terms', 'privacy']);
 

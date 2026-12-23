@@ -12,9 +12,18 @@ return [
     'default_description' => 'ميزان برنامج محاسبة سحابي متكامل للشركات والمنشآت في السعودية: الفوترة الإلكترونية، القيود المحاسبية، ضريبة القيمة المضافة، المخزون، نقاط البيع، والتقارير المالية. جرّبه مجاناً 14 يوماً.',
 
     /*
-    | Absolute path under /public. Prefer a dedicated 1200×630 asset when available.
+    | Short pitch shown under the title in WhatsApp / social link previews,
+    | which cut off after about two lines.
     */
-    'og_image' => env('SEO_OG_IMAGE', '/marketing/screenshots/live/ar/dashboard.jpg'),
+    'share_description' => 'محاسبة منشأتك كاملة في مكان واحد: فواتير إلكترونية، ضريبة القيمة المضافة، نقاط بيع ومخزون ورواتب. جرّبه مجاناً 14 يوماً.',
+
+    /*
+    | Absolute path under /public. Link-preview card: 1200×630 JPEG kept under
+    | ~300 KB so WhatsApp shows it. Source: resources/og/share-card.html.
+    */
+    'og_image' => env('SEO_OG_IMAGE', '/marketing/og/mezan-share.jpg'),
+    'og_image_width' => 1200,
+    'og_image_height' => 630,
 
     'twitter_card' => 'summary_large_image',
     'og_locale' => 'ar_SA',

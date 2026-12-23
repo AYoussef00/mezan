@@ -59,7 +59,7 @@ class FatooraClient
             invoiceHash: $invoiceHash,
             uuid: $uuid,
             invoiceXmlBase64: $invoiceXmlBase64,
-            statusKey: 'validationResults',
+            statusKey: 'complianceStatus',
             successDefault: 'PASS',
         );
 
@@ -101,9 +101,13 @@ class FatooraClient
     }
 
     /**
-     * Report a signed simplified invoice (B2C) after posting.
+     * Report a signed invoice: simplified (B2C) documents, or standard ones
+     * while ZATCA has clearance switched off.
      *
-     * @return array{status: string, warnings: array<int, mixed>, errors: array<int, mixed>, cleared_invoice?: string|null, raw: array<string, mixed>}
+     * The answer is returned as ZATCA gave it: redirects are not followed and
+     * a missing reportingStatus stays empty rather than counting as success.
+     *
+     * @return array{status: string, warnings: array<int, mixed>, errors: array<int, mixed>, cleared_invoice?: string|null, raw: array<string, mixed>, http_status?: int, location?: string|null}
      */
     public function reportInvoice(string $csid, string $secret, string $invoiceHash, string $uuid, string $invoiceXmlBase64): array
     {
@@ -116,14 +120,17 @@ class FatooraClient
             uuid: $uuid,
             invoiceXmlBase64: $invoiceXmlBase64,
             statusKey: 'reportingStatus',
-            successDefault: 'REPORTED',
+            successDefault: null,
         );
     }
 
     /**
      * Clear a signed standard invoice (B2B) before customer delivery.
      *
-     * @return array{status: string, warnings: array<int, mixed>, errors: array<int, mixed>, cleared_invoice?: string|null, raw: array<string, mixed>}
+     * The answer is returned as ZATCA gave it: a 303 (clearance switched off)
+     * is not followed and a missing clearanceStatus stays empty.
+     *
+     * @return array{status: string, warnings: array<int, mixed>, errors: array<int, mixed>, cleared_invoice?: string|null, raw: array<string, mixed>, http_status?: int, location?: string|null}
      */
     public function clearInvoice(string $csid, string $secret, string $invoiceHash, string $uuid, string $invoiceXmlBase64): array
     {
@@ -136,12 +143,15 @@ class FatooraClient
             uuid: $uuid,
             invoiceXmlBase64: $invoiceXmlBase64,
             statusKey: 'clearanceStatus',
-            successDefault: 'CLEARED',
+            successDefault: null,
         );
     }
 
     /**
-     * @return array{status: string, warnings: array<int, mixed>, errors: array<int, mixed>, cleared_invoice?: string|null, raw: array<string, mixed>}
+     * With no $successDefault the call is strict: redirects are not followed
+     * and only $statusKey counts as the outcome.
+     *
+     * @return array{status: string, warnings: array<int, mixed>, errors: array<int, mixed>, cleared_invoice?: string|null, raw: array<string, mixed>, http_status?: int, location?: string|null}
      */
     private function submitInvoice(
         string $path,
@@ -152,9 +162,15 @@ class FatooraClient
         string $uuid,
         string $invoiceXmlBase64,
         string $statusKey,
-        string $successDefault,
+        ?string $successDefault,
     ): array {
-        $response = $this->http()
+        $strict = $successDefault === null;
+        $request = $this->http();
+        if ($strict) {
+            $request->withoutRedirecting();
+        }
+
+        $response = $request
             ->withBasicAuth($csid, $secret)
             ->withHeaders([
                 'Clearance-Status' => $clearanceStatus,
@@ -177,15 +193,23 @@ class FatooraClient
                 'errors' => (array) ($json['validationResults']['errorMessages'] ?? [$response->body()]),
                 'cleared_invoice' => null,
                 'raw' => $json,
+                'http_status' => $response->status(),
+                'location' => $response->header('Location') ?: null,
             ];
         }
 
+        $status = $strict
+            ? ($json[$statusKey] ?? '')
+            : ($json[$statusKey] ?? $json['reportingStatus'] ?? $json['clearanceStatus'] ?? $json['validationResults']['status'] ?? $successDefault);
+
         return [
-            'status' => (string) ($json[$statusKey] ?? $json['reportingStatus'] ?? $json['clearanceStatus'] ?? $successDefault),
+            'status' => is_scalar($status) ? (string) $status : (string) $successDefault,
             'warnings' => (array) ($json['validationResults']['warningMessages'] ?? []),
             'errors' => (array) ($json['validationResults']['errorMessages'] ?? []),
-            'cleared_invoice' => isset($json['clearedInvoice']) ? (string) $json['clearedInvoice'] : null,
+            'cleared_invoice' => isset($json['clearedInvoice']) && is_string($json['clearedInvoice']) ? $json['clearedInvoice'] : null,
             'raw' => $json,
+            'http_status' => $response->status(),
+            'location' => $response->header('Location') ?: null,
         ];
     }
 

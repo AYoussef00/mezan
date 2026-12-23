@@ -54,6 +54,7 @@ class SidebarNavCatalog
         $featuresBudgets = (bool) ($company->features_budgets ?? true);
         $featuresFundraising = (bool) ($company->features_fundraising ?? false);
         $featuresMembership = (bool) ($company->features_membership ?? false);
+        $featuresPos = $company->posEnabled();
         $isNonProfit = (bool) $company->organization_type?->isNonProfit();
 
         // A section shows only when the user may access it AND it is enabled
@@ -108,11 +109,13 @@ class SidebarNavCatalog
             $items[] = self::item('sales.invoices', __('Invoices'), 'document-text', 'invoices.index', ['invoices.*']);
             $items[] = self::item('sales.invoice_templates', __('Invoice templates'), 'document-duplicate', 'invoice-templates.index', ['invoice-templates.*']);
             $items[] = self::item('sales.sales_receipts', __('Sales receipts'), 'currency-dollar', 'sales-receipts.index', ['sales-receipts.*']);
-            // The cashier app is its own document (service worker, no Livewire), so no wire:navigate.
-            $items[] = ['standalone' => true] + self::item('sales.pos_terminal', __('pos.nav.terminal'), 'calculator', 'pos.terminal', ['pos.terminal']);
-            if (PosAccess::manages($user, $company)) {
-                $items[] = self::item('sales.pos_registers', __('pos.nav.registers'), 'computer-desktop', 'pos.registers.index', ['pos.registers.*']);
-                $items[] = self::item('sales.pos_sessions', __('pos.nav.sessions'), 'clock', 'pos.sessions.index', ['pos.sessions.*']);
+            if ($featuresPos) {
+                // The cashier app is its own document (service worker, no Livewire), so no wire:navigate.
+                $items[] = ['standalone' => true] + self::item('sales.pos_terminal', __('pos.nav.terminal'), 'calculator', 'pos.terminal', ['pos.terminal']);
+                if (PosAccess::manages($user, $company)) {
+                    $items[] = self::item('sales.pos_registers', __('pos.nav.registers'), 'computer-desktop', 'pos.registers.index', ['pos.registers.*']);
+                    $items[] = self::item('sales.pos_sessions', __('pos.nav.sessions'), 'clock', 'pos.sessions.index', ['pos.sessions.*']);
+                }
             }
             $items[] = self::item('sales.credit_memos', __('Credit memos'), 'receipt-refund', 'credit-memos.index', ['credit-memos.*']);
             if ($featuresRecurringInvoices) {

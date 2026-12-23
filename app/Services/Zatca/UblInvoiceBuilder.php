@@ -58,6 +58,12 @@ final class UblInvoiceBuilder
         $root->appendChild($this->supplierParty($dom, $invoice->company, $settings));
         $root->appendChild($this->customerParty($dom, $invoice->contact, $docType));
 
+        if ($docType->isStandard()) {
+            $delivery = $dom->createElement('cac:Delivery');
+            $this->append($dom, $delivery, 'cbc:ActualDeliveryDate', $issueDate);
+            $root->appendChild($delivery);
+        }
+
         $this->appendTaxTotal($dom, $root, $invoice->lines, (int) $invoice->tax_cents, $currency);
         $this->appendMonetaryTotal($dom, $root, (int) $invoice->subtotal_cents, (int) $invoice->total_cents, $currency);
         $this->appendLines($dom, $root, $invoice->lines, $currency);
@@ -104,21 +110,28 @@ final class UblInvoiceBuilder
         $this->append($dom, $root, 'cbc:DocumentCurrencyCode', $currency);
         $this->append($dom, $root, 'cbc:TaxCurrencyCode', $currency);
 
-        $this->appendHashChainRefs($dom, $root, $icv, $previousHash);
+        // UBL order: BillingReference precedes the ICV/PIH document references.
+        $billing = $dom->createElement('cac:BillingReference');
+        $invoiceDoc = $dom->createElement('cac:InvoiceDocumentReference');
+        $this->append($dom, $invoiceDoc, 'cbc:ID', (string) ($memo->sourceInvoice?->invoice_no ?: $memo->credit_memo_no));
+        $billing->appendChild($invoiceDoc);
+        $root->appendChild($billing);
 
-        if ($memo->sourceInvoice) {
-            $billing = $dom->createElement('cac:BillingReference');
-            $invoiceDoc = $dom->createElement('cac:InvoiceDocumentReference');
-            $this->append($dom, $invoiceDoc, 'cbc:ID', (string) $memo->sourceInvoice->invoice_no);
-            if (filled($memo->sourceInvoice->uuid)) {
-                $this->append($dom, $invoiceDoc, 'cbc:UUID', (string) $memo->sourceInvoice->uuid);
-            }
-            $billing->appendChild($invoiceDoc);
-            $root->appendChild($billing);
-        }
+        $this->appendHashChainRefs($dom, $root, $icv, $previousHash);
 
         $root->appendChild($this->supplierParty($dom, $memo->company, $settings));
         $root->appendChild($this->customerParty($dom, $memo->contact, $docType));
+
+        if ($docType->isStandard()) {
+            $delivery = $dom->createElement('cac:Delivery');
+            $this->append($dom, $delivery, 'cbc:ActualDeliveryDate', $issueDate);
+            $root->appendChild($delivery);
+        }
+
+        $paymentMeans = $dom->createElement('cac:PaymentMeans');
+        $this->append($dom, $paymentMeans, 'cbc:PaymentMeansCode', '10');
+        $this->append($dom, $paymentMeans, 'cbc:InstructionNote', mb_substr(trim((string) $memo->memo) ?: 'Returned goods', 0, 1000));
+        $root->appendChild($paymentMeans);
 
         $this->appendTaxTotal($dom, $root, $memo->lines, (int) $memo->tax_cents, $currency);
         $this->appendMonetaryTotal($dom, $root, (int) $memo->subtotal_cents, (int) $memo->total_cents, $currency);
@@ -193,10 +206,6 @@ final class UblInvoiceBuilder
         $buyerVat = preg_replace('/\D+/', '', (string) ($contact?->tax_number ?? '')) ?: '';
 
         if ($docType->isStandard() && $buyerVat !== '') {
-            $partyId = $dom->createElement('cac:PartyIdentification');
-            $this->append($dom, $partyId, 'cbc:ID', $buyerVat, ['schemeID' => 'VAT']);
-            $cParty->appendChild($partyId);
-
             $street = (string) ($contact?->billing_street_name ?: $contact?->billing_line1 ?: 'NA');
             $district = (string) ($contact?->billing_district ?: $contact?->billing_city ?: 'NA');
             $countryCode = strtoupper((string) ($contact?->billing_country ?: 'SA'));
@@ -239,6 +248,11 @@ final class UblInvoiceBuilder
      */
     private function appendTaxTotal(DOMDocument $dom, DOMElement $root, iterable $lines, int $taxCents, string $currency): void
     {
+        // BR-KSA-EN16931-09: one TaxTotal without subtotals when TaxCurrencyCode is present.
+        $currencyTotal = $dom->createElement('cac:TaxTotal');
+        $this->append($dom, $currencyTotal, 'cbc:TaxAmount', $this->money($taxCents), ['currencyID' => $currency]);
+        $root->appendChild($currencyTotal);
+
         $taxTotal = $dom->createElement('cac:TaxTotal');
         $this->append($dom, $taxTotal, 'cbc:TaxAmount', $this->money($taxCents), ['currencyID' => $currency]);
 

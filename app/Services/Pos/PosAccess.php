@@ -15,11 +15,14 @@ final class PosAccess
 {
     public static function sells(User $user, Company $company): bool
     {
-        return $company->sectionEnabled(Section::Customers) && $user->canAccessSection($company, Section::Customers);
+        return $company->posEnabled()
+            && $company->sectionEnabled(Section::Customers)
+            && $user->canAccessSection($company, Section::Customers);
     }
 
     public static function manages(User $user, Company $company): bool
     {
-        return in_array($user->companyRole($company), [CompanyRole::Owner, CompanyRole::Admin], true);
+        return $company->posEnabled()
+            && in_array($user->companyRole($company), [CompanyRole::Owner, CompanyRole::Admin], true);
     }
 }

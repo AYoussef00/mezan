@@ -469,8 +469,92 @@ function initMobileCta() {
     blockers.forEach((el) => blockObserver.observe(el));
 }
 
+function initRegionMenu() {
+    const root = document.querySelector('[data-mezan-region]');
+    const trigger = root?.querySelector('[data-mezan-region-toggle]');
+    const menu = root?.querySelector('[data-mezan-region-menu]');
+    if (!root || !trigger || !menu) {
+        return;
+    }
+
+    const labelEl = trigger.querySelector('[data-mezan-region-label]');
+    const flagSlot = trigger.querySelector('[data-mezan-region-flag]');
+    const options = [...menu.querySelectorAll('[data-region-option]')];
+
+    const setOpen = (open) => {
+        root.dataset.open = open ? 'true' : 'false';
+        trigger.setAttribute('aria-expanded', open ? 'true' : 'false');
+    };
+
+    const applyCountry = (code) => {
+        const target = options.find((btn) => btn.dataset.regionOption === code && !btn.disabled);
+        if (!target) {
+            return;
+        }
+        options.forEach((btn) => {
+            const active = btn === target;
+            btn.classList.toggle('is-active', active);
+            btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+        });
+        if (labelEl && target.dataset.regionLabel) {
+            labelEl.textContent = target.dataset.regionLabel;
+        }
+        const optionFlag = target.querySelector('svg');
+        if (flagSlot && optionFlag) {
+            flagSlot.innerHTML = optionFlag.outerHTML;
+        }
+    };
+
+    try {
+        const saved = window.localStorage.getItem('mezan_region');
+        if (saved) {
+            applyCountry(saved);
+        }
+    } catch {
+        // ignore storage errors
+    }
+
+    trigger.addEventListener('click', (event) => {
+        event.stopPropagation();
+        setOpen(root.dataset.open !== 'true');
+    });
+
+    options.forEach((btn) => {
+        if (btn.disabled) {
+            return;
+        }
+        btn.addEventListener('click', () => {
+            const code = btn.dataset.regionOption;
+            if (!code) {
+                return;
+            }
+            applyCountry(code);
+            try {
+                window.localStorage.setItem('mezan_region', code);
+            } catch {
+                // ignore storage errors
+            }
+            setOpen(false);
+        });
+    });
+
+    document.addEventListener('click', (event) => {
+        if (root.dataset.open === 'true' && !root.contains(event.target)) {
+            setOpen(false);
+        }
+    });
+
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && root.dataset.open === 'true') {
+            setOpen(false);
+            trigger.focus();
+        }
+    });
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     initNav();
+    initRegionMenu();
     initPromoBar();
     initReveal();
     initShowcase();

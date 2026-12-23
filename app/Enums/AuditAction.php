@@ -173,4 +173,16 @@ enum AuditAction: string
 
     case OpeningBalanceApplied = 'opening_balance.applied';
     case OpeningBalanceTargetsImported = 'opening_balance.targets_imported';
+
+    case ZatcaRegulatoryPhaseSubmitted = 'zatca_regulatory_phase.submitted';
+    case ZatcaRegulatoryPhaseVerified = 'zatca_regulatory_phase.verified';
+    case ZatcaRegulatoryPhaseRejected = 'zatca_regulatory_phase.rejected';
+    case ZatcaRegulatoryPhaseSuperseded = 'zatca_regulatory_phase.superseded';
+    case ZatcaRegulatoryPhasePlatformCorrection = 'zatca_regulatory_phase.platform_correction';
+    case ZatcaRegulatoryPhaseSingleApproverException = 'zatca_regulatory_phase.single_approver_exception';
+    case ZatcaRegulatoryPhaseStepUpFailed = 'zatca_regulatory_phase.step_up_failed';
+    case ZatcaRegulatoryEvidenceUploaded = 'zatca_regulatory_evidence.uploaded';
+    case ZatcaRegulatoryEvidenceDownloaded = 'zatca_regulatory_evidence.downloaded';
+    case ZatcaRegulatoryPermissionGranted = 'zatca_regulatory_permission.granted';
+    case ZatcaRegulatoryPermissionRevoked = 'zatca_regulatory_permission.revoked';
 }

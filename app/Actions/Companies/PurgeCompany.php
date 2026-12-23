@@ -45,6 +45,18 @@ class PurgeCompany
     ];
 
     /**
+     * @var list<string>
+     */
+    private const REGULATORY_TABLES = [
+        'zatca_regulatory_phase_records',
+        'zatca_regulatory_evidence_files',
+        'zatca_chains',
+        'zatca_chain_entries',
+        'zatca_artifacts',
+        'zatca_submission_logs',
+    ];
+
+    /**
      * Tables guarded by a BEFORE DELETE trigger that raises on any direct
      * DELETE (the hash-chained accounting audit log). MySQL does not fire
      * triggers for foreign-key cascades, so leaving these to the cascade from
@@ -69,6 +81,9 @@ class PurgeCompany
         'bank_statement_imports',
         'budget_lines',
         'budgets',
+        'zatca_regulatory_evidence_files',
+        'zatca_regulatory_phase_records',
+        'zatca_chain_entries',
     ];
 
     public function handle(Company $company): void
@@ -99,6 +114,7 @@ class PurgeCompany
                 throw ValidationException::withMessages(['purgeName' => __('Only a deleted organization can be purged.')]);
             }
             PostedHistory::guardPurge($companyId);
+            $this->guardRegulatoryRecords($companyId);
 
             foreach ($this->purgeOrder() as $table) {
                 // Line tables (invoice_lines, journal_lines, …) carry no
@@ -143,6 +159,22 @@ class PurgeCompany
 
         foreach ($logoPaths as $path) {
             Storage::disk(StorageDisks::logos())->delete($path);
+        }
+    }
+
+    /**
+     * ZATCA regulatory records, evidence and submission history must outlive
+     * the organization's statutory retention period, so they are archived
+     * before a purge, never deleted by one.
+     */
+    private function guardRegulatoryRecords(int $companyId): void
+    {
+        foreach (self::REGULATORY_TABLES as $table) {
+            if (DB::table($table)->where('company_id', $companyId)->exists()) {
+                throw ValidationException::withMessages([
+                    'purgeName' => __('Regulatory records must be archived before this organization can be purged.'),
+                ]);
+            }
         }
     }
 

@@ -93,14 +93,14 @@ new class extends Component {
                     @if ($current['zatca_verified'] ?? false)
                         <span
                             class="inline-flex shrink-0"
-                            title="{{ __('Registered with ZATCA') }}"
+                            title="{{ __('Fatoora credentials connected') }}"
                             data-test="company-zatca-verified"
                         >
                             <svg viewBox="0 0 20 20" class="size-4" aria-hidden="true">
                                 <circle cx="10" cy="10" r="10" fill="#1877F2" />
                                 <path fill="#fff" d="M8.55 13.55 4.9 9.9l1.35-1.35 2.3 2.3 5.15-5.15 1.35 1.35z" />
                             </svg>
-                            <span class="sr-only">{{ __('Registered with ZATCA') }}</span>
+                            <span class="sr-only">{{ __('Fatoora credentials connected') }}</span>
                         </span>
                     @endif
                 </span>

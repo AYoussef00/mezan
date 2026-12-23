@@ -44,24 +44,46 @@
                 <form method="POST" action="{{ route('register.store') }}" class="mt-7 flex flex-col gap-4">
                     @csrf
 
-                    <div>
-                        <label for="register-name" class="mezan-signup-label">
-                            {{ __('marketing.signup.name') }} <span class="req">*</span>
-                        </label>
-                        <input
-                            id="register-name"
-                            name="name"
-                            type="text"
-                            value="{{ old('name') }}"
-                            required
-                            autofocus
-                            autocomplete="name"
-                            placeholder="{{ __('marketing.signup.name_placeholder') }}"
-                            @class(['mezan-signup-input', 'mezan-signup-input--error' => $errors->has('name')])
-                        >
-                        @error('name')
-                            <p class="mezan-signup-error">{{ $message }}</p>
-                        @enderror
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        <div>
+                            <label for="register-name" class="mezan-signup-label">
+                                {{ __('marketing.signup.name') }} <span class="req">*</span>
+                            </label>
+                            <input
+                                id="register-name"
+                                name="name"
+                                type="text"
+                                value="{{ old('name') }}"
+                                required
+                                autofocus
+                                autocomplete="name"
+                                placeholder="{{ __('marketing.signup.name_placeholder') }}"
+                                @class(['mezan-signup-input', 'mezan-signup-input--error' => $errors->has('name')])
+                            >
+                            @error('name')
+                                <p class="mezan-signup-error">{{ $message }}</p>
+                            @enderror
+                        </div>
+
+                        <div>
+                            <label for="register-company-name" class="mezan-signup-label">
+                                {{ __('marketing.signup.company_name') }} <span class="req">*</span>
+                            </label>
+                            <input
+                                id="register-company-name"
+                                name="company_name"
+                                type="text"
+                                value="{{ old('company_name') }}"
+                                required
+                                autocomplete="organization"
+                                placeholder="{{ __('marketing.signup.company_name_placeholder') }}"
+                                data-test="register-company-name"
+                                @class(['mezan-signup-input', 'mezan-signup-input--error' => $errors->has('company_name')])
+                            >
+                            @error('company_name')
+                                <p class="mezan-signup-error">{{ $message }}</p>
+                            @enderror
+                        </div>
                     </div>
 
                     <div class="grid gap-4 sm:grid-cols-2">

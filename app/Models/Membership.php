@@ -91,6 +91,7 @@ class Membership extends Pivot
             'role' => CompanyRole::class,
             'sections' => 'array',
             'allowed_sections' => 'array',
+            'zatca_permissions' => 'array',
         ];
     }
 }

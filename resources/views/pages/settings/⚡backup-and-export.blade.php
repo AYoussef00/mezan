@@ -161,6 +161,13 @@ new #[Title('Backup & Export')] class extends Component {
                 {{ __('Backups include every record scoped to this company: chart of accounts, transactions, attachments, settings, and API keys. Only owners can create or download backups. Each download link is valid for one hour.') }}
             </flux:text>
 
+            <flux:callout variant="warning" icon="exclamation-triangle" data-test="backup-zatca-exclusions">
+                <flux:callout.heading>{{ __('ZATCA records are not included') }}</flux:callout.heading>
+                <flux:callout.text>
+                    {{ __('Backups leave out the ZATCA e-invoicing chain, signed XML, submission history, regulatory phase records and their evidence, and all ZATCA credentials, keys and certificates. These stay with this organization. A backup is not a ZATCA archive, and a company restored from it must onboard a new ZATCA device before issuing tax invoices.') }}
+                </flux:callout.text>
+            </flux:callout>
+
             <div class="flex justify-start">
                 <flux:button
                     variant="primary"

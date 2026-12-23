@@ -68,6 +68,7 @@ class User extends Authenticatable implements HasLocalePreference, MustVerifyEma
             'assistant_generation' => 'integer',
             'assistant_setup' => 'encrypted:array',
             'site_admin' => 'boolean',
+            'platform_owner' => 'boolean',
             'disabled_at' => 'datetime',
             'subscription_starts_at' => 'date',
             'subscription_ends_at' => 'date',
@@ -113,9 +114,32 @@ class User extends Authenticatable implements HasLocalePreference, MustVerifyEma
      * unassigned/legacy and are not blocked here — provisioning requires a
      * plan + dates for new accounts.
      */
+    public function isPlatformOwner(): bool
+    {
+        return (bool) $this->platform_owner;
+    }
+
+    public function isSiteAdmin(): bool
+    {
+        return (bool) ($this->site_admin || $this->platform_owner);
+    }
+
+    public function platformRole(): \App\Enums\PlatformRole
+    {
+        if ($this->platform_owner) {
+            return \App\Enums\PlatformRole::PlatformOwner;
+        }
+
+        if ($this->site_admin) {
+            return \App\Enums\PlatformRole::SiteAdmin;
+        }
+
+        return \App\Enums\PlatformRole::User;
+    }
+
     public function subscriptionRequiresRenewal(): bool
     {
-        if ($this->site_admin) {
+        if ($this->isSiteAdmin()) {
             return false;
         }
 

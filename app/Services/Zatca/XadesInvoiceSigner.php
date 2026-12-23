@@ -71,12 +71,12 @@ final class XadesInvoiceSigner
         $signingTime = Carbon::now('UTC')->format('Y-m-d\TH:i:s\Z');
         $signedPropsId = 'xadesSignedProperties';
         $signatureId = 'signature';
-        $certDigest = base64_encode(hash('sha256', $certBase64, true));
+        // ZATCA digests for the certificate and SignedProperties are base64(hex(sha256)).
+        $certDigest = base64_encode(hash('sha256', $certBase64));
         [$issuerName, $serialNumber] = $this->certificateIssuerSerial($certificatePem);
 
-        // Placeholder SignedProperties (digest computed after namespace decoration).
         $signedPropsXml = $this->signedPropertiesXml($signedPropsId, $signatureId, $signingTime, $certDigest, $issuerName, $serialNumber);
-        $signedPropsDigest = base64_encode(hash('sha256', $signedPropsXml, true));
+        $signedPropsDigest = base64_encode(hash('sha256', $signedPropsXml));
 
         $signedInfoXml = $this->signedInfoXml($invoiceHash, $signedPropsDigest, $signedPropsId);
         $signedInfoCanonical = $this->canonicalizeFragment($signedInfoXml);
@@ -288,17 +288,43 @@ XML;
             return ['CN=ZATCA', '1'];
         }
 
-        $issuer = $parsed['issuer'] ?? [];
+        // Most specific RDN first, e.g. "CN=PEZEINVOICESCA1-CA, DC=extgazt, DC=gov, DC=local".
         $parts = [];
-        foreach (['CN', 'OU', 'O', 'C'] as $key) {
-            if (! empty($issuer[$key])) {
-                $parts[] = $key.'='.$issuer[$key];
+        foreach ((array) ($parsed['issuer'] ?? []) as $key => $values) {
+            foreach ((array) $values as $value) {
+                $parts[] = $key.'='.$value;
             }
         }
+        $parts = array_reverse($parts);
 
-        $serial = (string) ($parsed['serialNumber'] ?? '1');
+        $hex = (string) ($parsed['serialNumberHex'] ?? '');
+        $serial = $hex !== '' ? $this->hexToDecimal($hex) : (string) ($parsed['serialNumber'] ?? '1');
 
         return [$parts !== [] ? implode(', ', $parts) : 'CN=ZATCA', $serial];
+    }
+
+    /**
+     * X509SerialNumber must be a decimal integer; serials exceed 64 bits.
+     */
+    private function hexToDecimal(string $hex): string
+    {
+        $decimal = '0';
+        foreach (str_split(strtoupper(ltrim($hex, '0')) ?: '0') as $digit) {
+            $carry = hexdec($digit);
+            $result = '';
+            for ($i = strlen($decimal) - 1; $i >= 0; $i--) {
+                $value = ((int) $decimal[$i]) * 16 + $carry;
+                $result = ($value % 10).$result;
+                $carry = intdiv($value, 10);
+            }
+            while ($carry > 0) {
+                $result = ($carry % 10).$result;
+                $carry = intdiv($carry, 10);
+            }
+            $decimal = ltrim($result, '0') ?: '0';
+        }
+
+        return $decimal;
     }
 
     private function appendText(DOMDocument $doc, DOMElement $parent, string $name, string $value): void

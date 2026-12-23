@@ -6,6 +6,7 @@ use App\Concerns\BelongsToCompany;
 use App\Concerns\GuardsPostedDeletion;
 use App\Enums\InvoiceStatus;
 use App\Enums\ZatcaDocumentType;
+use App\Enums\ZatcaErrorClass;
 use App\Enums\ZatcaSubmissionStatus;
 use App\Scopes\CompanyScope;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -281,6 +282,9 @@ class Invoice extends Model
             'zatca_icv' => 'integer',
             'zatca_submitted_at' => 'datetime',
             'zatca_response' => 'array',
+            'zatca_attempts' => 'integer',
+            'zatca_lease_until' => 'datetime',
+            'zatca_error_class' => ZatcaErrorClass::class,
         ];
     }
 }

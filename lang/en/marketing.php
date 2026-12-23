@@ -5,6 +5,11 @@ return [
     'nav_main' => 'Main navigation',
     'nav' => [
         'home' => 'Home',
+        'pains' => 'Why mezan',
+        'fatin' => 'Fatin AI',
+        'products' => 'Features',
+        'sectors' => 'Sectors',
+        'proof' => 'Customers',
         'features' => 'Features',
         'solutions' => 'Solutions',
         'how' => 'How it works',
@@ -20,6 +25,14 @@ return [
     'header' => [
         'products' => 'mezan products',
         'region' => 'Saudi Arabia',
+        'select_country' => 'Select country',
+        'soon' => 'Soon',
+        'countries' => [
+            'sa' => 'Saudi Arabia',
+            'jo' => 'Jordan',
+            'ae' => 'UAE',
+            'eg' => 'Egypt',
+        ],
         'language' => 'Language',
         'products_menu' => [
             'accounting' => ['name' => 'Accounting software', 'sub' => 'Your books, journals and accounts in one place'],

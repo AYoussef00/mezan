@@ -18,6 +18,8 @@ $reviewedUngated = [
     'insights.index' => 'insight history: the same aggregate data class as the dashboard cards',
     'attachments.download' => 'one route for every record type; each download checks the record\'s section (AttachmentAccess)',
     'companies.edit' => 'organization settings; its actions are gated by CompanyPolicy',
+    'zatca.regulatory' => 'read-only for Accountants, who lack Settings; the page and its actions check ZatcaRegulatoryAccess',
+    'zatca.regulatory.evidence' => 'evidence download; checks the ZatcaRegulatoryAccess evidence permission and the company',
 ];
 
 it('maps every tenant route to a section unless it is reviewed as open to all members', function () use ($reviewedUngated) {

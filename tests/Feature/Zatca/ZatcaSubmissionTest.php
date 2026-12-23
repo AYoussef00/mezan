@@ -52,6 +52,7 @@ afterEach(function () {
 function zatcaTestKeyMaterial(): array
 {
     $config = [
+        'config' => zatcaTestOpensslConfig(),
         'digest_alg' => 'sha256',
         'private_key_type' => OPENSSL_KEYTYPE_EC,
         'curve_name' => 'prime256v1',
@@ -71,7 +72,7 @@ function zatcaTestKeyMaterial(): array
 
     $privatePem = '';
     $certPem = '';
-    openssl_pkey_export($privateKey, $privatePem);
+    openssl_pkey_export($privateKey, $privatePem, null, $config);
     openssl_x509_export($cert, $certPem);
 
     return [
@@ -208,10 +209,7 @@ it('reports signed simplified invoices to Fatoora when CSID credentials are conf
 
 it('clears standard B2B invoices when the buyer has a VAT number', function () {
     Http::fake([
-        '*/invoices/clearance/single' => Http::response([
-            'clearanceStatus' => 'CLEARED',
-            'validationResults' => ['warningMessages' => [], 'errorMessages' => []],
-        ], 200),
+        '*/invoices/clearance/single' => zatcaClearanceAccepts(),
     ]);
 
     $keys = zatcaTestKeyMaterial();
@@ -262,7 +260,7 @@ it('clears standard B2B invoices when the buyer has a VAT number', function () {
     Http::assertSent(fn ($request) => str_contains($request->url(), '/invoices/clearance/single'));
 });
 
-it('fails standard invoices when CSID credentials are missing', function () {
+it('holds standard invoices for manual intervention when CSID credentials are missing', function () {
     $buyer = Contact::create([
         'display_name' => 'Buyer Co',
         'is_customer' => true,
@@ -293,8 +291,10 @@ it('fails standard invoices when CSID credentials are missing', function () {
     $invoice->forceFill(['status' => InvoiceStatus::Posted, 'posted_at' => now()])->save();
     $result = app(ZatcaSubmissionService::class)->processPostedInvoice($invoice->fresh());
 
-    expect($result->zatca_status)->toBe(ZatcaSubmissionStatus::Failed)
-        ->and($result->zatca_response['reason'] ?? null)->toBe('standard_requires_csid');
+    expect($result->zatca_status)->toBe(ZatcaSubmissionStatus::RequiresManualIntervention)
+        ->and($result->zatca_response['reason'] ?? null)->toBe('standard_requires_csid')
+        ->and($result->zatca_chain_id)->toBeNull()
+        ->and(ZatcaCompanySettings::for($this->company->fresh())->acceptedIcv())->toBe(0);
 });
 
 it('resolves simplified vs standard from buyer VAT', function () {
@@ -332,5 +332,5 @@ it('shows the ZATCA settings page for a Saudi owner', function () {
         ->get(route('settings.zatca', ['company' => $this->company->slug]))
         ->assertOk()
         ->assertSee('data-test="zatca-settings"', false)
-        ->assertSee('data-test="zatca-generate-csr"', false);
+        ->assertSee('data-test="zatca-step-profile"', false);
 });

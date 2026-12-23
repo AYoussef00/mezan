@@ -116,7 +116,15 @@ it('lets a site admin turn the chat assistant off for a user', function () {
         ->assertOk()
         ->assertDontSee('data-test="platform-assistant"', false);
 
+    // The chat is for site admins only: a non-admin never sees it, even switched on.
     $member->forceFill(['assistant_enabled' => true])->save();
+
+    $this->actingAs($member)
+        ->get(route('dashboard', ['company' => $this->company->slug]))
+        ->assertOk()
+        ->assertDontSee('data-test="platform-assistant"', false);
+
+    $member->forceFill(['site_admin' => true])->save();
 
     $this->actingAs($member)
         ->get(route('dashboard', ['company' => $this->company->slug]))

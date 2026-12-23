@@ -523,6 +523,19 @@ final class BackupTableRegistry
             ['table' => 'hr_attendance_records', 'reason' => 'HR operating record; payroll journals are backed up separately'],
             ['table' => 'hr_custody_items', 'reason' => 'HR operating record; payroll journals are backed up separately'],
             ['table' => 'hr_custody_assignments', 'reason' => 'HR operating record; payroll journals are backed up separately'],
+
+            // ZATCA e-invoicing state is bound to one live EGS unit. Restoring a
+            // chain or its submission history into a copy would fork that unit's
+            // ICV/PIH sequence, so the copy starts without any of it (restore
+            // also clears the documents' zatca_chain_id). Regulatory phase
+            // records and evidence are retained with the original organization
+            // and must be archived through their own workflow, never cloned.
+            ['table' => 'zatca_chains', 'reason' => 'live EGS ICV/PIH chain; restoring it would fork the device sequence'],
+            ['table' => 'zatca_chain_entries', 'reason' => 'child of zatca_chains; excluded with parent'],
+            ['table' => 'zatca_artifacts', 'reason' => 'signed ZATCA XML bound to the original EGS chain'],
+            ['table' => 'zatca_submission_logs', 'reason' => 'append-only ZATCA submission history of the original organization'],
+            ['table' => 'zatca_regulatory_phase_records', 'reason' => 'regulatory record retained with the original organization; archived, never cloned'],
+            ['table' => 'zatca_regulatory_evidence_files', 'reason' => 'regulatory evidence retained with the original organization; archived, never cloned'],
         ];
     }
 }

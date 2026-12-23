@@ -144,5 +144,5 @@ test('the verified badge appears only after ZATCA credentials are stored', funct
 
     Livewire::test('company-switcher')
         ->assertSeeHtml('data-test="company-zatca-verified"')
-        ->assertSee(__('Registered with ZATCA'));
+        ->assertSee(__('Fatoora credentials connected'));
 });

@@ -207,6 +207,10 @@ new #[Layout('layouts.onboarding'), Title('Setup your organization')] class exte
         // property and only on initial mount, so in-session Back/Forward still work.
         $this->step = 1;
 
+        if ($this->companyName === '' && session()->has('registration.company_name')) {
+            $this->companyName = (string) session()->pull('registration.company_name');
+        }
+
         $this->startDate = now()->toDateString();
 
         // Prefill the country from Cloudflare's edge geolocation header when the

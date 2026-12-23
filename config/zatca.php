@@ -20,9 +20,13 @@ return [
     'environments' => [
         'simulation' => [
             'base_url' => env('ZATCA_SIMULATION_BASE_URL', 'https://gw-fatoora.zatca.gov.sa/e-invoicing/simulation'),
+            'certificate_template' => env('ZATCA_SIMULATION_TEMPLATE', 'PREZATCA-Code-Signing'),
+            'portal_url' => 'https://fatoora.zatca.gov.sa/',
         ],
         'production' => [
             'base_url' => env('ZATCA_PRODUCTION_BASE_URL', 'https://gw-fatoora.zatca.gov.sa/e-invoicing/core'),
+            'certificate_template' => 'ZATCA-Code-Signing',
+            'portal_url' => 'https://fatoora.zatca.gov.sa/',
         ],
     ],
 
@@ -40,5 +44,18 @@ return [
 
     'xml_disk' => env('ZATCA_XML_DISK', 'local'),
     'xml_directory' => 'zatca/xml',
+
+    /*
+    | Submission recovery. A worker holds a document for lease_seconds; an
+    | expired lease means the worker died. Automatic attempts stop at
+    | max_attempts and the document waits for a person.
+    */
+    'submission' => [
+        'lease_seconds' => (int) env('ZATCA_LEASE_SECONDS', 300),
+        'max_attempts' => (int) env('ZATCA_MAX_ATTEMPTS', 6),
+        'backoff_seconds' => [60, 300, 900, 1800, 3600],
+        'stale_queued_minutes' => 10,
+        'stale_retry_minutes' => 180,
+    ],
 
 ];

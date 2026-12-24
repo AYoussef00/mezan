@@ -2,6 +2,7 @@
 
 use App\Enums\AccountSubtype;
 use App\Enums\InvoiceStatus;
+use App\Enums\ZatcaEnvironment;
 use App\Enums\ZatcaSubmissionStatus;
 use App\Models\Account;
 use App\Models\Company;
@@ -28,7 +29,12 @@ function chainTestKeys(): array
     return $keys = ['private_key' => $privatePem, 'certificate' => $certPem];
 }
 
-function chainTestCompany(string $vat = '300000000000003', string $egs = 'EGS-1'): Company
+/**
+ * A Saudi company whose device credentials were stored the way onboarding
+ * stores them once ZATCA issues them, stamped with $environment. Simulation
+ * companies can be reset freely; Production ones are protected.
+ */
+function chainTestCompany(string $vat = '300000000000003', string $egs = 'EGS-1', ZatcaEnvironment $environment = ZatcaEnvironment::Simulation, array $extra = []): Company
 {
     $company = Company::factory()->create([
         'address_country' => 'SA',
@@ -39,14 +45,14 @@ function chainTestCompany(string $vat = '300000000000003', string $egs = 'EGS-1'
         'timezone' => 'Asia/Riyadh',
     ]);
 
-    ZatcaCompanySettings::for($company)->merge([
+    ZatcaCompanySettings::for($company)->recordIssuedCredentials([
         'enabled' => true,
         'seller_name' => 'MEZAN Saudi LLC',
-        'environment' => 'simulation',
+        'environment' => $environment->value,
         'egs_serial' => $egs,
         'csid' => base64_encode('test-csid'),
         'secret' => 'test-secret',
-    ] + chainTestKeys());
+    ] + $extra + chainTestKeys(), $environment);
 
     return $company->fresh();
 }

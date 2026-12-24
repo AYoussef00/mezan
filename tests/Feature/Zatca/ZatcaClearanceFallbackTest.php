@@ -104,6 +104,10 @@ it('sends clearance and reporting calls without redirect following and returns t
 });
 
 it('relies on a Guzzle setting that really stops a 303 being turned into a GET', function () {
+    // Guzzle's MockHandler is the transport here, so nothing leaves the
+    // process; only this reserved .test host is let past the stray guard.
+    Http::allowStrayRequests(['https://fatoora.example.test/*']);
+
     $stack = fn () => new MockHandler([
         new Psr7Response(303, ['Location' => FALLBACK_LOCATION]),
         new Psr7Response(405),

@@ -16,6 +16,7 @@ use App\Services\Zatca\ZatcaCompanySettings;
 use App\Services\Zatca\ZatcaDocumentStore;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -99,8 +100,11 @@ it('lets the next invoice through after a failed one without consuming or skippi
 it('consumes no counter when signing fails, and the next invoice takes it', function () {
     Http::fake(['*/invoices/reporting/single' => Http::response(reportedResponse(), 200)]);
 
-    $keys = chainTestKeys();
-    ZatcaCompanySettings::for($this->company)->merge(['private_key' => "-----BEGIN EC PRIVATE KEY-----\nbroken\n-----END EC PRIVATE KEY-----\n"]);
+    // A damaged stored key: written below the settings API, as corruption would be.
+    $stored = $this->company->fresh()->getRawOriginal('settings');
+    $damaged = json_decode($stored, true);
+    $damaged['zatca']['private_key_encrypted'] = Crypt::encryptString("-----BEGIN EC PRIVATE KEY-----\nbroken\n-----END EC PRIVATE KEY-----\n");
+    Company::query()->whereKey($this->company->id)->update(['settings' => json_encode($damaged)]);
 
     $broken = zatca()->processPostedInvoice(chainTestInvoice($this->company, 'S-1'));
     expect($broken->zatca_status)->toBe(ZatcaSubmissionStatus::RequiresManualIntervention)
@@ -109,7 +113,7 @@ it('consumes no counter when signing fails, and the next invoice takes it', func
         ->and(chainOf($this->company)?->last_icv ?? 0)->toBe(0)
         ->and(ZatcaArtifact::query()->count())->toBe(0);
 
-    ZatcaCompanySettings::for($this->company->fresh())->merge(['private_key' => $keys['private_key']]);
+    Company::query()->whereKey($this->company->id)->update(['settings' => $stored]);
 
     $next = zatca()->processPostedInvoice(chainTestInvoice($this->company, 'S-2'));
     expect($next->zatca_status)->toBe(ZatcaSubmissionStatus::Reported)
@@ -411,7 +415,14 @@ it('starts a fresh chain for a new device and holds documents signed on the old 
 
     $old = zatca()->processPostedInvoice(chainTestInvoice($this->company, 'N-1'));
     $oldChain = chainOf($this->company);
-    ZatcaCompanySettings::for($this->company->fresh())->merge(['egs_serial' => 'EGS-2']);
+
+    // N-1's outcome is unknown, so the settings API refuses a new device;
+    // the change arrives below it, as raw data would.
+    expect(fn () => ZatcaCompanySettings::for($this->company->fresh())->merge(['egs_serial' => 'EGS-2']))
+        ->toThrow(RuntimeException::class, 'still being submitted');
+    $settings = json_decode((string) DB::table('companies')->where('id', $this->company->id)->value('settings'), true);
+    $settings['zatca']['egs_serial'] = 'EGS-2';
+    DB::table('companies')->where('id', $this->company->id)->update(['settings' => json_encode($settings)]);
 
     $stuck = zatca()->processPostedInvoice($old->fresh());
     expect($stuck->zatca_status)->toBe(ZatcaSubmissionStatus::RequiresManualIntervention)

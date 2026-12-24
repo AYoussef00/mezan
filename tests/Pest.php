@@ -42,6 +42,9 @@ pest()->extend(TestCase::class)
     ->use(RefreshDatabase::class)
     ->in('Feature');
 
+// ZATCA tests must never reach a real gateway: every request is faked.
+uses()->beforeEach(fn () => Http::preventStrayRequests())->in('Feature/Zatca');
+
 require_once __DIR__.'/Support/ZatcaChainHelpers.php';
 
 /*

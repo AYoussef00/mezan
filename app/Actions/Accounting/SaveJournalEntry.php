@@ -2,8 +2,8 @@
 
 namespace App\Actions\Accounting;
 
+use App\Exceptions\Posting\LineNotPostableException;
 use App\Exceptions\Posting\LinkedJournalEntryException;
-use App\Exceptions\Posting\PostingValidationException;
 use App\Models\Account;
 use App\Models\Company;
 use App\Models\JournalEntry;
@@ -35,7 +35,7 @@ use Illuminate\Validation\ValidationException;
  *   lines: array<int, array{
  *     account_id: int, debit_cents?: int, credit_cents?: int,
  *     memo: ?string, contact_id: ?int, tax_code_id: ?int,
- *     class_id: ?int, location_id: ?int, fund_id: ?int,
+ *     class_id: ?int, location_id: ?int, cost_center_id: ?int, fund_id: ?int,
  *     currency_code?: ?string, fx_rate?: ?string,
  *     foreign_debit_cents?: ?int, foreign_credit_cents?: ?int
  *   }>
@@ -124,6 +124,7 @@ final class SaveJournalEntry
                     'line_order' => $order++,
                     'class_id' => $line['class_id'] ?? null,
                     'location_id' => $line['location_id'] ?? null,
+                    'cost_center_id' => $line['cost_center_id'] ?? null,
                     'fund_id' => $line['fund_id'] ?? null,
                     ...Currency::lineMemo(
                         $money['currency_code'],
@@ -136,12 +137,8 @@ final class SaveJournalEntry
 
             try {
                 $this->poster->ensureLineAccountsInCompany($entry);
-            } catch (PostingValidationException $e) {
-                if ($e->getMessage() === __('A line uses a parent account. Post to a sub-account instead.')) {
-                    throw ValidationException::withMessages(['lines' => $e->getMessage()]);
-                }
-
-                throw $e;
+            } catch (LineNotPostableException $e) {
+                throw ValidationException::withMessages(['lines' => $e->getMessage()]);
             }
 
             $entry->refresh();

@@ -46,15 +46,27 @@ function zatcaFakeCertificateToken(): string
     return base64_encode($body);
 }
 
+/**
+ * The shape the compliance endpoint answers with: REPORTED for simplified
+ * samples, CLEARED for standard ones.
+ */
+function zatcaComplianceAnswer(string $xml, string $validation = 'PASS'): array
+{
+    $simplified = (bool) preg_match('/<cbc:InvoiceTypeCode[^>]*name="02/', $xml);
+
+    return [
+        'validationResults' => ['status' => $validation, 'infoMessages' => [], 'warningMessages' => [], 'errorMessages' => []],
+        'reportingStatus' => $simplified ? 'REPORTED' : null,
+        'clearanceStatus' => $simplified ? null : 'CLEARED',
+    ];
+}
+
 function fakeFatoora(): void
 {
     $token = zatcaFakeCertificateToken();
 
     Http::fake([
-        '*/compliance/invoices' => Http::response([
-            'validationResults' => ['status' => 'PASS', 'warningMessages' => [], 'errorMessages' => []],
-            'reportingStatus' => 'REPORTED',
-        ]),
+        '*/compliance/invoices' => fn ($request) => Http::response(zatcaComplianceAnswer((string) base64_decode($request->data()['invoice']))),
         '*/compliance' => Http::response(['requestID' => 1234, 'binarySecurityToken' => $token, 'secret' => 'compliance-secret']),
         '*/production/csids' => Http::response(['requestID' => 5678, 'binarySecurityToken' => $token, 'secret' => 'production-secret']),
     ]);

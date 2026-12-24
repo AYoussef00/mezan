@@ -4,6 +4,7 @@ namespace App\Services\Posting;
 
 use App\Enums\AuditAction;
 use App\Exceptions\Posting\AlreadyPostedException;
+use App\Exceptions\Posting\LineNotPostableException;
 use App\Exceptions\Posting\PeriodLockedException;
 use App\Exceptions\Posting\PostedRecordLockedException;
 use App\Exceptions\Posting\PostingValidationException;
@@ -315,7 +316,64 @@ class JournalPoster
             ->exists();
 
         if ($parent) {
-            throw new PostingValidationException(__('A line uses a parent account. Post to a sub-account instead.'));
+            throw new LineNotPostableException(__('A line uses a parent account. Post to a sub-account instead.'));
+        }
+
+        $this->ensureLinesPostable($entry);
+    }
+
+    /**
+     * The chart-of-accounts tree rules for a new posting: no line on a main
+     * (group) account or a frozen one, a cost center on every line whose account
+     * requires one, and only this organization's non-group cost centers.
+     *
+     * @throws LineNotPostableException
+     */
+    private function ensureLinesPostable(JournalEntry $entry): void
+    {
+        $lines = JournalLine::query()
+            ->where('journal_entry_id', $entry->id)
+            ->with(['account', 'costCenter'])
+            ->get();
+
+        foreach ($lines as $line) {
+            $account = $line->account;
+
+            if ($account === null) {
+                continue;
+            }
+
+            $label = "{$account->code} — {$account->displayName()}";
+
+            if ($account->is_group) {
+                throw new LineNotPostableException(__('Account :account is a main account. Post to one of its sub-accounts instead.', ['account' => $label]));
+            }
+
+            if ($account->is_frozen) {
+                throw new LineNotPostableException(__('Account :account is frozen and accepts no new entries.', ['account' => $label]));
+            }
+
+            $center = $line->costCenter;
+
+            if ($center === null && $line->cost_center_id !== null) {
+                throw new LineNotPostableException(__('A line uses a cost center that does not exist.'));
+            }
+
+            if ($center === null) {
+                if ($account->requires_cost_center) {
+                    throw new LineNotPostableException(__('Account :account requires a cost center.', ['account' => $label]));
+                }
+
+                continue;
+            }
+
+            if ((int) $center->company_id !== (int) $entry->company_id) {
+                throw new PostingValidationException(__('A line uses a cost center that belongs to another organization.'));
+            }
+
+            if ($center->is_group) {
+                throw new LineNotPostableException(__('Cost center :center is a main cost center. Choose one of its sub-centers.', ['center' => $center->label()]));
+            }
         }
     }
 

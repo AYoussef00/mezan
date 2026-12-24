@@ -323,6 +323,7 @@ it('clears the restriction only after ZATCA issues a production CSID for a new d
     $settings->merge([
         'egs_serial' => 'EGS-RESTORED',
         'private_key' => chainTestKeys()['private_key'],
+        'csr' => "-----BEGIN CERTIFICATE REQUEST-----\nRESTORED\n-----END CERTIFICATE REQUEST-----\n",
         'compliance_csid' => base64_encode('restored-compliance-csid'),
         'compliance_secret' => 'restored-compliance-secret',
         'compliance_request_id' => '3333',
@@ -348,9 +349,11 @@ it('clears the restriction only after ZATCA issues a production CSID for a new d
     // Restored copies stay parked even after the copy has its own device.
     expect(zatca()->processPostedInvoice(rsCopyOf($restored, 'RS-PEND'))->zatca_error_class)->toBe(ZatcaErrorClass::RestoredCopy);
 
-    // Pointing the verified device at another environment requires onboarding again.
-    $settings->merge(['environment' => 'production']);
-    expect(ZatcaCompanySettings::for($restored->fresh())->requiresFreshOnboarding())->toBeTrue();
+    // Its own Simulation-issued device can be reset, but not pointed at another environment.
+    expect($settings->hasProtectedIdentity())->toBeFalse()
+        ->and(fn () => $settings->merge(['environment' => 'production']))->toThrow(RuntimeException::class)
+        ->and(ZatcaCompanySettings::for($restored->fresh())->requiresFreshOnboarding())->toBeFalse()
+        ->and(ZatcaCompanySettings::for($restored->fresh())->environment()->value)->toBe('simulation');
 });
 
 it('leaves a company that was never restored unaffected', function () {

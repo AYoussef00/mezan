@@ -2,7 +2,14 @@
 
 namespace App\Services\Zatca;
 
+use App\Enums\AuditAction;
+use App\Enums\CompanyRole;
 use App\Models\Company;
+use App\Models\User;
+use App\Models\ZatcaChain;
+use App\Services\Audit\AccountingAuditRecorder;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Facades\DB;
 use RuntimeException;
 use Throwable;
 
@@ -24,11 +31,14 @@ final class ZatcaOnboarding
 
     public const STEP_DONE = 6;
 
+    public const MIN_RETIREMENT_REASON = 20;
+
     public function __construct(
         private readonly CsrGenerator $csr,
         private readonly FatooraClientFactory $clients,
         private readonly ComplianceSampleBuilder $samples,
         private readonly ZatcaInvoiceStamper $stamper,
+        private readonly ZatcaDeviceRetirementStepUp $stepUp,
     ) {}
 
     /**
@@ -123,6 +133,8 @@ final class ZatcaOnboarding
      */
     public function createDevice(Company $company): void
     {
+        $this->assertNoProtectedIdentity($company);
+
         $settings = ZatcaCompanySettings::for($company);
         $settings->merge(['egs_serial' => null]);
         $result = $this->csr->generate(ZatcaCompanySettings::for($company->refresh()));
@@ -146,7 +158,9 @@ final class ZatcaOnboarding
 
     public function issueComplianceCsid(Company $company, string $otp): void
     {
-        $settings = ZatcaCompanySettings::for($company);
+        $this->assertNoProtectedIdentity($company);
+
+        $settings = ZatcaCompanySettings::for($company->refresh());
         $csr = $settings->csrPem();
         if ($csr === null) {
             throw new RuntimeException(__('Create the device certificate request first.'));
@@ -222,18 +236,22 @@ final class ZatcaOnboarding
             ], $sample['simplified']);
 
             $response = $this->clients->make($settings->environment())
-                ->checkComplianceInvoice($csid, $secret, $stamped['invoice_hash'], $sample['uuid'], base64_encode($stamped['xml']));
-            $passed = $response['errors'] === []
-                && ! in_array(strtoupper($response['status']), ['ERROR', 'NOT_PASS', 'NOT_REPORTED', 'NOT_CLEARED'], true);
+                ->checkComplianceInvoice($csid, $secret, $stamped['invoice_hash'], $sample['uuid'], base64_encode($stamped['xml']), $sample['simplified']);
 
             $result = [
-                'status' => $passed ? 'passed' : 'failed',
+                'status' => $response['passed'] ? 'passed' : 'failed',
                 'errors' => $this->messages($response['errors']),
                 'warnings' => $this->messages($response['warnings']),
+                'diagnostics' => [
+                    'reason' => $response['reason'],
+                    'http_status' => $response['http_status'],
+                    'validation_status' => $response['validation_status'],
+                    'document_status' => $response['document_status'],
+                ],
             ];
         } catch (Throwable $e) {
             report($e);
-            $result = ['status' => 'failed', 'errors' => [$e->getMessage()], 'warnings' => []];
+            $result = ['status' => 'failed', 'errors' => [$e->getMessage()], 'warnings' => [], 'diagnostics' => ['reason' => class_basename($e)]];
         }
 
         $fresh = ZatcaCompanySettings::for($company->refresh());
@@ -244,7 +262,9 @@ final class ZatcaOnboarding
 
     public function issueProductionCsid(Company $company): void
     {
-        $settings = ZatcaCompanySettings::for($company);
+        $this->assertNoProtectedIdentity($company);
+
+        $settings = ZatcaCompanySettings::for($company->refresh());
         $csid = $settings->complianceCsid();
         $secret = $settings->complianceSecret();
         $requestId = (string) data_get($settings->all(), 'compliance_request_id', '');
@@ -258,21 +278,22 @@ final class ZatcaOnboarding
             throw new RuntimeException(__('All compliance checks must pass before activation.'));
         }
 
-        $result = $this->clients->make($settings->environment())->requestProductionCsid($csid, $secret, $requestId);
+        $environment = $settings->environment();
+        $result = $this->clients->make($environment)->requestProductionCsid($csid, $secret, $requestId);
         $token = (string) ($result['binarySecurityToken'] ?? '');
         $productionSecret = (string) ($result['secret'] ?? '');
         if ($token === '' || $productionSecret === '') {
             throw new RuntimeException(__('ZATCA did not return the production certificate.'));
         }
 
-        $settings->merge([
+        $settings->recordIssuedCredentials([
             'csid' => $token,
             'secret' => $productionSecret,
             'certificate' => ZatcaCompanySettings::certificatePemFromToken($token),
             'production_request_id' => isset($result['request_id']) ? (string) $result['request_id'] : 'issued',
             'enabled' => true,
             'connected_at' => now()->toIso8601String(),
-        ]);
+        ], $environment);
 
         if ($restoredCopy) {
             ZatcaCompanySettings::for($company->refresh())->markFreshOnboardingVerified();
@@ -284,6 +305,8 @@ final class ZatcaOnboarding
      */
     public function disconnect(Company $company): void
     {
+        $this->assertNoProtectedIdentity($company);
+
         ZatcaCompanySettings::for($company)->merge([
             'enabled' => false,
             'csr' => null,
@@ -301,6 +324,112 @@ final class ZatcaOnboarding
             'manual_credentials' => null,
             'connected_at' => null,
         ]);
+    }
+
+    /**
+     * The only way to replace a protected device identity. An Owner confirms
+     * with the VAT number, a reason and fresh authentication; nothing may
+     * still be on its way to ZATCA or waiting for a person on this device.
+     * The retired identity is kept (secrets still encrypted) and the
+     * retirement is written to the audit chain.
+     *
+     * Locks the company row, then the device's chain row: the same order
+     * signing uses, so a document is either chained before retirement (and
+     * blocks it) or sees the retired identity and is never signed with it.
+     */
+    public function retireProductionDevice(
+        Company $company,
+        User $actor,
+        string $vatConfirmation,
+        string $reason,
+        string $password,
+        ?string $twoFactorCode,
+    ): void {
+        $this->assertOwner($company, $actor);
+
+        $settings = ZatcaCompanySettings::for($company->fresh() ?? $company);
+        if (! $settings->hasProtectedIdentity()) {
+            throw new RuntimeException(__('There is no Production device to retire.'));
+        }
+
+        $digits = preg_replace('/\D+/', '', $vatConfirmation) ?? '';
+        if ($digits === '' || $digits !== (string) $settings->vatNumber()) {
+            throw new RuntimeException(__('Type the organization\'s VAT number exactly to confirm.'));
+        }
+
+        $reason = trim($reason);
+        if (mb_strlen($reason) < self::MIN_RETIREMENT_REASON) {
+            throw new RuntimeException(__('Explain in at least :min characters why the Production device is being retired.', ['min' => self::MIN_RETIREMENT_REASON]));
+        }
+
+        $verifiedBy = $this->stepUp->verify($company, $actor, $password, $twoFactorCode);
+
+        DB::transaction(function () use ($company, $actor, $reason, $verifiedBy) {
+            $locked = Company::withTrashed()->whereKey($company->id)->lockForUpdate()->firstOrFail();
+            $this->assertOwner($locked, $actor);
+
+            $current = ZatcaCompanySettings::for($locked);
+            if (! $current->hasProtectedIdentity()) {
+                throw new RuntimeException(__('There is no Production device to retire.'));
+            }
+
+            $chainIds = ZatcaChain::query()
+                ->where('company_id', $company->id)
+                ->where('device_key', $current->deviceKey())
+                ->lockForUpdate()
+                ->pluck('id');
+
+            $this->assertNothingOutstanding($company, $chainIds->all());
+
+            $identity = ZatcaCompanySettings::identityFingerprints($current->all());
+
+            $current->retireProtectedIdentity([
+                'retired_at' => now()->toIso8601String(),
+                'retired_by' => $actor->id,
+                'reason' => $reason,
+                'verified_by' => $verifiedBy,
+            ]);
+
+            app(AccountingAuditRecorder::class)->record($company->id, AuditAction::ZatcaProductionDeviceRetired, $company, [
+                'user_id' => $actor->id,
+                'reason' => $reason,
+                'verified_by' => $verifiedBy,
+                'egs_serial_sha256' => $identity['egs_serial'] ?? null,
+                'csid_sha256' => $identity['csid'] ?? null,
+                'certificate_sha256' => $identity['certificate'] ?? null,
+            ]);
+        });
+
+        $company->refresh();
+    }
+
+    private function assertOwner(Company $company, User $actor): void
+    {
+        if ($actor->companyRole($company) !== CompanyRole::Owner) {
+            throw new AuthorizationException(__('Only an owner can retire the Production device.'));
+        }
+    }
+
+    /**
+     * Nothing may be on its way to ZATCA, and nothing signed on this device
+     * may be waiting for a person: it could only ever be resent with it.
+     *
+     * @param  list<int>  $chainIds
+     */
+    private function assertNothingOutstanding(Company $company, array $chainIds): void
+    {
+        match (ZatcaOutstandingDocuments::problem($company->id, $chainIds)) {
+            ZatcaOutstandingDocuments::IN_FLIGHT => throw new RuntimeException(__('Some documents are still being submitted to ZATCA. Wait until they finish before retiring the Production device.')),
+            ZatcaOutstandingDocuments::NEEDS_ATTENTION => throw new RuntimeException(__('Some documents signed by this device need attention. Resolve them before retiring the Production device.')),
+            null => null,
+        };
+    }
+
+    private function assertNoProtectedIdentity(Company $company): void
+    {
+        if (ZatcaCompanySettings::for($company->fresh() ?? $company)->hasProtectedIdentity()) {
+            throw new RuntimeException(__('This organization has a ZATCA device that may be connected to Production. Its device, credentials and environment cannot be changed or removed here; retire the Production device first.'));
+        }
     }
 
     /**

@@ -201,6 +201,7 @@ Route::prefix('{company}')
 
         Route::livewire('accounts', 'pages::accounts.index')->name('accounts.index');
         Route::get('accounts/template', ChartOfAccountsTemplateController::class)->name('accounts.template');
+        Route::livewire('accounts/cost-centers', 'pages::accounts.cost-centers')->name('accounts.cost-centers');
 
         Route::livewire('journal', 'pages::journal.index')->name('journal.index');
         Route::livewire('journal/create', 'pages::journal.form')->name('journal.create');

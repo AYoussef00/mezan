@@ -15,6 +15,7 @@ use App\Livewire\Concerns\ManagesLineContacts;
 use App\Models\Account;
 use App\Models\Classification;
 use App\Models\Company;
+use App\Models\CostCenter;
 use App\Models\Fund;
 use App\Models\JournalEntry;
 use App\Models\JournalEntryTemplate;
@@ -115,7 +116,7 @@ new #[Title('Journal entry')] class extends Component
      *                  the foreign amount follows it; typing a foreign amount or
      *                  a new rate makes the home amount follow the foreign one
      *
-     * @var array<int, array{account_id: ?int, contact_id: ?int, contact_query: string, contact_creating: bool, new_contact_name: string, debit: string, credit: string, memo: ?string, tax_code_id: ?int, class_id: ?int, location_id: ?int, fund_id: ?int, foreign_debit: string, foreign_credit: string, fx_rate: string, fx_currency: ?string, fx_rate_auto: bool, fx_home_fixed: bool}>
+     * @var array<int, array{account_id: ?int, contact_id: ?int, contact_query: string, contact_creating: bool, new_contact_name: string, debit: string, credit: string, memo: ?string, tax_code_id: ?int, class_id: ?int, location_id: ?int, cost_center_id: ?int, fund_id: ?int, foreign_debit: string, foreign_credit: string, fx_rate: string, fx_currency: ?string, fx_rate_auto: bool, fx_home_fixed: bool}>
      */
     public array $lines = [];
 
@@ -213,6 +214,7 @@ new #[Title('Journal entry')] class extends Component
             'tax_code_id' => $l->tax_code_id,
             'class_id' => $l->class_id,
             'location_id' => $l->location_id,
+            'cost_center_id' => $l->cost_center_id,
             'fund_id' => $l->fund_id,
             ...($l->currency_code !== null ? [
                 'foreign_debit' => (int) $l->foreign_debit_cents !== 0 ? Money::fromCents((int) $l->foreign_debit_cents)->toDecimalString() : '',
@@ -241,6 +243,7 @@ new #[Title('Journal entry')] class extends Component
             'tax_code_id' => null,
             'class_id' => null,
             'location_id' => null,
+            'cost_center_id' => null,
             'fund_id' => null,
             ...$this->emptyForeignState(),
         ];
@@ -582,9 +585,8 @@ new #[Title('Journal entry')] class extends Component
 
         return Account::query()
             ->where('company_id', $this->company->id)
-            ->whereDoesntHave('children')
             ->where(function ($q) use ($lineAccountIds) {
-                $q->where('is_active', true);
+                $q->where(fn ($q) => $q->postable()->where('is_active', true));
 
                 if ($lineAccountIds !== []) {
                     $q->orWhereIn('id', $lineAccountIds);
@@ -640,6 +642,11 @@ new #[Title('Journal entry')] class extends Component
         // so nothing is recalculated.
         if ($value && empty($this->lines[$index]['tax_code_id'])) {
             $this->lines[$index]['tax_code_id'] = Account::find($value)?->default_tax_code_id;
+        }
+
+        // Likewise the account's default cost center.
+        if ($value && empty($this->lines[$index]['cost_center_id'])) {
+            $this->lines[$index]['cost_center_id'] = Account::find($value)?->default_cost_center_id;
         }
 
         if (! isset($this->contactRequiringAccounts[(int) $value])) {
@@ -735,6 +742,7 @@ new #[Title('Journal entry')] class extends Component
             'tax_code_id' => $tl->tax_code_id ?? $tl->account?->default_tax_code_id,
             'class_id' => $tl->class_id,
             'location_id' => $tl->location_id,
+            'cost_center_id' => $tl->account?->default_cost_center_id,
             'fund_id' => $tl->fund_id,
         ];
     }
@@ -835,6 +843,42 @@ new #[Title('Journal entry')] class extends Component
     public function locationOptions()
     {
         return Location::query()->where('is_active', true)->orderBy('name')->get(['id', 'name']);
+    }
+
+    /**
+     * Active non-group cost centers, plus any already on a line.
+     */
+    #[Computed]
+    public function costCenterOptions()
+    {
+        $onLines = collect($this->lines)->pluck('cost_center_id')->filter()->all();
+
+        return CostCenter::query()
+            ->where(fn ($q) => $q
+                ->where(fn ($q) => $q->where('is_active', true)->where('is_group', false))
+                ->when($onLines !== [], fn ($q) => $q->orWhereIn('id', $onLines)))
+            ->orderBy('code')
+            ->get(['id', 'code', 'name']);
+    }
+
+    /**
+     * The cost-center field shows once the company has any cost center.
+     */
+    #[Computed]
+    public function tracksCostCenters(): bool
+    {
+        return CostCenter::query()->exists();
+    }
+
+    /**
+     * Account ids whose lines must name a cost center, for the field's required marker.
+     *
+     * @return array<int, true>
+     */
+    #[Computed]
+    public function costCenterRequiringAccounts(): array
+    {
+        return Account::query()->where('requires_cost_center', true)->pluck('id')->mapWithKeys(fn ($id) => [(int) $id => true])->all();
     }
 
     #[Computed]
@@ -1027,6 +1071,7 @@ new #[Title('Journal entry')] class extends Component
             'lines.*.tax_code_id' => ['nullable', 'integer', Rule::exists('tax_codes', 'id')->where('company_id', $companyId)],
             'lines.*.class_id' => ['nullable', 'integer', Rule::exists('classifications', 'id')->where('company_id', $companyId)],
             'lines.*.location_id' => ['nullable', 'integer', Rule::exists('locations', 'id')->where('company_id', $companyId)],
+            'lines.*.cost_center_id' => ['nullable', 'integer', Rule::exists('cost_centers', 'id')->where('company_id', $companyId)->whereNull('deleted_at')],
             'lines.*.fund_id' => ['nullable', 'integer', Rule::exists('funds', 'id')->where('company_id', $companyId)],
             ...$this->foreignLineRules(),
         ], [...$this->entryNoMessages(), ...$this->foreignLineMessages()]);
@@ -1052,6 +1097,7 @@ new #[Title('Journal entry')] class extends Component
                 'tax_code_id' => ($this->lines[$i]['tax_code_id'] ?? null) ?: null,
                 'class_id' => $this->lines[$i]['class_id'] ?? null,
                 'location_id' => $this->lines[$i]['location_id'] ?? null,
+                'cost_center_id' => ($this->lines[$i]['cost_center_id'] ?? null) ?: null,
                 'fund_id' => $this->lines[$i]['fund_id'] ?? null,
             ];
         }
@@ -1332,9 +1378,23 @@ new #[Title('Journal entry')] class extends Component
                             </div>
                         @endif
 
-                        {{-- Tier 2: class, location & fund dimensions (only when tracked) --}}
-                        @if ($this->tracksClasses || $this->tracksLocations || $this->tracksFunds)
+                        {{-- Tier 2: cost center, class, location & fund dimensions (only when tracked) --}}
+                        @if ($this->tracksCostCenters || $this->tracksClasses || $this->tracksLocations || $this->tracksFunds)
                             <div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+                                @if ($this->tracksCostCenters)
+                                    <flux:select
+                                        wire:model="lines.{{ $i }}.cost_center_id"
+                                        :label="__('Cost center')"
+                                        :required="isset($this->costCenterRequiringAccounts[(int) ($line['account_id'] ?? 0)])"
+                                        class="sm:w-64"
+                                        data-test="line-cost-center"
+                                    >
+                                        <flux:select.option value="">{{ __('—') }}</flux:select.option>
+                                        @foreach ($this->costCenterOptions as $opt)
+                                            <flux:select.option :value="$opt->id">{{ $opt->label() }}</flux:select.option>
+                                        @endforeach
+                                    </flux:select>
+                                @endif
                                 @if ($this->tracksClasses)
                                     <flux:select wire:model="lines.{{ $i }}.class_id" :label="__('Class')" class="sm:w-56" data-test="line-class">
                                         <flux:select.option value="">{{ __('—') }}</flux:select.option>

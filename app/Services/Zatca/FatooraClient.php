@@ -12,9 +12,17 @@ use RuntimeException;
  */
 class FatooraClient
 {
+    /** The only gateway each environment may talk to. */
+    public const OFFICIAL_BASE_URLS = [
+        'simulation' => 'https://gw-fatoora.zatca.gov.sa/e-invoicing/simulation',
+        'production' => 'https://gw-fatoora.zatca.gov.sa/e-invoicing/core',
+    ];
+
     public function __construct(
         private readonly ZatcaEnvironment $environment = ZatcaEnvironment::Simulation,
-    ) {}
+    ) {
+        $this->baseUrl();
+    }
 
     /**
      * Exchange a CSR + OTP for a compliance CSID (onboarding step 1).
@@ -47,27 +55,51 @@ class FatooraClient
     /**
      * Submit a signed sample invoice to the compliance checks that precede a production CSID.
      *
-     * @return array{status: string, warnings: array<int, mixed>, errors: array<int, mixed>, raw: array<string, mixed>}
+     * Strict: redirects are not followed, and a sample passes only on a 2xx
+     * whose validation status is PASS or WARNING, with no errors, and whose
+     * document status is explicitly REPORTED (simplified) or CLEARED
+     * (standard). Anything missing or unexpected is a failure.
+     *
+     * @return array{passed: bool, reason: string|null, http_status: int, validation_status: string|null, document_status: string|null, warnings: array<int, mixed>, errors: array<int, mixed>}
      */
-    public function checkComplianceInvoice(string $csid, string $secret, string $invoiceHash, string $uuid, string $invoiceXmlBase64): array
+    public function checkComplianceInvoice(string $csid, string $secret, string $invoiceHash, string $uuid, string $invoiceXmlBase64, bool $simplified): array
     {
-        $result = $this->submitInvoice(
-            path: '/compliance/invoices',
-            clearanceStatus: '0',
-            csid: $csid,
-            secret: $secret,
-            invoiceHash: $invoiceHash,
-            uuid: $uuid,
-            invoiceXmlBase64: $invoiceXmlBase64,
-            statusKey: 'complianceStatus',
-            successDefault: 'PASS',
-        );
+        $response = $this->http()
+            ->withoutRedirecting()
+            ->withBasicAuth($csid, $secret)
+            ->withHeaders(['Accept-Version' => 'V2', 'Accept-Language' => 'EN'])
+            ->post($this->url('/compliance/invoices'), [
+                'invoiceHash' => $invoiceHash,
+                'uuid' => $uuid,
+                'invoice' => $invoiceXmlBase64,
+            ]);
+
+        $json = $response->json();
+        $json = is_array($json) ? $json : [];
+        $results = is_array($json['validationResults'] ?? null) ? $json['validationResults'] : [];
+        $validation = is_string($results['status'] ?? null) ? strtoupper($results['status']) : null;
+        $statusKey = $simplified ? 'reportingStatus' : 'clearanceStatus';
+        $document = is_string($json[$statusKey] ?? null) ? strtoupper($json[$statusKey]) : null;
+        $errors = is_array($results['errorMessages'] ?? null) ? $results['errorMessages'] : [];
+        $warnings = is_array($results['warningMessages'] ?? null) ? $results['warningMessages'] : [];
+
+        $reason = match (true) {
+            ! $response->successful() => 'http_'.$response->status(),
+            $json === [] => 'unparseable_response',
+            $errors !== [] => 'errors_returned',
+            ! in_array($validation, ['PASS', 'WARNING'], true) => $validation === null ? 'missing_validation_status' : 'validation_status_'.strtolower($validation),
+            $document !== ($simplified ? 'REPORTED' : 'CLEARED') => $document === null ? 'missing_'.$statusKey : $statusKey.'_'.strtolower($document),
+            default => null,
+        };
 
         return [
-            'status' => $result['status'],
-            'warnings' => $result['warnings'],
-            'errors' => $result['errors'],
-            'raw' => $result['raw'],
+            'passed' => $reason === null,
+            'reason' => $reason,
+            'http_status' => $response->status(),
+            'validation_status' => $validation,
+            'document_status' => $document,
+            'warnings' => $warnings,
+            'errors' => $errors,
         ];
     }
 
@@ -215,9 +247,25 @@ class FatooraClient
 
     private function url(string $path): string
     {
-        $base = rtrim((string) config('zatca.environments.'.$this->environment->value.'.base_url'), '/');
+        return $this->baseUrl().$path;
+    }
 
-        return $base.$path;
+    /**
+     * Checked before any request: Production only from a production
+     * application, and each environment only at its official ZATCA gateway.
+     */
+    private function baseUrl(): string
+    {
+        if ($this->environment === ZatcaEnvironment::Production && ! app()->environment('production')) {
+            throw new ZatcaEnvironmentBlocked('ZATCA Production requests are only allowed when the application runs in production.');
+        }
+
+        $base = rtrim(trim((string) config('zatca.environments.'.$this->environment->value.'.base_url')), '/');
+        if ($base !== self::OFFICIAL_BASE_URLS[$this->environment->value]) {
+            throw new ZatcaEnvironmentBlocked('The configured ZATCA '.$this->environment->value.' base URL is not the official ZATCA gateway for that environment.');
+        }
+
+        return $base;
     }
 
     private function http(): PendingRequest

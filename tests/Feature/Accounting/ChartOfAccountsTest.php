@@ -172,12 +172,11 @@ it('shows income accounts at their current-fiscal-year balance, not lifetime', f
     $post('2026-02-01', 10000);
 
     $component = Livewire::test('pages::accounts.index', ['company' => $company]);
-    $balances = $component->instance()->balances;
 
     // Income: only the current fiscal year's $100, not the lifetime $400.
-    expect($balances[$income->id])->toBe(10000);
+    expect($component->call('openEdit', $income->id)->instance()->selectedBalance['own'])->toBe(10000);
     // Balance-sheet (bank): cumulative across years.
-    expect($balances[$bank->id])->toBe(40000);
+    expect($component->call('openEdit', $bank->id)->instance()->selectedBalance['own'])->toBe(40000);
 
     app()->forgetInstance('current_company');
 });
@@ -299,7 +298,7 @@ it('requires unique code per company', function () {
     app()->forgetInstance('current_company');
 });
 
-it('links each account code and name to its General Ledger report', function () {
+it('links the selected account to its General Ledger report', function () {
     $company = Company::factory()->create();
     app()->instance('current_company', $company);
 
@@ -307,10 +306,11 @@ it('links each account code and name to its General Ledger report', function () 
     $ledgerUrl = route('reports.general-ledger', ['company' => $company->slug, 'account' => $bank->id]);
 
     Livewire::test('pages::accounts.index', ['company' => $company])
+        ->assertSee($bank->name)
+        ->assertDontSeeHtml('href="'.$ledgerUrl.'"')
+        ->call('openEdit', $bank->id)
         ->assertSeeHtml('data-test="account-ledger-link"')
-        ->assertSeeHtml('href="'.$ledgerUrl.'"')
-        ->assertSeeHtml('>'.$bank->code.'</a>')
-        ->assertSeeHtml('>'.e($bank->name).'</a>');
+        ->assertSeeHtml('href="'.$ledgerUrl.'"');
 });
 
 it('persists the Include in transfers switch', function () {

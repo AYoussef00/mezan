@@ -5,6 +5,7 @@ namespace App\Services\Zatca;
 use App\Enums\ZatcaEnvironment;
 use App\Enums\ZatcaIntegrationStatus;
 use App\Models\Company;
+use App\Models\ZatcaChain;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -24,6 +25,34 @@ final class ZatcaCompanySettings
     ];
 
     public const RESTORE_MARKER = 'restored_requires_onboarding';
+
+    /**
+     * Any one of these, filled, means a device identity exists, complete or
+     * partial. A private key counts too once its CSR is gone (see
+     * identityMaterialPresent()).
+     */
+    private const IDENTITY_MATERIAL_KEYS = [
+        'csid', 'secret_encrypted', 'certificate', 'production_request_id', 'manual_credentials',
+    ];
+
+    /** The EGS identity, unchanged while protected and kept when retired. */
+    private const PROTECTED_KEYS = [
+        'csid', 'secret_encrypted', 'certificate', 'private_key_encrypted', 'egs_serial', 'production_request_id',
+        'manual_credentials', 'csr',
+    ];
+
+    /**
+     * Written only by recordIssuedCredentials(), when ZATCA has just issued
+     * the identity through onboarding: where it was issued, and a fingerprint
+     * of exactly what was stored.
+     */
+    private const ISSUANCE_KEYS = ['credentials_environment', 'credentials_fingerprint'];
+
+    /** Onboarding state cleared when a Production device is retired. */
+    private const ONBOARDING_KEYS = [
+        'csr', 'compliance_csid', 'compliance_secret_encrypted', 'compliance_certificate', 'compliance_request_id',
+        'manual_credentials', 'connected_at',
+    ];
 
     /**
      * Non-secret profile facts a backup or restored copy may carry. Anything
@@ -273,6 +302,26 @@ final class ZatcaCompanySettings
      */
     public function merge(array $state): void
     {
+        $this->write($state);
+    }
+
+    /**
+     * Store credentials ZATCA has just issued through onboarding and stamp
+     * them with the environment they were issued in. The stamp is only kept
+     * when that is still the configured environment.
+     *
+     * @param  array<string, mixed>  $state
+     */
+    public function recordIssuedCredentials(array $state, ZatcaEnvironment $issuedIn): void
+    {
+        $this->write($state, $issuedIn);
+    }
+
+    /**
+     * @param  array<string, mixed>  $state
+     */
+    private function write(array $state, ?ZatcaEnvironment $issuedIn = null): void
+    {
         foreach (array_keys($state) as $key) {
             if (in_array($key, self::REGULATORY_KEYS, true)) {
                 throw new LogicException('The ZATCA regulatory phase is recorded through its own workflow, never in connection settings.');
@@ -281,12 +330,13 @@ final class ZatcaCompanySettings
             if ($key === self::RESTORE_MARKER) {
                 throw new LogicException('The restored-copy onboarding marker is only written by restore and by verified onboarding.');
             }
+
+            if (in_array($key, self::ISSUANCE_KEYS, true)) {
+                throw new LogicException('Where ZATCA credentials were issued is only recorded by onboarding.');
+            }
         }
 
-        $original = (array) data_get($this->all(), self::RESTORE_MARKER.'.identity_fingerprints', []);
-        if ($original !== [] && array_intersect(self::identityFingerprints($state), $original) !== []) {
-            throw new RuntimeException(__('This organization was restored from a backup. It cannot reuse the original organization\'s ZATCA device or certificate; onboard a new device instead.'));
-        }
+        $incoming = self::identityFingerprints($state);
 
         foreach (['private_key', 'secret', 'compliance_secret'] as $plainKey) {
             if (array_key_exists($plainKey, $state) && filled($state[$plainKey])) {
@@ -295,7 +345,217 @@ final class ZatcaCompanySettings
             }
         }
 
-        $this->persist(fn (array $zatca): array => array_merge($zatca, $state));
+        // Every check reads the settings as locked for this write, never the
+        // possibly stale copy this object was built from.
+        $this->persist(function (array $zatca) use ($state, $issuedIn, $incoming): array {
+            $original = (array) data_get($zatca, self::RESTORE_MARKER.'.identity_fingerprints', []);
+            if ($original !== [] && array_intersect($incoming, $original) !== []) {
+                throw new RuntimeException(__('This organization was restored from a backup. It cannot reuse the original organization\'s ZATCA device or certificate; onboard a new device instead.'));
+            }
+
+            $retired = [];
+            foreach ((array) ($zatca['retired_devices'] ?? []) as $device) {
+                $retired = [...$retired, ...array_values(array_intersect_key(self::identityFingerprints((array) $device), array_flip(['csid', 'certificate'])))];
+            }
+            if (array_intersect(array_intersect_key($incoming, array_flip(['csid', 'certificate'])), $retired) !== []) {
+                throw new RuntimeException(__('This ZATCA device was retired. Its credentials cannot be used again; onboard a new device instead.'));
+            }
+
+            if (self::protectsIdentity($zatca)) {
+                self::assertKeepsIdentity($zatca, $state);
+            } elseif (array_key_exists('environment', $state) && $state['environment'] !== ($zatca['environment'] ?? null)
+                && self::identityMaterialPresent($zatca)) {
+                throw new RuntimeException(__('Disconnect the current ZATCA device before switching environments.'));
+            }
+
+            $next = array_merge($zatca, $state);
+
+            $device = self::credentialsFingerprint($zatca);
+            if ($device !== null && self::credentialsFingerprint($next) !== $device) {
+                $this->assertDeviceIdle($zatca);
+            }
+
+            if ($issuedIn !== null) {
+                $stamped = ($next['environment'] ?? null) === $issuedIn->value;
+                $next['credentials_environment'] = $stamped ? $issuedIn->value : null;
+                $next['credentials_fingerprint'] = $stamped ? self::credentialsFingerprint($next) : null;
+            } elseif (! self::identityMaterialPresent($next)) {
+                $next['credentials_environment'] = null;
+                $next['credentials_fingerprint'] = null;
+            }
+
+            return $next;
+        });
+    }
+
+    /**
+     * A complete device identity may only be changed or removed once nothing
+     * depends on it. Runs under the company row lock taken by persist(), so
+     * signing (which takes the same lock first) cannot start in between.
+     *
+     * @param  array<string, mixed>  $zatca  the settings as locked
+     */
+    private function assertDeviceIdle(array $zatca): void
+    {
+        $companyId = (int) $this->company->getKey();
+        $deviceKey = trim((string) ($zatca['egs_serial'] ?? '')) ?: 'manual';
+
+        $chainIds = ZatcaChain::query()
+            ->where('company_id', $companyId)
+            ->where('device_key', $deviceKey)
+            ->lockForUpdate()
+            ->pluck('id')
+            ->all();
+
+        match (ZatcaOutstandingDocuments::problem($companyId, $chainIds)) {
+            ZatcaOutstandingDocuments::IN_FLIGHT => throw new RuntimeException(__('Some documents are still being submitted to ZATCA. Wait until they finish before changing the ZATCA device.')),
+            ZatcaOutstandingDocuments::NEEDS_ATTENTION => throw new RuntimeException(__('Some documents signed by this device need attention. Resolve them before changing the ZATCA device.')),
+            null => null,
+        };
+    }
+
+    /**
+     * A device identity exists that is not positively known to be a
+     * Simulation one, so it may be a Production identity. It is only ever
+     * replaced through ZatcaOnboarding::retireProductionDevice().
+     */
+    public function hasProtectedIdentity(): bool
+    {
+        return self::protectsIdentity($this->all());
+    }
+
+    /**
+     * Fails closed: anything short of a Simulation identity that onboarding
+     * stamped, unchanged since, in the Simulation environment, is protected,
+     * whatever the stored environment says.
+     *
+     * @param  array<string, mixed>  $zatca
+     */
+    public static function protectsIdentity(array $zatca): bool
+    {
+        return self::identityMaterialPresent($zatca) && ! self::simulationIssued($zatca);
+    }
+
+    /**
+     * @param  array<string, mixed>  $zatca
+     */
+    private static function identityMaterialPresent(array $zatca): bool
+    {
+        foreach (self::IDENTITY_MATERIAL_KEYS as $key) {
+            if (filled($zatca[$key] ?? null)) {
+                return true;
+            }
+        }
+
+        // During onboarding the key travels with its CSR; a key without one
+        // is what is left of an identity.
+        return filled($zatca['private_key_encrypted'] ?? null) && blank($zatca['csr'] ?? null);
+    }
+
+    /**
+     * @param  array<string, mixed>  $zatca
+     */
+    private static function simulationIssued(array $zatca): bool
+    {
+        $simulation = ZatcaEnvironment::Simulation->value;
+        $stamp = $zatca['credentials_fingerprint'] ?? null;
+        $current = self::credentialsFingerprint($zatca);
+
+        return ($zatca['environment'] ?? null) === $simulation
+            && ($zatca['credentials_environment'] ?? null) === $simulation
+            && blank($zatca['manual_credentials'] ?? null)
+            && is_string($stamp) && $current !== null
+            && hash_equals($current, $stamp);
+    }
+
+    /**
+     * Fingerprint of the full signing identity (CSID, secret, certificate,
+     * key, device), or null when it is incomplete.
+     */
+    public function deviceIdentity(): ?string
+    {
+        return self::credentialsFingerprint($this->all());
+    }
+
+    /**
+     * Binds the issuance stamp to the exact identity stored with it.
+     *
+     * @param  array<string, mixed>  $zatca
+     */
+    private static function credentialsFingerprint(array $zatca): ?string
+    {
+        $parts = [];
+        foreach (['csid', 'secret_encrypted', 'certificate', 'private_key_encrypted', 'egs_serial'] as $key) {
+            $value = $zatca[$key] ?? null;
+            if (! is_string($value) || trim($value) === '') {
+                if ($key === 'egs_serial') {
+                    continue;
+                }
+
+                return null;
+            }
+            $parts[$key] = hash('sha256', $value);
+        }
+
+        return hash('sha256', (string) json_encode($parts));
+    }
+
+    /**
+     * Move the protected identity into `retired_devices`, stored values
+     * unchanged (secrets stay encrypted), and clear the active connection.
+     * Decided on the settings as locked for the write.
+     *
+     * @param  array<string, mixed>  $meta
+     */
+    public function retireProtectedIdentity(array $meta): void
+    {
+        $this->persist(function (array $zatca) use ($meta): array {
+            if (! self::protectsIdentity($zatca)) {
+                throw new RuntimeException(__('There is no Production device to retire.'));
+            }
+
+            $zatca['retired_devices'] = [
+                ...(array) ($zatca['retired_devices'] ?? []),
+                [
+                    ...$meta,
+                    'environment' => $zatca['environment'] ?? null,
+                    'connected_at' => $zatca['connected_at'] ?? null,
+                    ...array_intersect_key($zatca, array_flip([...self::PROTECTED_KEYS, ...self::ISSUANCE_KEYS])),
+                ],
+            ];
+
+            foreach ([...self::PROTECTED_KEYS, ...self::ISSUANCE_KEYS, ...self::ONBOARDING_KEYS] as $key) {
+                $zatca[$key] = null;
+            }
+            $zatca['compliance_checks'] = [];
+            $zatca['enabled'] = false;
+
+            return $zatca;
+        });
+    }
+
+    /**
+     * @param  array<string, mixed>  $zatca
+     * @param  array<string, mixed>  $state
+     */
+    private static function assertKeepsIdentity(array $zatca, array $state): void
+    {
+        foreach ($state as $key => $value) {
+            $refused = match (true) {
+                $key === 'environment' => $value !== ($zatca['environment'] ?? null),
+                in_array($key, self::PROTECTED_KEYS, true) => $value !== ($zatca[$key] ?? null),
+                default => false,
+            };
+
+            if ($refused) {
+                throw new RuntimeException(__('This organization has a ZATCA device that may be connected to Production. Its device, credentials and environment cannot be changed or removed here; retire the Production device first.'));
+            }
+        }
+    }
+
+    public function isRestoredCopy(): bool
+    {
+        return is_array(data_get($this->all(), self::RESTORE_MARKER));
     }
 
     /**
@@ -307,11 +567,6 @@ final class ZatcaCompanySettings
      * exactly the credentials now stored, none of which may be the original
      * organization's.
      */
-    public function isRestoredCopy(): bool
-    {
-        return is_array(data_get($this->all(), self::RESTORE_MARKER));
-    }
-
     public function requiresFreshOnboarding(): bool
     {
         $marker = data_get($this->all(), self::RESTORE_MARKER);
@@ -454,13 +709,16 @@ final class ZatcaCompanySettings
     private function persist(callable $mutate): void
     {
         // Re-read under a row lock so a stale in-memory company cannot
-        // overwrite settings another request saved in the meantime.
+        // overwrite settings another request saved in the meantime. Written
+        // with a query: model saves never write the ZATCA subtree (see
+        // Company::performUpdate()).
         $settings = DB::transaction(function () use ($mutate) {
-            $locked = Company::query()->whereKey($this->company->getKey())->lockForUpdate()->first();
-            $settings = ($locked ?? $this->company)->settings ?? [];
+            $locked = Company::withTrashed()->whereKey($this->company->getKey())->lockForUpdate()->first(['id', 'settings'])
+                ?? throw new LogicException('ZATCA settings can only be written for a saved company.');
+            $settings = (array) ($locked->settings ?? []);
             $settings['zatca'] = $mutate((array) ($settings['zatca'] ?? []));
 
-            ($locked ?? $this->company)->forceFill(['settings' => $settings])->save();
+            Company::withTrashed()->whereKey($locked->getKey())->update(['settings' => json_encode($settings, JSON_THROW_ON_ERROR)]);
 
             return $settings;
         });

@@ -28,6 +28,7 @@ use Carbon\CarbonInterface;
 use Database\Factories\CompanyFactory;
 use DomainException;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -36,6 +37,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\App;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -203,6 +205,35 @@ class Company extends Model
             if ($company->isDirty('currency_code')) {
                 self::assertSupportedHomeCurrency((string) $company->currency_code);
             }
+        });
+    }
+
+    /**
+     * A model save never writes `settings.zatca`. That subtree belongs to
+     * ZatcaCompanySettings, which writes it with a query under a row lock.
+     * Every other settings save carries the stored subtree forward, read
+     * under the same lock, so a stale in-memory company can neither revert,
+     * erase nor resurrect a ZATCA identity.
+     */
+    protected function performUpdate(Builder $query)
+    {
+        if (! $this->isDirty('settings')) {
+            return parent::performUpdate($query);
+        }
+
+        return DB::transaction(function () use ($query) {
+            $stored = (array) (static::withTrashed()->whereKey($this->getKey())->lockForUpdate()->first(['id', 'settings'])?->settings ?? []);
+            $settings = (array) ($this->settings ?? []);
+
+            if (array_key_exists('zatca', $stored)) {
+                $settings['zatca'] = $stored['zatca'];
+            } else {
+                unset($settings['zatca']);
+            }
+
+            $this->setAttribute('settings', $settings);
+
+            return parent::performUpdate($query);
         });
     }
 

@@ -11,12 +11,13 @@ use App\Exceptions\Posting\PeriodLockedException;
 use App\Livewire\Concerns\HoldsEditLock;
 use App\Models\Account;
 use App\Models\Company;
-use App\Models\GridPreference;
+use App\Models\CostCenter;
 use App\Models\TaxCode;
 use App\Rules\MoneyString;
 use App\Rules\ValidAccountParent;
 use App\Services\Migration\Importers\ChartOfAccountsImporter;
 use App\Services\Reporting\ReportCalculator;
+use App\Support\Accounting\TreeCode;
 use App\Support\Gifi\GifiCatalog;
 use App\Support\Money;
 use Flux\Flux;
@@ -34,8 +35,30 @@ new #[Title('Chart of Accounts')] class extends Component {
     use HoldsEditLock;
     use WithFileUploads;
 
-    /** Toggleable grid columns, in display order. Code + Name are always shown. */
-    private const GRID_COLUMNS = ['subtype', 'description', 'gifi', 'currency', 'balance', 'id'];
+    /** The subtype a new account of each type starts as. */
+    private const DEFAULT_SUBTYPES = [
+        'asset' => AccountSubtype::CurrentAsset,
+        'liability' => AccountSubtype::CurrentLiability,
+        'equity' => AccountSubtype::Equity,
+        'income' => AccountSubtype::Income,
+        'expense' => AccountSubtype::Expense,
+    ];
+
+    /** The first digit of a top-level account code, by type. */
+    private const ROOT_CODE_SEEDS = [
+        'asset' => '1',
+        'liability' => '2',
+        'equity' => '3',
+        'income' => '4',
+        'expense' => '5',
+    ];
+
+    /** SaveAccount error keys → the form fields they belong to. */
+    private const SAVE_ERROR_FIELDS = [
+        'is_group' => 'form_is_group',
+        'default_cost_center_id' => 'form_default_cost_center_id',
+        'parent_id' => 'form_parent_id',
+    ];
 
     public Company $company;
 
@@ -44,15 +67,32 @@ new #[Title('Chart of Accounts')] class extends Component {
 
     public bool $showInactive = false;
 
+    /** The account selected in the tree and loaded in the form; null while the form holds a new account. */
     public ?int $editingId = null;
+
+    /** The account-type branch last picked in the tree; a new top-level account starts in it. */
+    public ?string $selectedType = null;
 
     public string $form_code = '';
 
+    /** The code the form suggested; it follows the parent and type until the user types their own. */
+    public string $suggestedCode = '';
+
     public string $form_name = '';
+
+    public string $form_type = '';
 
     public string $form_subtype = '';
 
     public ?int $form_parent_id = null;
+
+    public bool $form_is_group = false;
+
+    public bool $form_requires_cost_center = false;
+
+    public ?int $form_default_cost_center_id = null;
+
+    public bool $form_is_frozen = false;
 
     public string $form_description = '';
 
@@ -73,9 +113,6 @@ new #[Title('Chart of Accounts')] class extends Component {
     public string $form_opening_balance = '';
 
     public string $form_opening_balance_as_of = '';
-
-    /** @var array<int, string> */
-    public array $visibleColumns = ['subtype', 'balance'];
 
     /** Locked: only openMerge() sets it, after checking the record is this organization's. */
     #[Locked]
@@ -100,47 +137,72 @@ new #[Title('Chart of Accounts')] class extends Component {
     public function mount(Company $company): void
     {
         $this->company = $company;
-
-        // Restore this user's saved column choices (per user + company); no
-        // row means the defaults apply. Unknown values are dropped so a stale
-        // row can never render a column the page no longer offers.
-        $saved = auth()->id()
-            ? GridPreference::withoutGlobalScopes()
-                ->where('company_id', $company->id)
-                ->where('user_id', auth()->id())
-                ->where('grid_key', 'chart_of_accounts')
-                ->value('visible_columns')
-            : null;
-
-        if (is_array($saved)) {
-            $this->visibleColumns = array_values(array_intersect(self::GRID_COLUMNS, $saved));
-        }
+        $this->form_opening_balance_as_of = $company->currentDateTime()->toDateString();
     }
 
-    public function updatedVisibleColumns(): void
-    {
-        $this->visibleColumns = array_values(array_intersect(self::GRID_COLUMNS, $this->visibleColumns));
-
-        if (auth()->id() === null) {
-            return;
-        }
-
-        GridPreference::withoutGlobalScopes()->updateOrCreate([
-            'company_id' => $this->company->id,
-            'user_id' => auth()->id(),
-            'grid_key' => 'chart_of_accounts',
-        ], [
-            'visible_columns' => $this->visibleColumns,
-        ]);
-    }
-
+    /**
+     * A blank form for a new account, with nothing pre-filled.
+     */
     public function openCreate(): void
     {
         $this->releaseEditLock();
         $this->resetForm();
         $this->editingId = null;
         $this->form_opening_balance_as_of = $this->company->currentDateTime()->toDateString();
-        Flux::modal('account-form')->show();
+    }
+
+    /**
+     * "New" in the toolbar: a sub-account of the selected main account, a
+     * sibling of the selected sub-account, or a top-level account in the
+     * selected type branch — with its type and next code already filled in.
+     */
+    public function addNew(): void
+    {
+        $selected = $this->editingId !== null ? Account::find($this->editingId) : null;
+        $type = AccountType::tryFrom((string) $this->selectedType);
+
+        if ($selected !== null) {
+            $parent = ($selected->is_group || $selected->children()->exists()) ? $selected : $selected->parent;
+            $this->startNew($parent, $parent?->subtype ?? $selected->subtype);
+
+            return;
+        }
+
+        $this->startNew(null, $type !== null ? self::DEFAULT_SUBTYPES[$type->value] : null);
+    }
+
+    /**
+     * "Add sub-account" on a main account.
+     */
+    public function addChild(int $parentId): void
+    {
+        $parent = Account::findOrFail($parentId);
+
+        $this->startNew($parent, $parent->subtype);
+    }
+
+    private function startNew(?Account $parent, ?AccountSubtype $subtype): void
+    {
+        $this->openCreate();
+
+        if ($subtype === null) {
+            return;
+        }
+
+        $this->form_parent_id = $parent?->id;
+        $this->form_subtype = $subtype->value;
+        $this->form_type = $subtype->type()->value;
+        $this->selectedType = $this->form_type;
+        $this->suggestedCode = $this->form_code = $this->nextCode($parent, $subtype->type());
+    }
+
+    public function selectType(string $type): void
+    {
+        $type = AccountType::tryFrom($type);
+        abort_if($type === null, 404);
+
+        $this->openCreate();
+        $this->selectedType = $type->value;
     }
 
     public function openEdit(int $id): void
@@ -151,11 +213,24 @@ new #[Title('Chart of Accounts')] class extends Component {
             return;
         }
 
+        $this->loadAccount($account);
+    }
+
+    private function loadAccount(Account $account): void
+    {
+        $this->resetErrorBag();
         $this->editingId = $account->id;
+        $this->selectedType = $account->type->value;
         $this->form_code = $account->code;
+        $this->suggestedCode = '';
         $this->form_name = $account->name;
+        $this->form_type = $account->type->value;
         $this->form_subtype = $account->subtype->value;
         $this->form_parent_id = $account->parent_id;
+        $this->form_is_group = (bool) $account->is_group;
+        $this->form_requires_cost_center = (bool) $account->requires_cost_center;
+        $this->form_default_cost_center_id = $account->default_cost_center_id;
+        $this->form_is_frozen = (bool) $account->is_frozen;
         $this->form_description = $account->description ?? '';
         $this->form_cash_flow_activity = $account->cash_flow_activity?->value;
         $this->form_gifi_code = $account->gifi_code;
@@ -166,14 +241,26 @@ new #[Title('Chart of Accounts')] class extends Component {
         $this->form_use_for_expenses = (bool) $account->use_for_expenses;
         $this->form_opening_balance = '';
         $this->form_opening_balance_as_of = '';
+    }
 
-        Flux::modal('account-form')->show();
+    public function updatedFormType(): void
+    {
+        $type = AccountType::tryFrom($this->form_type);
+
+        if ($type === null || AccountSubtype::tryFrom($this->form_subtype)?->type() === $type) {
+            return;
+        }
+
+        $this->form_subtype = self::DEFAULT_SUBTYPES[$type->value]->value;
+        $this->updatedFormSubtype();
     }
 
     public function updatedFormSubtype(): void
     {
         // A parent must match the (new) account type; drop a now-mismatched parent.
         $type = AccountSubtype::tryFrom($this->form_subtype)?->type();
+        $this->form_type = $type?->value ?? '';
+
         if ($this->form_parent_id !== null && $type !== null) {
             $parentType = Account::find($this->form_parent_id)?->type;
             if ($parentType !== $type) {
@@ -190,6 +277,55 @@ new #[Title('Chart of Accounts')] class extends Component {
         if (! in_array($type, [AccountType::Income, AccountType::Expense], true)) {
             $this->form_default_tax_code_id = null;
         }
+
+        $this->refreshSuggestedCode();
+    }
+
+    public function updatedFormParentId(): void
+    {
+        $this->refreshSuggestedCode();
+    }
+
+    public function updatedFormIsGroup(): void
+    {
+        // A main account only rolls up its sub-accounts, so it takes no cost center.
+        if ($this->form_is_group) {
+            $this->form_requires_cost_center = false;
+            $this->form_default_cost_center_id = null;
+        }
+    }
+
+    /**
+     * While a new account still shows the suggested code, keep it in step
+     * with the chosen parent and type.
+     */
+    private function refreshSuggestedCode(): void
+    {
+        $type = AccountType::tryFrom($this->form_type);
+
+        if ($this->editingId !== null || $type === null || $this->form_code !== $this->suggestedCode) {
+            return;
+        }
+
+        $parent = $this->form_parent_id !== null ? Account::find($this->form_parent_id) : null;
+        $this->suggestedCode = $this->form_code = $this->nextCode($parent, $type);
+    }
+
+    private function nextCode(?Account $parent, AccountType $type): string
+    {
+        $siblings = Account::withTrashed()
+            ->where('parent_id', $parent?->id)
+            ->when($parent === null, fn ($q) => $q->where('type', $type->value))
+            ->pluck('code')
+            ->map(fn ($code) => (string) $code)
+            ->all();
+
+        return TreeCode::next(
+            $parent?->code,
+            $siblings,
+            fn (string $code) => Account::withTrashed()->where('code', $code)->exists(),
+            self::ROOT_CODE_SEEDS[$type->value],
+        );
     }
 
     public function save(): void
@@ -219,6 +355,14 @@ new #[Title('Chart of Accounts')] class extends Component {
                 Rule::exists('accounts', 'id')->where('company_id', $this->company->id),
                 new ValidAccountParent($this->company->id, $this->form_subtype, $this->editingId),
             ],
+            'form_is_group' => ['boolean'],
+            'form_requires_cost_center' => ['boolean'],
+            'form_default_cost_center_id' => [
+                'nullable', 'integer',
+                Rule::exists('cost_centers', 'id')->where('company_id', $this->company->id)->whereNull('deleted_at'),
+                Rule::requiredIf(fn () => $this->form_requires_cost_center && ! $this->form_is_group),
+            ],
+            'form_is_frozen' => ['boolean'],
             'form_description' => ['nullable', 'string'],
             'form_cash_flow_activity' => ['nullable', Rule::enum(CashFlowActivity::class)],
             'form_gifi_code' => ['nullable', Rule::in(GifiCatalog::codes())],
@@ -239,6 +383,8 @@ new #[Title('Chart of Accounts')] class extends Component {
                 },
             ],
             'form_opening_balance_as_of' => ['nullable', 'date', 'required_with:form_opening_balance'],
+        ], [
+            'form_default_cost_center_id.required' => __('Choose a default cost center for an account that requires one.'),
         ]);
 
         // Opening balance only applies on create, for eligible balance-sheet
@@ -250,12 +396,16 @@ new #[Title('Chart of Accounts')] class extends Component {
         try {
             // One transaction: if the opening-balance post is rejected (locked
             // period, missing OBE account), the account creation rolls back too.
-            DB::transaction(function () use ($validated, $editing, $openingCents): void {
+            $account = DB::transaction(function () use ($validated, $editing, $openingCents): Account {
                 $account = app(SaveAccount::class)->handle([
                     'code' => $validated['form_code'],
                     'name' => $validated['form_name'],
                     'subtype' => $validated['form_subtype'],
                     'parent_id' => $validated['form_parent_id'] ?: null,
+                    'is_group' => $validated['form_is_group'],
+                    'requires_cost_center' => $validated['form_requires_cost_center'],
+                    'default_cost_center_id' => $validated['form_default_cost_center_id'] ?: null,
+                    'is_frozen' => $validated['form_is_frozen'],
                     'description' => $validated['form_description'] ?: null,
                     'cash_flow_activity' => $validated['form_cash_flow_activity'] ?: null,
                     // The default tax code only applies to Income / Expense accounts.
@@ -276,22 +426,63 @@ new #[Title('Chart of Accounts')] class extends Component {
                         $validated['form_opening_balance_as_of'],
                     );
                 }
+
+                return $account;
             });
         } catch (PeriodLockedException $e) {
             $this->addError('form_opening_balance_as_of', $e->clientSafeMessage());
 
             return;
         } catch (ValidationException $e) {
-            $this->addError('form_opening_balance', collect($e->errors())->flatten()->first());
+            foreach ($e->errors() as $key => $messages) {
+                $this->addError(self::SAVE_ERROR_FIELDS[$key] ?? 'form_opening_balance', $messages[0] ?? '');
+            }
 
             return;
         }
 
         $this->completeEditLockSave();
-        Flux::modal('account-form')->close();
-        $this->resetForm();
+        $this->loadAccount($account->fresh());
+        $this->forgetTree();
 
         Flux::toast(variant: 'success', text: __('Account saved.'));
+    }
+
+    /**
+     * Delete the selected account. Only an account with no transactions and no
+     * sub-accounts can go; anything else is deactivated or frozen instead.
+     */
+    public function deleteAccount(): void
+    {
+        if ($this->editingId === null) {
+            return;
+        }
+
+        $account = Account::findOrFail($this->editingId);
+        abort_unless($account->company_id === $this->company->id, 403);
+
+        $refusal = match (true) {
+            $account->is_system => __('System accounts cannot be deleted.'),
+            $account->children()->exists() => __('Delete or move its sub-accounts first.'),
+            $account->journalLines()->exists() => __('This account has transactions; deactivate or freeze it instead.'),
+            default => null,
+        };
+
+        if ($refusal !== null) {
+            Flux::toast(variant: 'danger', text: $refusal);
+
+            return;
+        }
+
+        if (! $this->guardEditLockedWrite($account, fn () => $account->delete())) {
+            return;
+        }
+
+        $this->openCreate();
+        $this->selectedType = $account->type->value;
+        $this->forgetTree();
+
+        Flux::toast(variant: 'success', text: __('Account deleted.'));
     }
 
     public function openImport(): void
@@ -347,6 +538,7 @@ new #[Title('Chart of Accounts')] class extends Component {
 
         Flux::modal('account-import')->close();
         $this->resetImport();
+        $this->forgetTree();
 
         Flux::toast(variant: 'success', text: trans_choice('{0}No new accounts to import.|{1}:count account imported.|[2,*]:count accounts imported.', $result->summary['created'] ?? 0, ['count' => $result->summary['created'] ?? 0]));
     }
@@ -381,6 +573,12 @@ new #[Title('Chart of Accounts')] class extends Component {
         if (! $this->guardEditLockedWrite($account, fn () => $account->update(['is_active' => ! $account->is_active]))) {
             return;
         }
+
+        if ($this->editingId === $account->id) {
+            $this->form_is_active = $account->is_active;
+        }
+
+        $this->forgetTree();
 
         Flux::toast(variant: 'success', text: $account->is_active ? __('Account activated.') : __('Account deactivated.'));
     }
@@ -428,7 +626,12 @@ new #[Title('Chart of Accounts')] class extends Component {
 
         Flux::modal('account-merge')->close();
         $this->reset(['mergingId', 'mergeTargetId', 'mergeConfirmed']);
-        unset($this->grouped, $this->balances, $this->treeRows, $this->rollups);
+
+        if ($this->editingId === $loser->id) {
+            $this->openCreate();
+        }
+
+        $this->forgetTree();
 
         Flux::toast(variant: 'success', text: __('Accounts merged.'));
     }
@@ -530,132 +733,152 @@ new #[Title('Chart of Accounts')] class extends Component {
         return $ids;
     }
 
+    private function forgetTree(): void
+    {
+        unset($this->tree, $this->openIds, $this->selectedAccount, $this->selectedBalance, $this->parentOptions);
+    }
+
     /**
-     * @return \Illuminate\Support\Collection<string, \Illuminate\Support\Collection<int, Account>>
+     * The chart as a tree under one root per account type. Accounts whose
+     * parent is hidden (inactive) surface at the top of their type. While
+     * searching, only matches and the main accounts above them are kept.
+     *
+     * @return list<array{type: string, label: string, children: list<array<string, mixed>>}>
      */
     #[Computed]
-    public function grouped()
+    public function tree(): array
     {
         $accounts = Account::query()
-            ->when($this->search !== '', fn ($q) => $q->where(function ($q) {
-                $q->where('name', 'like', '%'.$this->search.'%')
-                    ->orWhere('code', 'like', '%'.$this->search.'%');
-            }))
             ->when(! $this->showInactive, fn ($q) => $q->where('is_active', true))
             ->orderBy('code')
-            ->get();
+            ->get(['id', 'parent_id', 'code', 'name', 'type', 'is_group', 'is_active', 'is_frozen']);
 
-        return $accounts->groupBy(fn (Account $a) => $a->type->label());
-    }
+        $byId = $accounts->keyBy('id');
+        $byParent = $accounts->groupBy(
+            fn (Account $a) => ($a->parent_id !== null && $byId->has($a->parent_id)) ? $a->parent_id : 'type:'.$a->type->value
+        );
 
-    /**
-     * Rows to render per type group: the group's accounts flattened as a
-     * parent → child tree. Roots are accounts whose parent is null or not in
-     * the fetched set (e.g. filtered out as inactive); children sit directly
-     * beneath their parent, sorted by code, with `depth` for indenting. While
-     * a search is active the list renders flat so matches surface wherever
-     * they live in the hierarchy.
-     *
-     * @return \Illuminate\Support\Collection<string, array<int, array{account: Account, depth: int}>>
-     */
-    #[Computed]
-    public function treeRows()
-    {
-        return $this->grouped->map(function ($accounts) {
-            if ($this->search !== '') {
-                return $accounts
-                    ->map(fn (Account $a) => ['account' => $a, 'depth' => 0])
-                    ->values()
-                    ->all();
-            }
+        $visible = null;
+        $needle = mb_strtolower(trim($this->search));
 
-            // Parents are constrained to the same account type, so the fetched
-            // group is the full candidate set for each account's parent.
-            $ids = $accounts->pluck('id')->flip()->all();
+        if ($needle !== '') {
+            $visible = [];
 
-            $byParent = $accounts->groupBy(
-                fn (Account $a) => ($a->parent_id !== null && isset($ids[$a->parent_id])) ? $a->parent_id : 0
-            );
+            foreach ($accounts as $account) {
+                $matches = str_contains(mb_strtolower((string) $account->code), $needle)
+                    || str_contains(mb_strtolower($account->name), $needle)
+                    || str_contains(mb_strtolower($account->displayName()), $needle);
 
-            $rows = [];
-            $walk = function (int $parentId, int $depth) use (&$walk, $byParent, &$rows): void {
-                foreach ($byParent->get($parentId, collect())->sortBy('code') as $account) {
-                    $rows[] = ['account' => $account, 'depth' => $depth];
-                    $walk($account->id, $depth + 1);
+                for ($node = $matches ? $account : null; $node !== null && ! isset($visible[$node->id]); $node = $byId->get($node->parent_id)) {
+                    $visible[$node->id] = true;
                 }
-            };
-            $walk(0, 0);
-
-            return $rows;
-        });
-    }
-
-    /**
-     * Roll-up balances (own balance + all visible descendants) in cents, keyed
-     * by account id — only for accounts that have at least one visible child,
-     * so presence doubles as the "has visible children" flag. A pure array
-     * walk over the already-computed $this->balances map; no extra
-     * ReportCalculator work.
-     *
-     * @return array<int, int>
-     */
-    #[Computed]
-    public function rollups(): array
-    {
-        if ($this->search !== '') {
-            return [];
-        }
-
-        $accounts = $this->grouped->flatten();
-        $ids = $accounts->pluck('id')->flip()->all();
-
-        /** @var array<int, array<int, int>> $children */
-        $children = [];
-
-        foreach ($accounts as $account) {
-            if ($account->parent_id !== null && isset($ids[$account->parent_id])) {
-                $children[$account->parent_id][] = (int) $account->id;
             }
         }
 
-        $sum = function (int $id) use (&$sum, $children): int {
-            $total = $this->balances[$id] ?? 0;
-
-            foreach ($children[$id] ?? [] as $childId) {
-                $total += $sum($childId);
-            }
-
-            return $total;
+        $build = function (int|string $key) use (&$build, $byParent, $visible): array {
+            return $byParent->get($key, collect())
+                ->filter(fn (Account $a) => $visible === null || isset($visible[$a->id]))
+                ->map(function (Account $a) use ($build, $byParent) {
+                    return [
+                        'id' => $a->id,
+                        'code' => (string) $a->code,
+                        'name' => $a->displayName(),
+                        'group' => $a->is_group || $byParent->has($a->id),
+                        'inactive' => ! $a->is_active,
+                        'frozen' => (bool) $a->is_frozen,
+                        'children' => $build($a->id),
+                    ];
+                })
+                ->values()
+                ->all();
         };
 
-        $rollups = [];
-
-        foreach (array_keys($children) as $parentId) {
-            $rollups[$parentId] = $sum($parentId);
-        }
-
-        return $rollups;
+        return collect(AccountType::cases())
+            ->map(fn (AccountType $type) => [
+                'type' => $type->value,
+                'label' => $this->typeHeading($type),
+                'children' => $build('type:'.$type->value),
+            ])
+            ->filter(fn (array $root) => $visible === null || $root['children'] !== [])
+            ->values()
+            ->all();
     }
 
     /**
-     * Fiscal-aware balance for display, keyed by account id. Balance-sheet
-     * accounts carry forward cumulatively; income and expense accounts show
-     * only the current fiscal year's activity (start of fiscal year → today).
+     * Ids of the branches that start expanded: everything while searching,
+     * otherwise the path down to the selected account.
      *
-     * @return array<int, int>
+     * @return array<int, true>
      */
     #[Computed]
-    public function balances(): array
+    public function openIds(): array
     {
+        if (trim($this->search) !== '') {
+            return Account::query()->pluck('id')->mapWithKeys(fn ($id) => [(int) $id => true])->all();
+        }
+
+        $open = [];
+        $id = $this->editingId !== null ? Account::query()->whereKey($this->editingId)->value('parent_id') : null;
+
+        while ($id !== null && ! isset($open[$id])) {
+            $open[(int) $id] = true;
+            $id = Account::query()->whereKey($id)->value('parent_id');
+        }
+
+        return $open;
+    }
+
+    public function typeHeading(AccountType $type): string
+    {
+        return match ($type) {
+            AccountType::Asset => __('Assets'),
+            AccountType::Liability => __('Liabilities'),
+            AccountType::Equity => __('Equity'),
+            AccountType::Income => __('Income'),
+            AccountType::Expense => __('Expenses'),
+        };
+    }
+
+    #[Computed]
+    public function selectedAccount(): ?Account
+    {
+        return $this->editingId !== null
+            ? Account::query()->with(['parent', 'defaultCostCenter'])->withCount('children')->find($this->editingId)
+            : null;
+    }
+
+    /**
+     * The selected account's balance and, for a main account, the total
+     * including every sub-account. Balance-sheet accounts carry forward
+     * cumulatively; income and expense accounts show only the current fiscal
+     * year's activity.
+     *
+     * @return array{own: int, total: ?int}|null
+     */
+    #[Computed]
+    public function selectedBalance(): ?array
+    {
+        $account = $this->selectedAccount;
+
+        if ($account === null) {
+            return null;
+        }
+
         $calculator = app(ReportCalculator::class);
         $asOf = $this->company->currentDateTime();
+        $own = $calculator->reportingBalanceAsOf($this->company, $account, $asOf);
+        $descendants = $this->descendantIds($account->id);
 
-        return $this->grouped
-            ->flatten()
-            ->mapWithKeys(fn (Account $account) => [
-                $account->id => $calculator->reportingBalanceAsOf($this->company, $account, $asOf),
-            ])
-            ->all();
+        if ($descendants === []) {
+            return ['own' => $own, 'total' => null];
+        }
+
+        $total = $own + Account::query()
+            ->whereIn('id', $descendants)
+            ->get()
+            ->sum(fn (Account $a) => $calculator->reportingBalanceAsOf($this->company, $a, $asOf));
+
+        return ['own' => $own, 'total' => $total];
     }
 
     /**
@@ -674,6 +897,22 @@ new #[Title('Chart of Accounts')] class extends Component {
             ->orderBy('code')
             ->get(['id', 'code', 'name'])
             ->map(fn (Account $a) => ['value' => $a->id, 'label' => "{$a->code} — {$a->displayName()}"]);
+    }
+
+    /**
+     * Active non-group cost centers, plus the one already on the account.
+     *
+     * @return \Illuminate\Support\Collection<int, CostCenter>
+     */
+    #[Computed]
+    public function costCenterOptions()
+    {
+        return CostCenter::query()
+            ->where(fn ($q) => $q
+                ->where(fn ($q) => $q->where('is_active', true)->where('is_group', false))
+                ->when($this->form_default_cost_center_id, fn ($q, $id) => $q->orWhere('id', $id)))
+            ->orderBy('code')
+            ->get(['id', 'code', 'name']);
     }
 
     /**
@@ -759,12 +998,13 @@ new #[Title('Chart of Accounts')] class extends Component {
      * Opening-balance capture only applies when creating a balance-sheet
      * account whose balance isn't owned by a sub-ledger. The excluded
      * control subtypes mirror TrialBalanceImporter::BLOCKED_SUBTYPES — AR,
-     * AP and Inventory balances must come from their sub-ledgers.
+     * AP and Inventory balances must come from their sub-ledgers. A main
+     * account takes no postings, so no opening balance either.
      */
     #[Computed]
     public function openingBalanceEligible(): bool
     {
-        if ($this->editingId !== null) {
+        if ($this->editingId !== null || $this->form_is_group) {
             return false;
         }
 
@@ -819,6 +1059,25 @@ new #[Title('Chart of Accounts')] class extends Component {
     }
 
     /**
+     * Whether the "main account" box can change: a system account or one with
+     * transactions can't become a main account, and one with sub-accounts must
+     * stay one.
+     */
+    #[Computed]
+    public function groupLocked(): bool
+    {
+        $account = $this->selectedAccount;
+
+        if ($account === null) {
+            return false;
+        }
+
+        return $account->is_group
+            ? $account->children_count > 0
+            : ($account->is_system || $this->subtypeLocked);
+    }
+
+    /**
      * Soft warning when the entered name matches another active account
      * (case-insensitive). Informational only — duplicates remain saveable.
      */
@@ -841,17 +1100,21 @@ new #[Title('Chart of Accounts')] class extends Component {
     }
 
     /**
+     * The subtypes of the chosen account type (all of them until a type is picked).
+     *
      * @return array<int, array{value: string, label: string}>
      */
     #[Computed]
     public function subtypeOptions(): array
     {
+        $type = AccountType::tryFrom($this->form_type);
+
         return collect(AccountSubtype::cases())
-            ->groupBy(fn (AccountSubtype $s) => $s->type()->label())
-            ->flatMap(fn ($subtypes, $type) => $subtypes->map(fn (AccountSubtype $s) => [
+            ->filter(fn (AccountSubtype $s) => $type === null || $s->type() === $type)
+            ->map(fn (AccountSubtype $s) => [
                 'value' => $s->value,
-                'label' => "{$type}: {$s->label()}",
-            ]))
+                'label' => $type === null ? "{$s->type()->label()}: {$s->label()}" : $s->label(),
+            ])
             ->values()
             ->all();
     }
@@ -888,9 +1151,12 @@ new #[Title('Chart of Accounts')] class extends Component {
 
     private function resetForm(): void
     {
+        $this->resetErrorBag();
         $this->reset([
-            'form_code', 'form_name', 'form_subtype',
-            'form_parent_id', 'form_description', 'form_cash_flow_activity',
+            'form_code', 'suggestedCode', 'form_name', 'form_type', 'form_subtype',
+            'form_parent_id', 'form_is_group', 'form_requires_cost_center',
+            'form_default_cost_center_id', 'form_is_frozen',
+            'form_description', 'form_cash_flow_activity',
             'form_gifi_code', 'form_default_tax_code_id', 'form_currency_code',
             'form_is_active', 'form_use_in_transfers', 'form_use_for_expenses', 'editingId',
             'form_opening_balance', 'form_opening_balance_as_of',
@@ -899,343 +1165,354 @@ new #[Title('Chart of Accounts')] class extends Component {
     }
 }; ?>
 
+@php
+    $selected = $this->selectedAccount;
+    $ledgerUrl = $selected ? route('reports.general-ledger', ['company' => $company->slug, 'account' => $selected->id]) : null;
+    $treeKey = trim($search) !== '' ? 'q'.crc32($search.($showInactive ? '1' : '0')) : 't'.($showInactive ? '1' : '0');
+@endphp
+
 <section class="w-full">
-    <div class="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+    <div class="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div>
             <flux:heading size="xl" level="1">{{ __('Chart of Accounts') }}</flux:heading>
-            <flux:subheading>{{ __('Every transaction posts to these accounts.') }}</flux:subheading>
+            <flux:subheading>{{ __('Pick an account in the tree to view or edit it. New adds a sub-account under the selected main account, with its code filled in.') }}</flux:subheading>
         </div>
 
-        <div class="flex items-center gap-2">
-            <flux:button icon="arrow-up-tray" wire:click="openImport" data-test="import-accounts-button">
-                {{ __('Import') }}
+        <div class="flex flex-wrap items-center gap-2">
+            <flux:button variant="primary" icon="plus" wire:click="addNew" data-test="new-account-button">
+                {{ __('New') }}
             </flux:button>
-            <flux:button variant="primary" icon="plus" wire:click="openCreate" data-test="new-account-button">
-                {{ __('New account') }}
+            <flux:button icon="check" type="submit" form="account-form" data-test="account-toolbar-save">
+                {{ __('Save') }}
             </flux:button>
+            <flux:button
+                icon="trash"
+                variant="danger"
+                wire:click="deleteAccount"
+                wire:confirm="{{ __('Delete this account? This cannot be undone.') }}"
+                :disabled="$selected === null"
+                data-test="account-delete-button"
+            >
+                {{ __('Delete') }}
+            </flux:button>
+            <flux:button icon="eye" :href="$ledgerUrl" wire:navigate :disabled="$ledgerUrl === null" data-test="account-ledger-link">
+                {{ __('View ledger') }}
+            </flux:button>
+
+            <flux:dropdown align="end">
+                <flux:button icon="ellipsis-horizontal" icon:trailing="chevron-down">{{ __('More') }}</flux:button>
+                <flux:menu>
+                    <flux:menu.item icon="arrow-up-tray" wire:click="openImport" data-test="import-accounts-button">{{ __('Import') }}</flux:menu.item>
+                    <flux:menu.item icon="squares-2x2" :href="route('accounts.cost-centers', ['company' => $company->slug])" wire:navigate>{{ __('Cost centers') }}</flux:menu.item>
+                    @if ($selected && ! $selected->is_system)
+                        <flux:menu.separator />
+                        <flux:menu.item icon="{{ $selected->is_active ? 'eye-slash' : 'eye' }}" wire:click="toggleActive({{ $selected->id }})">
+                            {{ $selected->is_active ? __('Deactivate') : __('Activate') }}
+                        </flux:menu.item>
+                        <flux:menu.item icon="arrows-pointing-in" wire:click="openMerge({{ $selected->id }})" data-test="merge-account-button">
+                            {{ __('Merge…') }}
+                        </flux:menu.item>
+                    @endif
+                </flux:menu>
+            </flux:dropdown>
         </div>
     </div>
 
-    <div class="mb-4 flex items-center gap-4">
-        <flux:input wire:model.live.debounce.300ms="search" placeholder="{{ __('Search code or name…') }}" icon="magnifying-glass" class="max-w-md" data-test="accounts-search" />
-        <flux:switch wire:model.live="showInactive" :label="__('Show inactive')" />
+    <div class="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+        {{-- The tree --}}
+        <div class="flex min-h-[28rem] flex-col rounded-lg border border-border bg-white p-3 dark:bg-zinc-900">
+            <div class="mb-3 flex items-center gap-2">
+                <flux:input wire:model.live.debounce.300ms="search" placeholder="{{ __('Search code or name…') }}" icon="magnifying-glass" size="sm" class="flex-1" data-test="accounts-search" />
+                <flux:switch wire:model.live="showInactive" :label="__('Show inactive')" />
+            </div>
 
-        <flux:dropdown align="end" class="ms-auto">
-            <flux:button variant="ghost" size="sm" icon="adjustments-horizontal" icon:trailing="chevron-down" data-test="accounts-columns-button">{{ __('Columns') }}</flux:button>
-            <flux:menu>
-                <flux:menu.checkbox.group wire:model.live="visibleColumns">
-                    <flux:menu.checkbox value="subtype" keep-open data-test="accounts-column-subtype">{{ __('Subtype') }}</flux:menu.checkbox>
-                    <flux:menu.checkbox value="description" keep-open data-test="accounts-column-description">{{ __('Description') }}</flux:menu.checkbox>
-                    @if ($company->mapsGifiCodes())
-                        <flux:menu.checkbox value="gifi" keep-open data-test="accounts-column-gifi">{{ __('GIFI') }}</flux:menu.checkbox>
-                    @endif
-                    @if ($company->isMulticurrencyEnabled())
-                        <flux:menu.checkbox value="currency" keep-open data-test="accounts-column-currency">{{ __('Currency') }}</flux:menu.checkbox>
-                    @endif
-                    <flux:menu.checkbox value="balance" keep-open data-test="accounts-column-balance">{{ __('Balance') }}</flux:menu.checkbox>
-                    {{-- Off by default: only useful when wiring up /api/v1, where
-                         `account_id` is this numeric id (see docs/api-v1.md). --}}
-                    <flux:menu.checkbox value="id" keep-open data-test="accounts-column-id">{{ __('Account ID (API)') }}</flux:menu.checkbox>
-                </flux:menu.checkbox.group>
-            </flux:menu>
-        </flux:dropdown>
-    </div>
-
-    @php
-        $showSubtypeColumn = in_array('subtype', $visibleColumns, true);
-        $showDescriptionColumn = in_array('description', $visibleColumns, true);
-        $showGifiColumn = in_array('gifi', $visibleColumns, true) && $company->mapsGifiCodes();
-        $showCurrencyColumn = in_array('currency', $visibleColumns, true) && $company->isMulticurrencyEnabled();
-        $showBalanceColumn = in_array('balance', $visibleColumns, true);
-        $showIdColumn = in_array('id', $visibleColumns, true);
-    @endphp
-
-    <div class="space-y-6">
-        @forelse ($this->treeRows as $typeLabel => $rows)
-            <div>
-                <flux:heading size="lg" class="mb-2">{{ $typeLabel }}</flux:heading>
-                <div class="overflow-x-auto rounded-lg border border-border">
-                    <table class="w-full table-auto text-sm lg:table-fixed">
-                        <colgroup>
-                            <col class="lg:w-28" />
-                            <col />
-                            @if ($showSubtypeColumn)
-                                <col class="hidden lg:table-column lg:w-56" />
-                            @endif
-                            @if ($showDescriptionColumn)
-                                <col class="hidden lg:table-column lg:w-64" />
-                            @endif
-                            @if ($showGifiColumn)
-                                <col class="hidden lg:table-column lg:w-24" />
-                            @endif
-                            @if ($showCurrencyColumn)
-                                <col class="hidden lg:table-column lg:w-24" />
-                            @endif
-                            @if ($showBalanceColumn)
-                                <col class="lg:w-40" />
-                            @endif
-                            @if ($showIdColumn)
-                                <col class="lg:w-28" />
-                            @endif
-                            <col class="lg:w-16" />
-                        </colgroup>
-                        <thead class="bg-muted">
-                            <tr>
-                                <th class="px-4 py-2 text-left font-medium text-muted-foreground">{{ __('Code') }}</th>
-                                <th class="px-4 py-2 text-left font-medium text-muted-foreground">{{ __('Name') }}</th>
-                                @if ($showSubtypeColumn)
-                                    <th class="hidden px-4 py-2 text-left font-medium text-muted-foreground lg:table-cell dark:text-muted-foreground">{{ __('Subtype') }}</th>
-                                @endif
-                                @if ($showDescriptionColumn)
-                                    <th class="hidden px-4 py-2 text-left font-medium text-muted-foreground lg:table-cell">{{ __('Description') }}</th>
-                                @endif
-                                @if ($showGifiColumn)
-                                    <th class="hidden px-4 py-2 text-left font-medium text-muted-foreground lg:table-cell">{{ __('GIFI') }}</th>
-                                @endif
-                                @if ($showCurrencyColumn)
-                                    <th class="hidden px-4 py-2 text-left font-medium text-muted-foreground lg:table-cell">{{ __('Currency') }}</th>
-                                @endif
-                                @if ($showBalanceColumn)
-                                    <th class="px-4 py-2 text-right font-medium text-muted-foreground">{{ __('Balance') }}</th>
-                                @endif
-                                @if ($showIdColumn)
-                                    <th class="px-4 py-2 text-right font-medium text-muted-foreground" title="{{ __('The id to pass as account_id in the REST API') }}" data-test="accounts-id-header">{{ __('Account ID (API)') }}</th>
-                                @endif
-                                <th class="px-4 py-2"></th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-border">
-                            @foreach ($rows as $row)
-                                @php
-                                    $account = $row['account'];
-                                    $depth = $row['depth'];
-                                    $rollup = $this->rollups[$account->id] ?? null;
-                                    $ledgerUrl = route('reports.general-ledger', ['company' => $company->slug, 'account' => $account->id]);
-                                @endphp
-                                <tr class="@if(! $account->is_active) opacity-50 @endif" data-test="account-row">
-                                    <td class="px-4 py-2 font-mono" @if ($depth > 0) style="padding-inline-start: {{ 1 + $depth * 1.25 }}rem" @endif>
-                                        <a href="{{ $ledgerUrl }}" wire:navigate class="hover:underline" title="{{ __('View ledger') }}" data-test="account-ledger-link">{{ $account->code }}</a>
-                                    </td>
-                                    <td class="px-4 py-2">
-                                        @if ($depth > 0)
-                                            <span class="me-1 text-muted-foreground" aria-hidden="true">&rsaquo;</span>
-                                        @endif
-                                        <a href="{{ $ledgerUrl }}" wire:navigate class="hover:underline" title="{{ __('View ledger') }}">{{ $account->displayName() }}</a>
-                                        @if ($account->is_system)
-                                            <flux:badge color="zinc" size="sm" class="ms-2">{{ __('System') }}</flux:badge>
-                                        @endif
-                                        @if ($company->mapsGifiCodes() && $account->gifi_code)
-                                            <flux:badge color="sky" size="sm" class="ms-2" title="{{ __('GIFI line') }}">{{ __('GIFI') }} {{ $account->gifi_code }}</flux:badge>
-                                        @endif
-                                    </td>
-                                    @if ($showSubtypeColumn)
-                                        <td class="hidden px-4 py-2 text-muted-foreground lg:table-cell">{{ $account->subtype->label() }}</td>
-                                    @endif
-                                    @if ($showDescriptionColumn)
-                                        <td class="hidden max-w-64 truncate px-4 py-2 text-muted-foreground lg:table-cell" title="{{ $account->description }}">{{ \Illuminate\Support\Str::limit((string) $account->description, 60) }}</td>
-                                    @endif
-                                    @if ($showGifiColumn)
-                                        <td class="hidden px-4 py-2 font-mono text-muted-foreground lg:table-cell">{{ $account->gifi_code }}</td>
-                                    @endif
-                                    @if ($showCurrencyColumn)
-                                        <td class="hidden px-4 py-2 font-mono text-muted-foreground lg:table-cell">{{ $account->currency_code ?? $company->currency_code }}</td>
-                                    @endif
-                                    @if ($showBalanceColumn)
-                                        <td class="px-4 py-2 text-right font-mono">
-                                            {{ number_format(($this->balances[$account->id] ?? 0) / 100, 2) }}
-                                            @if ($rollup !== null)
-                                                <div class="font-sans text-xs text-muted-foreground" data-test="account-rollup-balance">
-                                                    {{ number_format($rollup / 100, 2) }} {{ __('incl. sub-accounts') }}
-                                                </div>
-                                            @endif
-                                        </td>
-                                    @endif
-                                    @if ($showIdColumn)
-                                        <td class="px-4 py-2 text-right font-mono text-muted-foreground" data-test="account-id-cell">{{ $account->id }}</td>
-                                    @endif
-                                    <td class="px-4 py-2 text-right">
-                                        <flux:dropdown align="end">
-                                            <flux:button variant="ghost" size="sm" icon="ellipsis-horizontal" />
-                                            <flux:menu>
-                                                <flux:menu.item icon="document-text" :href="$ledgerUrl" wire:navigate>{{ __('View ledger') }}</flux:menu.item>
-                                                <flux:menu.item icon="pencil" wire:click="openEdit({{ $account->id }})" data-test="account-edit">{{ __('Edit') }}</flux:menu.item>
-                                                @unless ($account->is_system)
-                                                    <flux:menu.item icon="{{ $account->is_active ? 'eye-slash' : 'eye' }}" wire:click="toggleActive({{ $account->id }})">
-                                                        {{ $account->is_active ? __('Deactivate') : __('Activate') }}
-                                                    </flux:menu.item>
-                                                    <flux:menu.item icon="arrows-pointing-in" wire:click="openMerge({{ $account->id }})" data-test="merge-account-button">
-                                                        {{ __('Merge…') }}
-                                                    </flux:menu.item>
-                                                @endunless
-                                            </flux:menu>
-                                        </flux:dropdown>
-                                    </td>
-                                </tr>
+            <ul class="flex-1 space-y-1 overflow-y-auto lg:max-h-[70vh]" data-test="accounts-tree">
+                @forelse ($this->tree as $root)
+                    <li wire:key="{{ $treeKey }}-type-{{ $root['type'] }}" x-data="{ open: true }">
+                        <div @class([
+                            'flex items-center gap-1 rounded-md px-1 py-1',
+                            'bg-accent/10 ring-1 ring-accent/40' => $selectedType === $root['type'] && $editingId === null,
+                            'hover:bg-muted' => ! ($selectedType === $root['type'] && $editingId === null),
+                        ])>
+                            <button type="button" x-on:click="open = ! open" class="flex size-5 shrink-0 items-center justify-center text-muted-foreground hover:text-foreground" x-bind:aria-expanded="open">
+                                <flux:icon.plus-circle x-show="! open" x-cloak variant="micro" />
+                                <flux:icon.minus-circle x-show="open" variant="micro" />
+                            </button>
+                            <button type="button" wire:click="selectType('{{ $root['type'] }}')" class="flex-1 text-start text-sm font-bold" data-test="account-type-root">
+                                {{ $root['label'] }}
+                            </button>
+                        </div>
+                        <ul x-show="open" class="ms-3 border-s border-border ps-2">
+                            @foreach ($root['children'] as $node)
+                                @include('partials.tree-node', [
+                                    'node' => $node,
+                                    'selectedId' => $editingId,
+                                    'select' => 'openEdit',
+                                    'openIds' => $this->openIds,
+                                    'keyPrefix' => $treeKey,
+                                ])
                             @endforeach
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        @empty
-            <flux:text class="py-8 text-center text-muted-foreground">{{ __('No accounts match your search.') }}</flux:text>
-        @endforelse
-    </div>
+                        </ul>
+                    </li>
+                @empty
+                    <li class="py-8 text-center text-sm text-muted-foreground">{{ __('No accounts match your search.') }}</li>
+                @endforelse
+            </ul>
+        </div>
 
-    <flux:modal name="account-form" class="max-w-xl" wire:close="releaseEditLock">
-        <form wire:submit="save" class="space-y-6">
-            @if ($editLockToken)
-                <x-edit-lock.keeper :config="$this->editLockKeeper" :token="$editLockToken" />
-            @endif
-            <div>
-                <flux:heading size="lg">{{ $editingId ? __('Edit account') : __('New account') }}</flux:heading>
-                @if ($this->isSystemBeingEdited())
-                    <flux:subheading>{{ __('This is a system account. Its type cannot be changed.') }}</flux:subheading>
-                @elseif ($this->subtypeLocked)
-                    <flux:subheading data-test="account-subtype-locked-note">{{ __('This account has transactions, so its type can no longer be changed.') }}</flux:subheading>
+        {{-- The selected account --}}
+        <div class="rounded-lg border border-border bg-white p-4 dark:bg-zinc-900">
+            <form id="account-form" wire:submit="save" class="space-y-5">
+                @if ($editLockToken)
+                    <x-edit-lock.keeper :config="$this->editLockKeeper" :token="$editLockToken" />
                 @endif
-            </div>
 
-            <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
-                <flux:input
-                    wire:model="form_code"
-                    :label="__('Code')"
-                    required
-                    data-test="account-code-input"
-                />
-                <div class="md:col-span-2">
-                    <flux:input wire:model.live.debounce.500ms="form_name" :label="__('Name')" required data-test="account-name-input" />
-                    @if ($this->duplicateNameWarning)
-                        <flux:text class="mt-1 flex items-center gap-1 text-xs text-amber-600 dark:text-amber-400" data-test="duplicate-name-warning">
-                            <flux:icon name="exclamation-triangle" class="size-4 shrink-0" />
-                            {{ $this->duplicateNameWarning }}
-                        </flux:text>
-                    @endif
+                <div class="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                        <flux:heading size="lg">
+                            @if ($selected)
+                                {{ $selected->code }} — {{ $selected->displayName() }}
+                            @else
+                                {{ __('New account') }}
+                            @endif
+                        </flux:heading>
+                        @if ($selected && $selected->parent)
+                            <flux:text class="text-sm text-muted-foreground">{{ __('Under :parent', ['parent' => $selected->parent->code.' — '.$selected->parent->displayName()]) }}</flux:text>
+                        @endif
+                        @if ($this->isSystemBeingEdited())
+                            <flux:subheading>{{ __('This is a system account. Its type cannot be changed.') }}</flux:subheading>
+                        @elseif ($this->subtypeLocked)
+                            <flux:subheading data-test="account-subtype-locked-note">{{ __('This account has transactions, so its type can no longer be changed.') }}</flux:subheading>
+                        @endif
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-2">
+                        @if ($selected?->is_system)
+                            <flux:badge color="zinc" size="sm">{{ __('System') }}</flux:badge>
+                        @endif
+                        @if ($selected?->is_group)
+                            <flux:badge color="amber" size="sm" icon="folder">{{ __('Main account') }}</flux:badge>
+                        @endif
+                        @if ($selected?->is_frozen)
+                            <flux:badge color="red" size="sm" icon="lock-closed">{{ __('Frozen') }}</flux:badge>
+                        @endif
+                        @if ($selected && $selected->is_group)
+                            <flux:button size="sm" icon="plus" wire:click="addChild({{ $selected->id }})" data-test="account-add-child">{{ __('Add sub-account') }}</flux:button>
+                        @endif
+                    </div>
                 </div>
-            </div>
 
-            <flux:select wire:model.live="form_subtype" :label="__('Type')" required :disabled="$this->isSystemBeingEdited() || $this->subtypeLocked" data-test="account-subtype-select">
-                <flux:select.option value="">{{ __('— Select —') }}</flux:select.option>
-                @foreach ($this->subtypeOptions as $option)
-                    <flux:select.option :value="$option['value']">{{ $option['label'] }}</flux:select.option>
-                @endforeach
-            </flux:select>
-
-            <flux:select wire:model="form_parent_id" :label="__('Parent account (optional)')" data-test="account-parent-select">
-                <flux:select.option value="">{{ __('— None —') }}</flux:select.option>
-                @foreach ($this->parentOptions as $option)
-                    <flux:select.option :value="$option['value']">{{ $option['label'] }}</flux:select.option>
-                @endforeach
-            </flux:select>
-
-            <flux:textarea wire:model="form_description" :label="__('Description')" rows="2" />
-
-            <flux:select wire:model="form_cash_flow_activity" :label="__('Cash flow activity')" :description="__('Override which section this account appears under on the Statement of Cash Flows. Only applies to balance-sheet accounts.')" data-test="account-cash-flow-activity-select">
-                <flux:select.option value="">{{ __('Auto (classify by type)') }}</flux:select.option>
-                @foreach (CashFlowActivity::cases() as $activity)
-                    <flux:select.option :value="$activity->value">{{ __($activity->label()) }}</flux:select.option>
-                @endforeach
-            </flux:select>
-
-            @if ($company->mapsGifiCodes())
-                <flux:select
-                    wire:model="form_gifi_code"
-                    :label="__('GIFI line')"
-                    :description="__('The CRA GIFI code this account maps to on the GIFI Statement.')"
-                    data-test="account-gifi-select"
-                >
-                    <flux:select.option value="">{{ __('— None —') }}</flux:select.option>
-                    @foreach (\App\Support\Gifi\GifiCatalog::options() as $sectionLabel => $options)
-                        @foreach ($options as $option)
-                            <flux:select.option :value="$option['value']">{{ $sectionLabel }}: {{ $option['label'] }}</flux:select.option>
-                        @endforeach
-                    @endforeach
-                </flux:select>
-            @endif
-
-            @if ($this->showDefaultTaxCodeField)
-                <flux:select
-                    wire:model="form_default_tax_code_id"
-                    :label="__('Default tax code')"
-                    :description="__('Pre-selected tax code for transaction lines posting to this account.')"
-                    data-test="account-default-tax-code-select"
-                >
-                    <flux:select.option value="">{{ __('— None —') }}</flux:select.option>
-                    @foreach ($this->taxCodeOptions as $taxCode)
-                        <flux:select.option :value="$taxCode->id">{{ $taxCode->label() }} — {{ $taxCode->displayName() }}</flux:select.option>
-                    @endforeach
-                </flux:select>
-            @endif
-
-            @if ($this->showCurrencyField)
-                <flux:select
-                    wire:model="form_currency_code"
-                    :label="__('Currency')"
-                    :description="__('Foreign-denominated Bank / Credit Card account. Fixed once it has activity.')"
-                    :disabled="$this->currencyLocked"
-                    data-test="account-currency-select"
-                >
-                    <flux:select.option value="">{{ $company->currency_code }} ({{ __('home') }})</flux:select.option>
-                    @foreach ($this->currencyOptions as $code)
-                        <flux:select.option :value="$code">{{ $code }}</flux:select.option>
-                    @endforeach
-                </flux:select>
-            @endif
-
-            @if ($this->showOpeningBalanceFields)
-                @if (\App\Models\OpeningBalanceState::for($company) !== null && auth()->user()?->ownsCompany($company))
-                    <flux:callout icon="scale" data-test="account-opening-balance-workspace-hint">
-                        <flux:callout.text>
-                            {{ __('This company has an Opening Balances workspace — balances entered there stay reconciled against your draft trial balance.') }}
-                            <flux:link :href="route('opening-balances.index', ['company' => $company->slug])" wire:navigate>{{ __('Open it') }}</flux:link>
-                        </flux:callout.text>
-                    </flux:callout>
+                @if ($selected && $this->selectedBalance)
+                    <div class="flex flex-wrap gap-6 rounded-md bg-muted px-3 py-2 text-sm">
+                        <div>
+                            <span class="text-muted-foreground">{{ __('Balance') }}:</span>
+                            <span class="font-mono" data-test="account-balance">{{ number_format($this->selectedBalance['own'] / 100, 2) }}</span>
+                        </div>
+                        @if ($this->selectedBalance['total'] !== null)
+                            <div data-test="account-rollup-balance">
+                                <span class="text-muted-foreground">{{ __('incl. sub-accounts') }}:</span>
+                                <span class="font-mono">{{ number_format($this->selectedBalance['total'] / 100, 2) }}</span>
+                            </div>
+                        @endif
+                        @if ($selected->children_count > 0)
+                            <div class="text-muted-foreground">{{ __('Sub-accounts: :count', ['count' => $selected->children_count]) }}</div>
+                        @endif
+                    </div>
                 @endif
+
+                <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
+                    <flux:input wire:model="form_code" :label="__('Account code')" required data-test="account-code-input" />
+                    <div class="md:col-span-2">
+                        <flux:input wire:model.live.debounce.500ms="form_name" :label="__('Account name')" required data-test="account-name-input" />
+                        @if ($this->duplicateNameWarning)
+                            <flux:text class="mt-1 flex items-center gap-1 text-xs text-amber-600 dark:text-amber-400" data-test="duplicate-name-warning">
+                                <flux:icon name="exclamation-triangle" class="size-4 shrink-0" />
+                                {{ $this->duplicateNameWarning }}
+                            </flux:text>
+                        @endif
+                    </div>
+                </div>
+
                 <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-                    <flux:input
-                        wire:model="form_opening_balance"
-                        :label="__('Opening balance (optional)')"
-                        :description="__('Posts a journal entry against Opening Balance Equity.')"
-                        placeholder="0.00"
-                        data-test="account-opening-balance"
-                    />
-                    <flux:input
-                        type="date"
-                        wire:model="form_opening_balance_as_of"
-                        :label="__('As of')"
-                        data-test="account-opening-balance-as-of"
-                    />
+                    <flux:select wire:model.live="form_type" :label="__('Account type')" required :disabled="$this->isSystemBeingEdited() || $this->subtypeLocked" data-test="account-type-select">
+                        <flux:select.option value="">{{ __('— Select —') }}</flux:select.option>
+                        @foreach (AccountType::cases() as $type)
+                            <flux:select.option :value="$type->value">{{ $this->typeHeading($type) }}</flux:select.option>
+                        @endforeach
+                    </flux:select>
+
+                    <flux:select wire:model.live="form_subtype" :label="__('Balance sheet group')" required :disabled="$this->isSystemBeingEdited() || $this->subtypeLocked" data-test="account-subtype-select">
+                        <flux:select.option value="">{{ __('— Select —') }}</flux:select.option>
+                        @foreach ($this->subtypeOptions as $option)
+                            <flux:select.option :value="$option['value']">{{ $option['label'] }}</flux:select.option>
+                        @endforeach
+                    </flux:select>
                 </div>
-            @elseif ($this->showOpeningBalanceFxHint)
-                <flux:text class="text-sm text-muted-foreground" data-test="account-opening-balance-fx-hint">
-                    {{ __('Foreign-currency accounts can’t take an opening balance here — record it with a journal entry at the correct exchange rate.') }}
-                </flux:text>
-            @endif
 
-            @if ($editingId)
-                <div>
-                    <flux:label>{{ __('Account ID (API)') }}</flux:label>
-                    <div class="mt-1 font-mono text-sm text-muted-foreground">{{ $editingId }}</div>
+                <flux:select wire:model.live="form_parent_id" :label="__('Main account (parent)')" :description="__('Leave empty for a top-level account.')" data-test="account-parent-select">
+                    <flux:select.option value="">{{ __('— None —') }}</flux:select.option>
+                    @foreach ($this->parentOptions as $option)
+                        <flux:select.option :value="$option['value']">{{ $option['label'] }}</flux:select.option>
+                    @endforeach
+                </flux:select>
+
+                <flux:checkbox
+                    wire:model.live="form_is_group"
+                    :label="__('Main account (holds sub-accounts)')"
+                    :description="__('A main account only totals its sub-accounts; entries post to the sub-accounts.')"
+                    :disabled="$this->groupLocked"
+                    data-test="account-is-group"
+                />
+                @error('form_is_group') <flux:text class="text-sm text-rose-600">{{ $message }}</flux:text> @enderror
+
+                <flux:separator />
+
+                @if (! $form_is_group)
+                    <div class="space-y-4" data-test="account-cost-center-fields">
+                        <flux:checkbox
+                            wire:model.live="form_requires_cost_center"
+                            :label="__('Requires a cost center')"
+                            :description="__('Every entry on this account must name a cost center. Documents use the default below.')"
+                            data-test="account-requires-cost-center"
+                        />
+
+                        <flux:select wire:model="form_default_cost_center_id" :label="__('Default cost center')" :required="$form_requires_cost_center" data-test="account-default-cost-center">
+                            <flux:select.option value="">{{ __('— None —') }}</flux:select.option>
+                            @foreach ($this->costCenterOptions as $center)
+                                <flux:select.option :value="$center->id">{{ $center->label() }}</flux:select.option>
+                            @endforeach
+                        </flux:select>
+                        @if ($this->costCenterOptions->isEmpty())
+                            <flux:text class="text-sm text-muted-foreground">
+                                {{ __('No cost centers yet.') }}
+                                <flux:link :href="route('accounts.cost-centers', ['company' => $company->slug])" wire:navigate>{{ __('Add cost centers') }}</flux:link>
+                            </flux:text>
+                        @endif
+                    </div>
+                @endif
+
+                @if ($this->showCurrencyField)
+                    <flux:select
+                        wire:model="form_currency_code"
+                        :label="__('Currency')"
+                        :description="__('Foreign-denominated Bank / Credit Card account. Fixed once it has activity.')"
+                        :disabled="$this->currencyLocked"
+                        data-test="account-currency-select"
+                    >
+                        <flux:select.option value="">{{ $company->currency_code }} ({{ __('home') }})</flux:select.option>
+                        @foreach ($this->currencyOptions as $code)
+                            <flux:select.option :value="$code">{{ $code }}</flux:select.option>
+                        @endforeach
+                    </flux:select>
+                @endif
+
+                <div class="flex flex-wrap gap-6">
+                    <flux:checkbox wire:model="form_is_frozen" :label="__('Freeze account')" :description="__('A frozen account keeps its history but accepts no new entries.')" data-test="account-is-frozen" />
+                    <flux:switch wire:model="form_is_active" :label="__('Active')" />
                 </div>
-            @endif
 
-            @if ($form_subtype && ! in_array($form_subtype, [\App\Enums\AccountSubtype::Bank->value, \App\Enums\AccountSubtype::AccountsReceivable->value, \App\Enums\AccountSubtype::AccountsPayable->value], true))
-                <flux:switch wire:model="form_use_in_transfers" :label="__('Include in transfers')" :description="__('Makes this account available in the From / To dropdowns when recording a transfer (e.g. a line of credit).')" />
-            @endif
+                @if ($this->showOpeningBalanceFields)
+                    @if (\App\Models\OpeningBalanceState::for($company) !== null && auth()->user()?->ownsCompany($company))
+                        <flux:callout icon="scale" data-test="account-opening-balance-workspace-hint">
+                            <flux:callout.text>
+                                {{ __('This company has an Opening Balances workspace — balances entered there stay reconciled against your draft trial balance.') }}
+                                <flux:link :href="route('opening-balances.index', ['company' => $company->slug])" wire:navigate>{{ __('Open it') }}</flux:link>
+                            </flux:callout.text>
+                        </flux:callout>
+                    @endif
+                    <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+                        <flux:input
+                            wire:model="form_opening_balance"
+                            :label="__('Opening balance (optional)')"
+                            :description="__('Posts a journal entry against Opening Balance Equity.')"
+                            placeholder="0.00"
+                            data-test="account-opening-balance"
+                        />
+                        <flux:input
+                            type="date"
+                            wire:model="form_opening_balance_as_of"
+                            :label="__('As of')"
+                            data-test="account-opening-balance-as-of"
+                        />
+                    </div>
+                @elseif ($this->showOpeningBalanceFxHint)
+                    <flux:text class="text-sm text-muted-foreground" data-test="account-opening-balance-fx-hint">
+                        {{ __('Foreign-currency accounts can’t take an opening balance here — record it with a journal entry at the correct exchange rate.') }}
+                    </flux:text>
+                @endif
 
-            @if ($this->showUseForExpensesField)
-                <flux:switch wire:model="form_use_for_expenses" :label="__('Use to pay expenses')" :description="__('Makes this account available under Paid from on an expense (e.g. a Shareholder Loan when an owner pays a business cost personally).')" data-test="account-use-for-expenses" />
-            @endif
+                {{-- Less common settings stay folded away. --}}
+                <div x-data="{ more: false }" class="rounded-md border border-border">
+                    <button type="button" x-on:click="more = ! more" class="flex w-full items-center justify-between px-3 py-2 text-sm font-medium" data-test="account-more-settings">
+                        {{ __('More settings') }}
+                        <flux:icon.chevron-down variant="micro" x-bind:class="more && 'rotate-180'" />
+                    </button>
+                    <div x-show="more" x-cloak class="space-y-4 border-t border-border p-3">
+                        <flux:textarea wire:model="form_description" :label="__('Description')" rows="2" />
 
-            <flux:switch wire:model="form_is_active" :label="__('Active')" />
+                        <flux:select wire:model="form_cash_flow_activity" :label="__('Cash flow activity')" :description="__('Override which section this account appears under on the Statement of Cash Flows. Only applies to balance-sheet accounts.')" data-test="account-cash-flow-activity-select">
+                            <flux:select.option value="">{{ __('Auto (classify by type)') }}</flux:select.option>
+                            @foreach (CashFlowActivity::cases() as $activity)
+                                <flux:select.option :value="$activity->value">{{ __($activity->label()) }}</flux:select.option>
+                            @endforeach
+                        </flux:select>
 
-            <div class="flex justify-end gap-2">
-                <flux:modal.close>
-                    <flux:button variant="filled">{{ __('Cancel') }}</flux:button>
-                </flux:modal.close>
-                <flux:button variant="primary" type="submit" data-test="account-save-button">{{ __('Save') }}</flux:button>
-            </div>
-        </form>
-    </flux:modal>
+                        @if ($company->mapsGifiCodes())
+                            <flux:select
+                                wire:model="form_gifi_code"
+                                :label="__('GIFI line')"
+                                :description="__('The CRA GIFI code this account maps to on the GIFI Statement.')"
+                                data-test="account-gifi-select"
+                            >
+                                <flux:select.option value="">{{ __('— None —') }}</flux:select.option>
+                                @foreach (\App\Support\Gifi\GifiCatalog::options() as $sectionLabel => $options)
+                                    @foreach ($options as $option)
+                                        <flux:select.option :value="$option['value']">{{ $sectionLabel }}: {{ $option['label'] }}</flux:select.option>
+                                    @endforeach
+                                @endforeach
+                            </flux:select>
+                        @endif
+
+                        @if ($this->showDefaultTaxCodeField)
+                            <flux:select
+                                wire:model="form_default_tax_code_id"
+                                :label="__('Default tax code')"
+                                :description="__('Pre-selected tax code for transaction lines posting to this account.')"
+                                data-test="account-default-tax-code-select"
+                            >
+                                <flux:select.option value="">{{ __('— None —') }}</flux:select.option>
+                                @foreach ($this->taxCodeOptions as $taxCode)
+                                    <flux:select.option :value="$taxCode->id">{{ $taxCode->label() }} — {{ $taxCode->displayName() }}</flux:select.option>
+                                @endforeach
+                            </flux:select>
+                        @endif
+
+                        @if ($form_subtype && ! in_array($form_subtype, [\App\Enums\AccountSubtype::Bank->value, \App\Enums\AccountSubtype::AccountsReceivable->value, \App\Enums\AccountSubtype::AccountsPayable->value], true))
+                            <flux:switch wire:model="form_use_in_transfers" :label="__('Include in transfers')" :description="__('Makes this account available in the From / To dropdowns when recording a transfer (e.g. a line of credit).')" />
+                        @endif
+
+                        @if ($this->showUseForExpensesField)
+                            <flux:switch wire:model="form_use_for_expenses" :label="__('Use to pay expenses')" :description="__('Makes this account available under Paid from on an expense (e.g. a Shareholder Loan when an owner pays a business cost personally).')" data-test="account-use-for-expenses" />
+                        @endif
+
+                        @if ($editingId)
+                            <div>
+                                <flux:label>{{ __('Account ID (API)') }}</flux:label>
+                                <div class="mt-1 font-mono text-sm text-muted-foreground">{{ $editingId }}</div>
+                            </div>
+                        @endif
+                    </div>
+                </div>
+
+                <div class="flex justify-end gap-2">
+                    @if ($selected)
+                        <flux:button variant="filled" wire:click="addNew" type="button">{{ __('New') }}</flux:button>
+                    @endif
+                    <flux:button variant="primary" type="submit" data-test="account-save-button">{{ __('Save') }}</flux:button>
+                </div>
+            </form>
+        </div>
+    </div>
 
     <flux:modal name="account-merge" class="max-w-lg">
         <form wire:submit="merge" class="space-y-6">

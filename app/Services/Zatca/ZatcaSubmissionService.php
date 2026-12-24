@@ -6,6 +6,7 @@ use App\Enums\JurisdictionCapability;
 use App\Enums\ZatcaDocumentType;
 use App\Enums\ZatcaErrorClass;
 use App\Enums\ZatcaSubmissionStatus;
+use App\Models\Company;
 use App\Models\CreditMemo;
 use App\Models\Invoice;
 use App\Models\ZatcaArtifact;
@@ -213,6 +214,10 @@ final class ZatcaSubmissionService
 
         try {
             $entry = DB::transaction(function () use ($document, $settings, $docType, $uuid, $privateKey, $certificate, $chain) {
+                // Company row first, then the chain row: the order retirement
+                // locks them in. The identity cannot change until commit.
+                $this->assertDeviceUnchanged($document, $settings, $chain, lock: true);
+
                 ['chain' => $locked, 'icv' => $icv, 'previous_hash' => $previousHash] = $this->ledger->lockNext($chain);
 
                 $unsignedXml = $this->buildXml($document, $settings, $docType, $icv, $previousHash);
@@ -246,6 +251,12 @@ final class ZatcaSubmissionService
             return $this->settle($this->reload($document), ZatcaSubmissionStatus::RequiresManualIntervention, 'signing_failed', ZatcaErrorClass::Signing, message: $e->getMessage(), response: [
                 'reason' => 'signing_failed',
             ]);
+        } catch (ZatcaDeviceChanged) {
+            // Nothing was chained or signed; once a new device is onboarded the
+            // document can be resubmitted and takes its slot on that chain.
+            return $this->settle($this->reload($document), ZatcaSubmissionStatus::RequiresManualIntervention, 'device_changed', ZatcaErrorClass::DeviceChanged, response: [
+                'reason' => 'device_changed_before_signing',
+            ]);
         }
 
         $document = $this->reload($document);
@@ -255,12 +266,35 @@ final class ZatcaSubmissionService
     }
 
     /**
+     * The identity this worker loaded is still the stored one, complete, and
+     * the chain belongs to it. A retired or replaced device never signs or
+     * sends. With $lock, the company row stays locked until commit.
+     */
+    private function assertDeviceUnchanged(Invoice|CreditMemo $document, ZatcaCompanySettings $settings, ZatcaChain $chain, bool $lock): void
+    {
+        $query = Company::withTrashed()->whereKey($document->company_id);
+        $stored = ($lock ? $query->lockForUpdate() : $query)->first(['id', 'settings']);
+        $current = $stored !== null ? ZatcaCompanySettings::for($stored) : null;
+        $identity = $settings->deviceIdentity();
+
+        if ($current === null || $identity === null || $current->deviceIdentity() !== $identity
+            || $current->deviceKey() !== $chain->device_key || $current->requiresFreshOnboarding()) {
+            throw new ZatcaDeviceChanged;
+        }
+    }
+
+    /**
      * Send the stored signed XML. Safe to repeat: it is always the same file.
      */
     private function submit(Invoice|CreditMemo $document, ZatcaCompanySettings $settings): Invoice|CreditMemo
     {
         $chain = ZatcaChain::query()->whereKey($document->zatca_chain_id)->where('company_id', $document->company_id)->first();
-        if ($chain === null || $chain->device_key !== $settings->deviceKey()) {
+        try {
+            if ($chain === null) {
+                throw new ZatcaDeviceChanged;
+            }
+            $this->assertDeviceUnchanged($document, $settings, $chain, lock: false);
+        } catch (ZatcaDeviceChanged) {
             return $this->settle($document, ZatcaSubmissionStatus::RequiresManualIntervention, 'device_changed', ZatcaErrorClass::DeviceChanged, response: [
                 'reason' => 'device_changed',
             ]);
@@ -283,7 +317,12 @@ final class ZatcaSubmissionService
         }
 
         $clearance = ($document->zatca_document_type ?? $this->documentType($document))->isStandard();
-        $client = $this->clients->make($settings->environment());
+
+        try {
+            $client = $this->clients->make($settings->environment());
+        } catch (ZatcaEnvironmentBlocked $e) {
+            return $this->settle($document, ZatcaSubmissionStatus::RequiresManualIntervention, 'environment_blocked', ZatcaErrorClass::EnvironmentBlocked, message: $e->getMessage());
+        }
         $payload = [$csid, $secret, (string) $document->zatca_invoice_hash, (string) $document->uuid, base64_encode($xml)];
 
         $this->audit->record($document, $clearance ? 'clearance_sent' : 'reporting_sent', $document->zatca_status, ZatcaSubmissionStatus::Submitted, chain: $chain);

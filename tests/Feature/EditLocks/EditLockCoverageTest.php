@@ -96,8 +96,17 @@ it('locks every master-data edit dialog', function (string $component) {
         ->toContain('ensureEditLockForSave(')
         ->toContain('completeEditLockSave()')
         ->toContain('<x-edit-lock.keeper')
-        ->toContain('wire:close="releaseEditLock"')
         ->toContain('<x-edit-lock.takeover-modal');
+
+    // The chart of accounts edits inline beside its tree rather than in a
+    // dialog: the lock is let go when another account or "New" is picked.
+    if ($component === 'pages::accounts.index') {
+        expect($source)->toContain('$this->releaseEditLock();');
+
+        return;
+    }
+
+    expect($source)->toContain('wire:close="releaseEditLock"');
 })->with([
     'pages::accounts.index',
     'pages::customers.index',

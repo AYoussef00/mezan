@@ -58,6 +58,9 @@ enum ZatcaErrorClass: string
     /** Issued by a restored company before it onboarded a new EGS unit of its own. */
     case RestoredCompanyRequiresOnboarding = 'restored_company_requires_onboarding';
 
+    /** Refused before sending: the environment or its base URL is not allowed here. Nothing reached ZATCA. */
+    case EnvironmentBlocked = 'environment_blocked';
+
     public function isTransient(): bool
     {
         return in_array($this, [

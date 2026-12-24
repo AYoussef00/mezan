@@ -189,7 +189,8 @@ class SidebarNavCatalog
 
         if ($can(Section::Accounting)) {
             $items = [
-                self::item('accounting.chart_of_accounts', __('Chart of Accounts'), 'book-open-text', 'accounts.index', ['accounts.*']),
+                self::item('accounting.chart_of_accounts', __('Chart of Accounts'), 'book-open-text', 'accounts.index', ['accounts.index', 'accounts.template']),
+                self::item('accounting.cost_centers', __('Cost centers'), 'squares-2x2', 'accounts.cost-centers', ['accounts.cost-centers']),
                 self::item('accounting.journal', __('Journal'), 'document-text', 'journal.index', ['journal.*']),
                 self::item('accounting.journal_templates', __('Journal templates'), 'document-duplicate', 'journal-entry-templates.index', ['journal-entry-templates.*']),
                 self::item('accounting.recurring_entries', __('Recurring entries'), 'arrow-path', 'recurring-journal.index', ['recurring-journal.*']),

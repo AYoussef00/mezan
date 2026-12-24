@@ -27,6 +27,22 @@ class AccountObserver
      * route it to "Unassigned" at render time anyway — this keeps the stored
      * data clean. saveQuietly avoids re-triggering observers.
      */
+    /**
+     * An account that gains a sub-account becomes a main account, however the
+     * child was created (form, API, import, seeding).
+     */
+    public function saved(Account $account): void
+    {
+        if ($account->parent_id === null || ! ($account->wasRecentlyCreated || $account->wasChanged('parent_id'))) {
+            return;
+        }
+
+        Account::withoutGlobalScopes()
+            ->whereKey($account->parent_id)
+            ->where('is_group', false)
+            ->update(['is_group' => true, 'requires_cost_center' => false, 'default_cost_center_id' => null]);
+    }
+
     public function updated(Account $account): void
     {
         if ($account->report_section_id === null) {

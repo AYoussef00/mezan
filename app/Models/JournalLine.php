@@ -14,6 +14,7 @@ use Illuminate\Database\Query\Builder as QueryBuilder;
 /**
  * @property int|null $class_id
  * @property int|null $location_id
+ * @property int|null $cost_center_id
  * @property int|null $fund_id
  */
 #[Fillable([
@@ -31,6 +32,7 @@ use Illuminate\Database\Query\Builder as QueryBuilder;
     'line_order',
     'class_id',
     'location_id',
+    'cost_center_id',
     'fund_id',
     'cleared_at',
     'bank_reconciliation_id',
@@ -61,6 +63,14 @@ class JournalLine extends Model
                 $line->is_posted = $entry->is_posted;
                 $line->entry_date = $entry->entry_date?->toDateString();
             }
+
+            // Documents post without asking for a cost center, so a line on an
+            // account that has a default takes it.
+            if ($line->cost_center_id === null && $line->account_id !== null) {
+                $line->cost_center_id = Account::withoutGlobalScopes()
+                    ->whereKey($line->account_id)
+                    ->value('default_cost_center_id');
+            }
         });
     }
 
@@ -89,6 +99,7 @@ class JournalLine extends Model
             'line_order' => $lineOrder,
             'class_id' => $this->class_id,
             'location_id' => $this->location_id,
+            'cost_center_id' => $this->cost_center_id,
             'fund_id' => $this->fund_id,
         ];
     }
@@ -167,6 +178,14 @@ class JournalLine extends Model
     public function location(): BelongsTo
     {
         return $this->belongsTo(Location::class)->withoutGlobalScopes();
+    }
+
+    /**
+     * @return BelongsTo<CostCenter, $this>
+     */
+    public function costCenter(): BelongsTo
+    {
+        return $this->belongsTo(CostCenter::class)->withoutGlobalScopes();
     }
 
     /**

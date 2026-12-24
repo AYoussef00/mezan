@@ -20,6 +20,10 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 #[Fillable([
     'company_id',
     'parent_id',
+    'is_group',
+    'requires_cost_center',
+    'default_cost_center_id',
+    'is_frozen',
     'report_section_id',
     'cash_flow_activity',
     'code',
@@ -120,9 +124,32 @@ class Account extends Model
         return $this->belongsTo(TaxCode::class, 'default_tax_code_id');
     }
 
+    /**
+     * @return BelongsTo<CostCenter, $this>
+     */
+    public function defaultCostCenter(): BelongsTo
+    {
+        return $this->belongsTo(CostCenter::class, 'default_cost_center_id');
+    }
+
     public function isLeaf(): bool
     {
         return ! $this->children()->exists();
+    }
+
+    /**
+     * Accounts a line can post to: not a group (main) account, not one that has
+     * sub-accounts, and not frozen.
+     *
+     * @param  Builder<Account>  $query
+     * @return Builder<Account>
+     */
+    public function scopePostable(Builder $query): Builder
+    {
+        return $query
+            ->where('is_group', false)
+            ->where('is_frozen', false)
+            ->whereDoesntHave('children');
     }
 
     /**
@@ -311,6 +338,9 @@ class Account extends Model
             'normal_balance' => NormalBalance::class,
             'is_system' => 'boolean',
             'is_active' => 'boolean',
+            'is_group' => 'boolean',
+            'requires_cost_center' => 'boolean',
+            'is_frozen' => 'boolean',
             'use_in_transfers' => 'boolean',
             'use_for_expenses' => 'boolean',
             'balance_cents' => 'integer',

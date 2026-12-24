@@ -185,4 +185,6 @@ enum AuditAction: string
     case ZatcaRegulatoryEvidenceDownloaded = 'zatca_regulatory_evidence.downloaded';
     case ZatcaRegulatoryPermissionGranted = 'zatca_regulatory_permission.granted';
     case ZatcaRegulatoryPermissionRevoked = 'zatca_regulatory_permission.revoked';
+    case ZatcaProductionDeviceRetired = 'zatca_production_device.retired';
+    case ZatcaProductionDeviceStepUpFailed = 'zatca_production_device.step_up_failed';
 }

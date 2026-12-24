@@ -6,9 +6,11 @@ use App\Enums\AccountSubtype;
 use App\Enums\CashFlowActivity;
 use App\Enums\JurisdictionCapability;
 use App\Models\Account;
+use App\Models\CostCenter;
 use App\Support\Gifi\GifiCatalog;
 use App\Support\Reporting\CashFlowBucket;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Creates or updates a chart-of-accounts account. Shared by the Livewire
@@ -35,6 +37,12 @@ use Illuminate\Support\Facades\DB;
  *                                 or other liabilities)
  *   cash_flow_activity: ?string  (CashFlowActivity value; ignored for accounts
  *                                 that are not their own cash-flow activity line)
+ *   is_group:           ?bool    (main account: rolls up sub-accounts, takes no lines)
+ *   requires_cost_center: ?bool  (every line needs a cost center; needs a default)
+ *   default_cost_center_id: ?int (filled on lines that name no cost center)
+ *   is_frozen:          ?bool    (refuses new postings)
+ *
+ * An account cannot be saved under a parent that already carries lines.
  */
 final class SaveAccount
 {
@@ -65,6 +73,12 @@ final class SaveAccount
             if (array_key_exists('use_in_transfers', $data)) {
                 $attributes['use_in_transfers'] = (bool) $data['use_in_transfers'];
             }
+
+            if (array_key_exists('is_frozen', $data)) {
+                $attributes['is_frozen'] = (bool) $data['is_frozen'];
+            }
+
+            $attributes += $this->treeAttributes($data, $account);
 
             // Code is editable everywhere; subtype/type derivations stay protected on system accounts.
             $attributes['code'] = $data['code'];
@@ -128,6 +142,79 @@ final class SaveAccount
                 'is_active' => $data['is_active'] ?? true,
             ]);
         });
+    }
+
+    /**
+     * The main-account flag and the cost-center settings, refusing a parent
+     * that already carries lines ({@see \App\Observers\AccountObserver} promotes the parent
+     * to a main account once the child is saved). A main account only rolls up its
+     * sub-accounts, so it cannot already carry lines or be a system account, and
+     * it takes no cost center.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     *
+     * @throws ValidationException
+     */
+    private function treeAttributes(array $data, ?Account $account): array
+    {
+        $attributes = [];
+        $exists = $account !== null && $account->exists;
+
+        $isGroup = array_key_exists('is_group', $data)
+            ? (bool) $data['is_group']
+            : (bool) ($account?->is_group ?? false);
+
+        if ($exists && $isGroup && ! $account->is_group) {
+            if ($account->is_system) {
+                throw ValidationException::withMessages(['is_group' => __('A system account cannot become a main account.')]);
+            }
+
+            if ($account->journalLines()->exists()) {
+                throw ValidationException::withMessages(['is_group' => __('This account has transactions, so it cannot become a main account.')]);
+            }
+        }
+
+        if ($exists && ! $isGroup && $account->is_group && $account->children()->exists()) {
+            throw ValidationException::withMessages(['is_group' => __('This account has sub-accounts, so it must stay a main account.')]);
+        }
+
+        $attributes['is_group'] = $isGroup;
+
+        $centerId = array_key_exists('default_cost_center_id', $data)
+            ? ($data['default_cost_center_id'] ?: null)
+            : $account?->default_cost_center_id;
+        $requires = array_key_exists('requires_cost_center', $data)
+            ? (bool) $data['requires_cost_center']
+            : (bool) ($account?->requires_cost_center ?? false);
+
+        if ($isGroup) {
+            $centerId = null;
+            $requires = false;
+        }
+
+        if ($centerId !== null && ! CostCenter::query()->postable()->whereKey($centerId)->exists()) {
+            throw ValidationException::withMessages(['default_cost_center_id' => __('Choose an active cost center that is not a main cost center.')]);
+        }
+
+        if ($requires && $centerId === null) {
+            throw ValidationException::withMessages(['default_cost_center_id' => __('Choose a default cost center for an account that requires one.')]);
+        }
+
+        $attributes['default_cost_center_id'] = $centerId;
+        $attributes['requires_cost_center'] = $requires;
+
+        $parentId = $data['parent_id'] ?? null;
+
+        if ($parentId && $parentId !== $account?->parent_id) {
+            $parent = Account::query()->find($parentId);
+
+            if ($parent !== null && ! $parent->is_group && $parent->journalLines()->exists()) {
+                throw ValidationException::withMessages(['parent_id' => __('The parent account already has transactions, so it cannot hold sub-accounts.')]);
+            }
+        }
+
+        return $attributes;
     }
 
     private function currencyEligible(AccountSubtype $subtype, ?Account $account): bool

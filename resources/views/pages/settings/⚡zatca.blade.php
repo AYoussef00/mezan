@@ -53,6 +53,14 @@ new #[Title('ZATCA e-invoicing')] class extends Component {
 
     public string $manual_private_key = '';
 
+    public string $retire_vat_confirmation = '';
+
+    public string $retire_reason = '';
+
+    public string $retire_password = '';
+
+    public string $retire_two_factor_code = '';
+
     public ?string $lastError = null;
 
     public ?string $lastErrorDetails = null;
@@ -116,7 +124,14 @@ new #[Title('ZATCA e-invoicing')] class extends Component {
         ])->save();
 
         $settings = ZatcaCompanySettings::for($this->company);
-        $typesChanged = $settings->invoiceTypes() !== $this->invoice_types;
+        $previousTypes = $settings->invoiceTypes();
+        $typesChanged = $previousTypes !== $this->invoice_types;
+
+        if ($typesChanged && $settings->hasProtectedIdentity()) {
+            $this->addError('invoice_types', __('The Production device is issued for the current invoice types. Retire the Production device before changing them.'));
+
+            return;
+        }
 
         $settings->merge([
             'seller_name' => trim($this->seller_name),
@@ -141,7 +156,16 @@ new #[Title('ZATCA e-invoicing')] class extends Component {
 
         // The device certificate encodes the invoice types, so a change needs a new device.
         if ($typesChanged && filled(ZatcaCompanySettings::for($this->company)->csrPem())) {
-            $onboarding->disconnect($this->company);
+            try {
+                $onboarding->disconnect($this->company);
+            } catch (\RuntimeException $e) {
+                ZatcaCompanySettings::for($this->company->refresh())->merge(['invoice_types' => $previousTypes]);
+                $this->company->refresh();
+                $this->fillFromCompany();
+                $this->addError('invoice_types', $e->getMessage());
+
+                return;
+            }
         }
 
         ZatcaCompanySettings::for($this->company->refresh())->merge(['profile_confirmed' => true]);
@@ -175,7 +199,13 @@ new #[Title('ZATCA e-invoicing')] class extends Component {
     public function backToDevice(): void
     {
         $this->resetMessages();
-        ZatcaCompanySettings::for($this->company)->merge(['csr' => null, 'private_key_encrypted' => null]);
+
+        try {
+            ZatcaCompanySettings::for($this->company)->merge(['csr' => null, 'private_key_encrypted' => null]);
+        } catch (\RuntimeException $e) {
+            $this->lastError = $e->getMessage();
+        }
+
         $this->company->refresh();
     }
 
@@ -258,12 +288,49 @@ new #[Title('ZATCA e-invoicing')] class extends Component {
     {
         $onboarding = app(ZatcaOnboarding::class);
         $this->resetMessages();
-        $onboarding->disconnect($this->company);
-        if (in_array($environment, ['simulation', 'production'], true)) {
-            ZatcaCompanySettings::for($this->company->refresh())->merge(['environment' => $environment]);
+
+        try {
+            $onboarding->disconnect($this->company);
+            if (in_array($environment, ['simulation', 'production'], true)) {
+                ZatcaCompanySettings::for($this->company->refresh())->merge(['environment' => $environment]);
+            }
+        } catch (\RuntimeException $e) {
+            $this->lastError = $e->getMessage();
         }
+
         $this->company->refresh();
         $this->fillFromCompany();
+    }
+
+    public function retireProductionDevice(): void
+    {
+        $this->resetMessages();
+
+        try {
+            app(ZatcaOnboarding::class)->retireProductionDevice(
+                $this->company,
+                auth()->user(),
+                $this->retire_vat_confirmation,
+                $this->retire_reason,
+                $this->retire_password,
+                $this->retire_two_factor_code !== '' ? $this->retire_two_factor_code : null,
+            );
+        } catch (\Illuminate\Auth\Access\AuthorizationException $e) {
+            abort(403, $e->getMessage());
+        } catch (\RuntimeException $e) {
+            $this->lastError = $e->getMessage();
+
+            return;
+        } finally {
+            $this->retire_vat_confirmation = '';
+            $this->retire_password = '';
+            $this->retire_two_factor_code = '';
+        }
+
+        $this->retire_reason = '';
+        $this->company->refresh();
+        $this->fillFromCompany();
+        $this->lastSuccess = __('The Production device was retired and kept on record. You can now onboard a new device.');
     }
 
     public function saveManualCredentials(): void
@@ -767,7 +834,9 @@ new #[Title('ZATCA e-invoicing')] class extends Component {
                             @unless ($isProduction)
                                 <flux:button variant="primary" size="sm" icon="shield-check" wire:click="startOver('production')" wire:confirm="{{ __('Move to the production environment? You will need a new code from the Fatoora portal.') }}" data-test="zatca-go-live">{{ __('Go live (production)') }}</flux:button>
                             @endunless
-                            <flux:button variant="ghost" size="sm" icon="arrow-path" wire:click="startOver" wire:confirm="{{ __('Disconnect and onboard a new device? Invoices stop being sent until the new connection is complete.') }}">{{ __('Reconnect') }}</flux:button>
+                            @unless ($settings->hasProtectedIdentity())
+                                <flux:button variant="ghost" size="sm" icon="arrow-path" wire:click="startOver" wire:confirm="{{ __('Disconnect and onboard a new device? Invoices stop being sent until the new connection is complete.') }}">{{ __('Reconnect') }}</flux:button>
+                            @endunless
                         </div>
                     </div>
                 </div>
@@ -778,6 +847,22 @@ new #[Title('ZATCA e-invoicing')] class extends Component {
                         <p class="mt-1">{{ __('Invoices are not legally reported yet. When you are ready, click "Go live" and repeat the steps with a production code.') }}</p>
                     </flux:callout>
                 @endunless
+            @endif
+
+            @if ($settings->hasProtectedIdentity())
+                <details class="rounded-2xl border border-border p-4 text-sm" data-test="zatca-retire-device">
+                    <summary class="cursor-pointer font-medium text-red-700 dark:text-red-400">{{ __('Retire the Production device') }}</summary>
+                    <div class="mt-3 space-y-3">
+                        <flux:text>{{ __('Only an owner can do this, and only when no document is still being sent to ZATCA or waiting for attention. The current device and credentials are kept on record, invoices stop being sent, and you must onboard a new device.') }}</flux:text>
+                        <flux:input wire:model="retire_vat_confirmation" :label="__('Type the VAT number to confirm')" autocomplete="off" />
+                        <flux:textarea wire:model="retire_reason" :label="__('Reason')" rows="2" />
+                        <flux:input wire:model="retire_password" type="password" :label="__('Current password')" autocomplete="current-password" />
+                        @if (auth()->user()?->hasEnabledTwoFactorAuthentication())
+                            <flux:input wire:model="retire_two_factor_code" :label="__('Two-factor code')" inputmode="numeric" autocomplete="one-time-code" />
+                        @endif
+                        <flux:button variant="danger" size="sm" wire:click="retireProductionDevice">{{ __('Retire the Production device') }}</flux:button>
+                    </div>
+                </details>
             @endif
 
             {{-- Help --}}

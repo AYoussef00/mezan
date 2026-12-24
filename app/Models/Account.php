@@ -29,6 +29,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'code',
     'name',
     'type',
+    'custom_account_type_id',
     'subtype',
     'gifi_code',
     'statutory_line',
@@ -90,6 +91,14 @@ class Account extends Model
     public function parent(): BelongsTo
     {
         return $this->belongsTo(self::class, 'parent_id');
+    }
+
+    /**
+     * @return BelongsTo<CustomAccountType, $this>
+     */
+    public function customAccountType(): BelongsTo
+    {
+        return $this->belongsTo(CustomAccountType::class);
     }
 
     /**

@@ -13,6 +13,7 @@ use App\Livewire\Concerns\HoldsEditLock;
 use App\Models\Account;
 use App\Models\Company;
 use App\Models\CostCenter;
+use App\Models\CustomAccountType;
 use App\Models\TaxCode;
 use App\Rules\MoneyString;
 use App\Rules\ValidAccountParent;
@@ -67,6 +68,14 @@ new #[Title('Chart of Accounts')] class extends Component {
     public string $search = '';
 
     public bool $showInactive = false;
+
+    public bool $showCustomTypeModal = false;
+
+    public ?int $editingCustomTypeId = null;
+
+    public string $customTypeName = '';
+
+    public string $customTypeBaseType = 'expense';
 
     /** The account selected in the tree and loaded in the form; null while the form holds a new account. */
     public ?int $editingId = null;
@@ -160,16 +169,17 @@ new #[Title('Chart of Accounts')] class extends Component {
     public function addNew(): void
     {
         $selected = $this->editingId !== null ? Account::find($this->editingId) : null;
-        $type = AccountType::tryFrom((string) $this->selectedType);
+        $type = $this->resolveAccountType($this->selectedType);
+        $customTypeId = $this->parseCustomTypeId($this->selectedType);
 
         if ($selected !== null) {
             $parent = ($selected->is_group || $selected->children()->exists()) ? $selected : $selected->parent;
-            $this->startNew($parent, $parent?->subtype ?? $selected->subtype);
+            $this->startNew($parent, $parent?->subtype ?? $selected->subtype, $parent?->custom_account_type_id ?? $selected->custom_account_type_id);
 
             return;
         }
 
-        $this->startNew(null, $type !== null ? self::DEFAULT_SUBTYPES[$type->value] : null);
+        $this->startNew(null, $type !== null ? self::DEFAULT_SUBTYPES[$type->value] : null, $customTypeId);
     }
 
     /**
@@ -179,10 +189,10 @@ new #[Title('Chart of Accounts')] class extends Component {
     {
         $parent = Account::findOrFail($parentId);
 
-        $this->startNew($parent, $parent->subtype);
+        $this->startNew($parent, $parent->subtype, $parent->custom_account_type_id);
     }
 
-    private function startNew(?Account $parent, ?AccountSubtype $subtype): void
+    private function startNew(?Account $parent, ?AccountSubtype $subtype, ?int $customTypeId = null): void
     {
         $this->openCreate();
 
@@ -192,18 +202,124 @@ new #[Title('Chart of Accounts')] class extends Component {
 
         $this->form_parent_id = $parent?->id;
         $this->form_subtype = $subtype->value;
-        $this->form_type = $subtype->type()->value;
+        $this->form_type = $customTypeId !== null ? 'custom:'.$customTypeId : $subtype->type()->value;
         $this->selectedType = $this->form_type;
         $this->suggestedCode = $this->form_code = $this->nextCode($parent, $subtype->type());
     }
 
     public function selectType(string $type): void
     {
-        $type = AccountType::tryFrom($type);
-        abort_if($type === null, 404);
+        $resolved = $this->resolveAccountType($type);
+        abort_if($resolved === null, 404);
 
         $this->openCreate();
-        $this->selectedType = $type->value;
+        $this->selectedType = $type;
+    }
+
+    public function openCreateCustomType(): void
+    {
+        $this->resetErrorBag();
+        $this->editingCustomTypeId = null;
+        $this->customTypeName = '';
+        $this->customTypeBaseType = 'expense';
+        $this->showCustomTypeModal = true;
+    }
+
+    public function openEditCustomType(int $id): void
+    {
+        $customType = CustomAccountType::findOrFail($id);
+        $this->resetErrorBag();
+        $this->editingCustomTypeId = $customType->id;
+        $this->customTypeName = $customType->name;
+        $this->customTypeBaseType = $customType->base_type->value;
+        $this->showCustomTypeModal = true;
+    }
+
+    public function saveCustomType(): void
+    {
+        $uniqueName = Rule::unique('custom_account_types', 'name')
+            ->where('company_id', $this->company->id);
+
+        if ($this->editingCustomTypeId !== null) {
+            $uniqueName->ignore($this->editingCustomTypeId);
+        }
+
+        $validated = $this->validate([
+            'customTypeName' => ['required', 'string', 'max:120', $uniqueName],
+            'customTypeBaseType' => ['required', 'string', Rule::enum(AccountType::class)],
+        ]);
+
+        if ($this->editingCustomTypeId !== null) {
+            $customType = CustomAccountType::findOrFail($this->editingCustomTypeId);
+            $customType->update([
+                'name' => trim($validated['customTypeName']),
+                'base_type' => $validated['customTypeBaseType'],
+            ]);
+            Flux::toast(variant: 'success', text: __('Account type updated.'));
+        } else {
+            $customType = CustomAccountType::create([
+                'name' => trim($validated['customTypeName']),
+                'base_type' => $validated['customTypeBaseType'],
+                'sort_order' => (int) CustomAccountType::max('sort_order') + 1,
+            ]);
+            $this->selectedType = 'custom:'.$customType->id;
+            Flux::toast(variant: 'success', text: __('Account type added.'));
+        }
+
+        unset($this->customTypes, $this->tree);
+        $this->showCustomTypeModal = false;
+    }
+
+    public function deleteCustomType(int $id): void
+    {
+        $customType = CustomAccountType::findOrFail($id);
+
+        if ($customType->accounts()->exists()) {
+            Flux::toast(variant: 'danger', text: __('Move or delete the accounts under this type first.'));
+
+            return;
+        }
+
+        $customType->delete();
+
+        if ($this->selectedType === 'custom:'.$id) {
+            $this->selectedType = null;
+        }
+        if ($this->form_type === 'custom:'.$id) {
+            $this->form_type = '';
+        }
+
+        unset($this->customTypes, $this->tree);
+        Flux::toast(variant: 'success', text: __('Account type deleted.'));
+    }
+
+    private function parseCustomTypeId(?string $value): ?int
+    {
+        if ($value === null || ! str_starts_with($value, 'custom:')) {
+            return null;
+        }
+
+        $id = (int) substr($value, 7);
+
+        return $id > 0 ? $id : null;
+    }
+
+    private function resolveAccountType(?string $value): ?AccountType
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        $builtIn = AccountType::tryFrom($value);
+        if ($builtIn !== null) {
+            return $builtIn;
+        }
+
+        $customId = $this->parseCustomTypeId($value);
+
+        return $customId !== null
+            ? $this->customTypes->firstWhere('id', $customId)?->base_type
+            : null;
     }
 
     public function openEdit(int $id): void
@@ -221,11 +337,14 @@ new #[Title('Chart of Accounts')] class extends Component {
     {
         $this->resetErrorBag();
         $this->editingId = $account->id;
-        $this->selectedType = $account->type->value;
+        $typeKey = $account->custom_account_type_id !== null
+            ? 'custom:'.$account->custom_account_type_id
+            : $account->type->value;
+        $this->selectedType = $typeKey;
         $this->form_code = $account->code;
         $this->suggestedCode = '';
         $this->form_name = $account->name;
-        $this->form_type = $account->type->value;
+        $this->form_type = $typeKey;
         $this->form_subtype = $account->subtype->value;
         $this->form_parent_id = $account->parent_id;
         $this->form_is_group = (bool) $account->is_group;
@@ -246,7 +365,7 @@ new #[Title('Chart of Accounts')] class extends Component {
 
     public function updatedFormType(): void
     {
-        $type = AccountType::tryFrom($this->form_type);
+        $type = $this->resolveAccountType($this->form_type);
 
         if ($type === null || AccountSubtype::tryFrom($this->form_subtype)?->type() === $type) {
             return;
@@ -260,7 +379,9 @@ new #[Title('Chart of Accounts')] class extends Component {
     {
         // A parent must match the (new) account type; drop a now-mismatched parent.
         $type = AccountSubtype::tryFrom($this->form_subtype)?->type();
-        $this->form_type = $type?->value ?? '';
+        if ($this->resolveAccountType($this->form_type) !== $type) {
+            $this->form_type = $type?->value ?? '';
+        }
 
         if ($this->form_parent_id !== null && $type !== null) {
             $parentType = Account::find($this->form_parent_id)?->type;
@@ -302,7 +423,7 @@ new #[Title('Chart of Accounts')] class extends Component {
      */
     private function refreshSuggestedCode(): void
     {
-        $type = AccountType::tryFrom($this->form_type);
+        $type = $this->resolveAccountType($this->form_type);
 
         if ($this->editingId !== null || $type === null || $this->form_code !== $this->suggestedCode) {
             return;
@@ -402,6 +523,7 @@ new #[Title('Chart of Accounts')] class extends Component {
                     'code' => $validated['form_code'],
                     'name' => $validated['form_name'],
                     'subtype' => $validated['form_subtype'],
+                    'custom_account_type_id' => $this->parseCustomTypeId($this->form_type),
                     'parent_id' => $validated['form_parent_id'] ?: null,
                     'is_group' => $validated['form_is_group'],
                     'requires_cost_center' => $validated['form_requires_cost_center'],
@@ -738,11 +860,20 @@ new #[Title('Chart of Accounts')] class extends Component {
      * @return \Illuminate\Support\Collection<int, Account>
      */
     #[Computed]
+    public function customTypes()
+    {
+        return CustomAccountType::query()
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->get();
+    }
+
+    #[Computed]
     public function allAccounts()
     {
         return Account::query()
             ->orderBy('code')
-            ->get(['id', 'parent_id', 'code', 'name', 'type', 'is_group', 'is_active', 'is_frozen']);
+            ->get(['id', 'parent_id', 'code', 'name', 'type', 'custom_account_type_id', 'is_group', 'is_active', 'is_frozen']);
     }
 
     /**
@@ -750,7 +881,7 @@ new #[Title('Chart of Accounts')] class extends Component {
      * parent is hidden (inactive) surface at the top of their type. While
      * searching, only matches and the main accounts above them are kept.
      *
-     * @return list<array{type: string, label: string, children: list<array<string, mixed>>}>
+     * @return list<array{type: string, label: string, isCustom: bool, customId: ?int, children: list<array<string, mixed>>}>
      */
     #[Computed]
     public function tree(): array
@@ -760,9 +891,15 @@ new #[Title('Chart of Accounts')] class extends Component {
             : $this->allAccounts->where('is_active', true)->values();
 
         $byId = $accounts->keyBy('id');
-        $byParent = $accounts->groupBy(
-            fn (Account $a) => ($a->parent_id !== null && $byId->has($a->parent_id)) ? $a->parent_id : 'type:'.$a->type->value
-        );
+        $byParent = $accounts->groupBy(function (Account $a) use ($byId): int|string {
+            if ($a->parent_id !== null && $byId->has($a->parent_id)) {
+                return $a->parent_id;
+            }
+
+            return $a->custom_account_type_id !== null
+                ? 'custom:'.$a->custom_account_type_id
+                : 'type:'.$a->type->value;
+        });
 
         $visible = null;
         $needle = mb_strtolower(trim($this->search));
@@ -799,12 +936,26 @@ new #[Title('Chart of Accounts')] class extends Component {
                 ->all();
         };
 
-        return collect(AccountType::cases())
+        $builtInRoots = collect(AccountType::cases())
             ->map(fn (AccountType $type) => [
                 'type' => $type->value,
                 'label' => $this->typeHeading($type),
+                'isCustom' => false,
+                'customId' => null,
                 'children' => $build('type:'.$type->value),
-            ])
+            ]);
+
+        $customRoots = $this->customTypes
+            ->map(fn (CustomAccountType $customType) => [
+                'type' => 'custom:'.$customType->id,
+                'label' => $customType->name,
+                'isCustom' => true,
+                'customId' => $customType->id,
+                'children' => $build('custom:'.$customType->id),
+            ]);
+
+        return $builtInRoots
+            ->concat($customRoots)
             ->filter(fn (array $root) => $visible === null || $root['children'] !== [])
             ->values()
             ->all();
@@ -1120,7 +1271,7 @@ new #[Title('Chart of Accounts')] class extends Component {
     #[Computed]
     public function subtypeOptions(): array
     {
-        $type = AccountType::tryFrom($this->form_type);
+        $type = $this->resolveAccountType($this->form_type);
 
         return collect(AccountSubtype::cases())
             ->filter(fn (AccountSubtype $s) => $type === null || $s->type() === $type)
@@ -1195,6 +1346,9 @@ new #[Title('Chart of Accounts')] class extends Component {
             <flux:button variant="primary" icon="plus" wire:click="addNew" data-test="new-account-button">
                 {{ __('New') }}
             </flux:button>
+            <flux:button icon="folder-plus" wire:click="openCreateCustomType" data-test="new-account-type-button">
+                {{ __('New type') }}
+            </flux:button>
             <flux:button icon="check" type="submit" form="account-form" data-test="account-toolbar-save">
                 {{ __('Save') }}
             </flux:button>
@@ -1259,6 +1413,29 @@ new #[Title('Chart of Accounts')] class extends Component {
                             <button type="button" wire:click="selectType('{{ $root['type'] }}')" class="flex-1 text-start text-sm font-bold" data-test="account-type-root">
                                 {{ $root['label'] }}
                             </button>
+                            @if ($root['isCustom'])
+                                <div class="flex items-center gap-0.5">
+                                    <button
+                                        type="button"
+                                        wire:click.stop="openEditCustomType({{ $root['customId'] }})"
+                                        class="rounded p-1 text-muted-foreground hover:bg-background hover:text-foreground"
+                                        title="{{ __('Edit account type') }}"
+                                        data-test="edit-custom-type-{{ $root['customId'] }}"
+                                    >
+                                        <flux:icon.pencil-square variant="micro" />
+                                    </button>
+                                    <button
+                                        type="button"
+                                        wire:click.stop="deleteCustomType({{ $root['customId'] }})"
+                                        wire:confirm="{{ __('Delete this account type?') }}"
+                                        class="rounded p-1 text-muted-foreground hover:bg-background hover:text-rose-600"
+                                        title="{{ __('Delete account type') }}"
+                                        data-test="delete-custom-type-{{ $root['customId'] }}"
+                                    >
+                                        <flux:icon.trash variant="micro" />
+                                    </button>
+                                </div>
+                            @endif
                         </div>
                         <ul x-show="open" class="ms-3 border-s border-border ps-2">
                             @foreach ($root['children'] as $node)
@@ -1360,6 +1537,9 @@ new #[Title('Chart of Accounts')] class extends Component {
                         <flux:select.option value="">{{ __('— Select —') }}</flux:select.option>
                         @foreach (AccountType::cases() as $type)
                             <flux:select.option :value="$type->value">{{ $this->typeHeading($type) }}</flux:select.option>
+                        @endforeach
+                        @foreach ($this->customTypes as $customType)
+                            <flux:select.option :value="'custom:'.$customType->id">{{ $customType->name }}</flux:select.option>
                         @endforeach
                     </flux:select>
 
@@ -1678,6 +1858,43 @@ new #[Title('Chart of Accounts')] class extends Component {
                 @endif
             </div>
         </div>
+    </flux:modal>
+
+    <flux:modal name="custom-account-type" wire:model="showCustomTypeModal" class="max-w-md" data-test="custom-account-type-modal">
+        <form wire:submit="saveCustomType" class="space-y-4">
+            <flux:heading size="lg">
+                {{ $editingCustomTypeId ? __('Edit account type') : __('New account type') }}
+            </flux:heading>
+
+            <flux:input
+                wire:model="customTypeName"
+                :label="__('Type name')"
+                placeholder="{{ __('e.g. Other Expenses') }}"
+                required
+                data-test="custom-type-name-input"
+            />
+
+            <flux:select
+                wire:model="customTypeBaseType"
+                :label="__('Accounting classification')"
+                :description="__('Determines debit/credit behavior and where accounts appear in financial reports.')"
+                required
+                data-test="custom-type-base-select"
+            >
+                @foreach (AccountType::cases() as $type)
+                    <flux:select.option :value="$type->value">{{ $this->typeHeading($type) }}</flux:select.option>
+                @endforeach
+            </flux:select>
+
+            <div class="flex justify-end gap-2">
+                <flux:modal.close>
+                    <flux:button variant="filled">{{ __('Cancel') }}</flux:button>
+                </flux:modal.close>
+                <flux:button type="submit" variant="primary" data-test="custom-type-save-button">
+                    {{ __('Save') }}
+                </flux:button>
+            </div>
+        </form>
     </flux:modal>
 
     <x-edit-lock.takeover-modal :pending="$editLockPendingTakeover" />

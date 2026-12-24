@@ -7,6 +7,7 @@ use App\Enums\CashFlowActivity;
 use App\Enums\JurisdictionCapability;
 use App\Models\Account;
 use App\Models\CostCenter;
+use App\Observers\AccountObserver;
 use App\Support\Gifi\GifiCatalog;
 use App\Support\Reporting\CashFlowBucket;
 use Illuminate\Support\Facades\DB;
@@ -78,6 +79,10 @@ final class SaveAccount
                 $attributes['is_frozen'] = (bool) $data['is_frozen'];
             }
 
+            if (array_key_exists('custom_account_type_id', $data)) {
+                $attributes['custom_account_type_id'] = $data['custom_account_type_id'] ?: null;
+            }
+
             $attributes += $this->treeAttributes($data, $account);
 
             // Code is editable everywhere; subtype/type derivations stay protected on system accounts.
@@ -146,7 +151,7 @@ final class SaveAccount
 
     /**
      * The main-account flag and the cost-center settings, refusing a parent
-     * that already carries lines ({@see \App\Observers\AccountObserver} promotes the parent
+     * that already carries lines ({@see AccountObserver} promotes the parent
      * to a main account once the child is saved). A main account only rolls up its
      * sub-accounts, so it cannot already carry lines or be a system account, and
      * it takes no cost center.

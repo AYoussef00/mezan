@@ -10618,5 +10618,18 @@
     "This account is a foreign-currency control account; it cannot be deleted while that currency is enabled.": "هذا الحساب هو حساب الرقابة لعملة أجنبية؛ لا يمكن حذفه ما دامت هذه العملة مفعّلة.",
     "Empty chart": "دليل حسابات فارغ",
     "Your organization starts with no accounts. Build your own chart with the codes and names you want; accounts the system needs (receivables, payables, VAT) are created automatically the first time they are used, and you can rename or move them.": "تبدأ مؤسستك بدون أي حسابات. ابنِ دليل حساباتك بالأكواد والأسماء التي تريدها؛ والحسابات التي يحتاجها النظام (العملاء، الموردون، ضريبة القيمة المضافة) تُنشأ تلقائياً عند أول استخدام، ويمكنك إعادة تسميتها أو نقلها.",
-    "No accounts will be created. You will build your chart of accounts after setup.": "لن يُنشأ أي حساب. ستبني دليل حساباتك بعد الإعداد."
+    "No accounts will be created. You will build your chart of accounts after setup.": "لن يُنشأ أي حساب. ستبني دليل حساباتك بعد الإعداد.",
+    "New type": "نوع جديد",
+    "New account type": "نوع حساب جديد",
+    "Edit account type": "تعديل نوع الحساب",
+    "Delete account type": "حذف نوع الحساب",
+    "Delete this account type?": "هل تريد حذف نوع الحساب هذا؟",
+    "Type name": "اسم النوع",
+    "e.g. Other Expenses": "مثال: المصروفات الأخرى",
+    "Accounting classification": "التصنيف المحاسبي",
+    "Determines debit/credit behavior and where accounts appear in financial reports.": "يحدد طبيعة الحساب (مدين/دائن) ومكانه في التقارير المالية.",
+    "Account type added.": "تمت إضافة نوع الحساب.",
+    "Account type updated.": "تم تحديث نوع الحساب.",
+    "Account type deleted.": "تم حذف نوع الحساب.",
+    "Move or delete the accounts under this type first.": "انقل أو احذف الحسابات التابعة لهذا النوع أولاً."
 }

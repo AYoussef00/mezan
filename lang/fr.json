@@ -9380,5 +9380,18 @@
     "This account is a foreign-currency control account; it cannot be deleted while that currency is enabled.": "Ce compte est le compte collectif d’une devise étrangère ; il ne peut pas être supprimé tant que cette devise est activée.",
     "Empty chart": "Plan comptable vide",
     "Your organization starts with no accounts. Build your own chart with the codes and names you want; accounts the system needs (receivables, payables, VAT) are created automatically the first time they are used, and you can rename or move them.": "Votre organisation démarre sans aucun compte. Construisez votre plan avec les codes et noms de votre choix ; les comptes nécessaires au système (clients, fournisseurs, TVA) sont créés automatiquement à leur première utilisation, et vous pouvez les renommer ou les déplacer.",
-    "No accounts will be created. You will build your chart of accounts after setup.": "Aucun compte ne sera créé. Vous construirez votre plan comptable après la configuration."
+    "No accounts will be created. You will build your chart of accounts after setup.": "Aucun compte ne sera créé. Vous construirez votre plan comptable après la configuration.",
+    "New type": "Nouveau type",
+    "New account type": "Nouveau type de compte",
+    "Edit account type": "Modifier le type de compte",
+    "Delete account type": "Supprimer le type de compte",
+    "Delete this account type?": "Supprimer ce type de compte ?",
+    "Type name": "Nom du type",
+    "e.g. Other Expenses": "ex. Autres charges",
+    "Accounting classification": "Classification comptable",
+    "Determines debit/credit behavior and where accounts appear in financial reports.": "Détermine le sens débit/crédit et l’emplacement dans les états financiers.",
+    "Account type added.": "Type de compte ajouté.",
+    "Account type updated.": "Type de compte mis à jour.",
+    "Account type deleted.": "Type de compte supprimé.",
+    "Move or delete the accounts under this type first.": "Déplacez ou supprimez d’abord les comptes de ce type."
 }

@@ -7,7 +7,6 @@ use App\Models\TaxReturn;
 use App\Services\Tax\TaxReturnFigures;
 use App\Services\Tax\TaxReturnFiler;
 use Carbon\CarbonImmutable;
-use RuntimeException;
 
 /**
  * Posts the adjustments a tax return carries against an account other than the
@@ -42,11 +41,7 @@ class TaxReturnAdjustmentPoster
         }
 
         $return->loadMissing('company', 'taxAgency');
-        $payableAccountId = (int) $return->taxAgency->payable_account_id;
-
-        if (! $payableAccountId) {
-            throw new RuntimeException('Tax agency has no payable account configured.');
-        }
+        $payableAccountId = $return->taxAgency->payableAccountIdForPosting();
 
         $entry = JournalEntry::create([
             'entry_no' => $this->entryNumbers->next($return->company),

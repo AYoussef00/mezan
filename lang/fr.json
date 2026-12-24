@@ -9376,5 +9376,9 @@
     "Delete or move its sub-centers first.": "Supprimez ou déplacez d’abord ses sous-centres.",
     "This cost center has entries; deactivate it instead.": "Ce centre de coûts a des écritures ; désactivez-le plutôt.",
     "Accounts use this cost center as their default; change them first.": "Des comptes utilisent ce centre de coûts par défaut ; modifiez-les d’abord.",
-    "Cost center deleted.": "Centre de coûts supprimé."
+    "Cost center deleted.": "Centre de coûts supprimé.",
+    "This account is a foreign-currency control account; it cannot be deleted while that currency is enabled.": "Ce compte est le compte collectif d’une devise étrangère ; il ne peut pas être supprimé tant que cette devise est activée.",
+    "Empty chart": "Plan comptable vide",
+    "Your organization starts with no accounts. Build your own chart with the codes and names you want; accounts the system needs (receivables, payables, VAT) are created automatically the first time they are used, and you can rename or move them.": "Votre organisation démarre sans aucun compte. Construisez votre plan avec les codes et noms de votre choix ; les comptes nécessaires au système (clients, fournisseurs, TVA) sont créés automatiquement à leur première utilisation, et vous pouvez les renommer ou les déplacer.",
+    "No accounts will be created. You will build your chart of accounts after setup.": "Aucun compte ne sera créé. Vous construirez votre plan comptable après la configuration."
 }

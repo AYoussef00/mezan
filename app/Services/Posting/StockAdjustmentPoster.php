@@ -273,13 +273,7 @@ class StockAdjustmentPoster
 
     protected function resolveInventoryAsset(Item $item, StockAdjustment $adjustment): int
     {
-        $id = $item->inventory_asset_account_id ?? $adjustment->company->default_inventory_asset_account_id;
-
-        if (! $id) {
-            throw new RuntimeException("No inventory asset account configured for item '{$item->name}'.");
-        }
-
-        return (int) $id;
+        return (int) ($item->inventory_asset_account_id ?? $adjustment->company->inventoryAssetAccountId());
     }
 
     protected function resolveCounterAccount(Item $item, StockAdjustment $adjustment): int
@@ -288,23 +282,11 @@ class StockAdjustmentPoster
             return $this->openingBalanceEquityAccount($adjustment)->id;
         }
 
-        $id = $item->cogs_account_id ?? $adjustment->company->default_cogs_account_id;
-
-        if (! $id) {
-            throw new RuntimeException("No COGS / adjustment account configured for item '{$item->name}'.");
-        }
-
-        return (int) $id;
+        return (int) ($item->cogs_account_id ?? $adjustment->company->cogsAccountId());
     }
 
     protected function openingBalanceEquityAccount(StockAdjustment $adjustment): Account
     {
-        $account = app(OpeningBalanceAccountResolver::class)->resolve((int) $adjustment->company_id);
-
-        if (! $account) {
-            throw new RuntimeException("Missing 'Opening Balance Equity' account for company {$adjustment->company_id}.");
-        }
-
-        return $account;
+        return app(OpeningBalanceAccountResolver::class)->resolveOrFail((int) $adjustment->company_id);
     }
 }

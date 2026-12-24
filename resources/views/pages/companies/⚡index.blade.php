@@ -79,6 +79,7 @@ new #[Title('Organizations')] class extends Component {
             regionCode: $validated['region'] ?: null,
             currencyCode: mb_strtoupper($validated['currency']),
             timezone: $validated['timezone'],
+            pendingChartAccounts: [],
         );
 
         $this->dispatch('close-modal', name: 'create-company');

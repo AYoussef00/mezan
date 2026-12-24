@@ -16,6 +16,7 @@ use App\Enums\OrganizationType;
 use App\Enums\PeriodLockMode;
 use App\Enums\RemittanceFrequency;
 use App\Enums\Section;
+use App\Services\Accounting\SystemAccountProvisioner;
 use App\Support\Currency;
 use App\Support\Jurisdiction\JurisdictionProfile;
 use App\Support\Locales;
@@ -823,6 +824,31 @@ class Company extends Model
     public function usesInventory(): bool
     {
         return (bool) $this->features_inventory;
+    }
+
+    /**
+     * The default Inventory Asset account, created and wired up on first use.
+     */
+    public function inventoryAssetAccountId(): int
+    {
+        return $this->defaultInventoryAccountId('default_inventory_asset_account_id', AccountSubtype::Inventory);
+    }
+
+    /**
+     * The default Cost of Goods Sold account, created and wired up on first use.
+     */
+    public function cogsAccountId(): int
+    {
+        return $this->defaultInventoryAccountId('default_cogs_account_id', AccountSubtype::CostOfGoodsSold);
+    }
+
+    private function defaultInventoryAccountId(string $column, AccountSubtype $subtype): int
+    {
+        if (! $this->{$column}) {
+            $this->forceFill([$column => app(SystemAccountProvisioner::class)->ensure($this, $subtype)->id])->saveQuietly();
+        }
+
+        return (int) $this->{$column};
     }
 
     /**

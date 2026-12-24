@@ -6,21 +6,17 @@ use App\Enums\ContributionMethod;
 use App\Enums\Industry;
 use App\Enums\LegalStructure;
 use App\Enums\OrganizationType;
-use App\Models\Account;
 use App\Models\Company;
 use App\Models\TaxAgency;
 use App\Models\User;
 use App\Support\Assistant\OrganizationSetup;
 use App\Support\Assistant\SetupCertificates;
-use App\Support\Defaults\ChartTemplateBuilder;
-use App\Support\Tax\ProvincialSalesTax;
 use Illuminate\Support\Arr;
 
 final class CreateAssistedCompany
 {
     public function __construct(
         private CreateCompany $createCompany,
-        private ChartTemplateBuilder $charts,
         private SetupCertificates $certificates,
     ) {}
 
@@ -38,18 +34,6 @@ final class CreateAssistedCompany
             'no' => false,
             default => null,
         };
-        $preview = $this->charts->build(
-            jurisdiction: $country,
-            industry: $industry,
-            orgType: $type,
-            features: [
-                ...$features,
-                'sales_tax' => $tax ?? true,
-                'pst' => $tax !== false && $country->value === 'CA' && ProvincialSalesTax::forRegion($region) !== null,
-            ],
-            region: $region,
-        );
-        $codes = array_column(array_filter($preview, fn ($row) => $row['locked'] || $row['default_selected']), 'code');
         $attributes = Arr::only($data, [
             'legal_name', 'english_name', 'company_registration_number', 'tax_number', 'organization_type',
             'charity_registration_number', 'phone', 'email', 'website', 'address_line1', 'address_city',
@@ -78,7 +62,7 @@ final class CreateAssistedCompany
                     'charges_tax' => $tax,
                 ]],
             ],
-            pendingChartAccounts: ChartTemplateBuilder::toSeedRows($preview, $codes),
+            pendingChartAccounts: [],
             discardAssistantFiles: false,
         );
 
@@ -89,13 +73,9 @@ final class CreateAssistedCompany
         );
 
         if (isset($data['tax_number'])) {
-            $payable = Account::withoutGlobalScopes()->where('company_id', $company->id)
-                ->where('code', '2200')->value('id');
-            if ($payable) {
-                TaxAgency::withoutGlobalScopes()->where('company_id', $company->id)
-                    ->where('payable_account_id', $payable)->first()
-                    ?->update(['registration_number' => $data['tax_number']]);
-            }
+            TaxAgency::withoutGlobalScopes()->where('company_id', $company->id)
+                ->orderBy('id')->first()
+                ?->update(['registration_number' => $data['tax_number']]);
         }
 
         return $company;

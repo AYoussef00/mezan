@@ -10614,5 +10614,9 @@
     "Delete or move its sub-centers first.": "احذف مراكزه الفرعية أو انقلها أولاً.",
     "This cost center has entries; deactivate it instead.": "على مركز التكلفة هذا قيود؛ أوقفه بدلاً من حذفه.",
     "Accounts use this cost center as their default; change them first.": "هناك حسابات تستخدم مركز التكلفة هذا كمركز افتراضي؛ غيّرها أولاً.",
-    "Cost center deleted.": "تم حذف مركز التكلفة."
+    "Cost center deleted.": "تم حذف مركز التكلفة.",
+    "This account is a foreign-currency control account; it cannot be deleted while that currency is enabled.": "هذا الحساب هو حساب الرقابة لعملة أجنبية؛ لا يمكن حذفه ما دامت هذه العملة مفعّلة.",
+    "Empty chart": "دليل حسابات فارغ",
+    "Your organization starts with no accounts. Build your own chart with the codes and names you want; accounts the system needs (receivables, payables, VAT) are created automatically the first time they are used, and you can rename or move them.": "تبدأ مؤسستك بدون أي حسابات. ابنِ دليل حساباتك بالأكواد والأسماء التي تريدها؛ والحسابات التي يحتاجها النظام (العملاء، الموردون، ضريبة القيمة المضافة) تُنشأ تلقائياً عند أول استخدام، ويمكنك إعادة تسميتها أو نقلها.",
+    "No accounts will be created. You will build your chart of accounts after setup.": "لن يُنشأ أي حساب. ستبني دليل حساباتك بعد الإعداد."
 }

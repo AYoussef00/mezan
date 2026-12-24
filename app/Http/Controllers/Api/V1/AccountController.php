@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Actions\Accounting\DeleteAccount;
 use App\Actions\Accounting\SaveAccount;
 use App\Http\Concerns\AppliesApiListFilters;
 use App\Http\Requests\Api\V1\StoreAccountRequest;
@@ -11,6 +12,7 @@ use App\Models\Account;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Validation\ValidationException;
 
 class AccountController extends ApiController
 {
@@ -68,7 +70,11 @@ class AccountController extends ApiController
             $this->conflict('Account has transactions; deactivate instead.');
         }
 
-        $account->delete();
+        try {
+            app(DeleteAccount::class)->handle($account);
+        } catch (ValidationException $e) {
+            $this->conflict((string) collect($e->errors())->flatten()->first());
+        }
 
         return response()->json(null, 204);
     }

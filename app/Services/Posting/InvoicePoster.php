@@ -496,8 +496,8 @@ class InvoicePoster
                 continue;
             }
 
-            $cogsAccountId = (int) ($item->cogs_account_id ?? $invoice->company->default_cogs_account_id ?? 0);
-            $invAccountId = (int) ($item->inventory_asset_account_id ?? $invoice->company->default_inventory_asset_account_id ?? 0);
+            $cogsAccountId = (int) ($item->cogs_account_id ?? $invoice->company->cogsAccountId());
+            $invAccountId = (int) ($item->inventory_asset_account_id ?? $invoice->company->inventoryAssetAccountId());
 
             if (! $cogsAccountId || ! $invAccountId) {
                 throw new RuntimeException("Item '{$item->name}' is tracked but missing COGS or Inventory account configuration.");

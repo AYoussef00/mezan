@@ -222,7 +222,7 @@ class VendorCreditPoster
                 continue;
             }
 
-            $assetId = (int) ($item->inventory_asset_account_id ?? $credit->company->default_inventory_asset_account_id ?? 0);
+            $assetId = (int) ($item->inventory_asset_account_id ?? $credit->company->inventoryAssetAccountId());
             if ($assetId === 0) {
                 throw new RuntimeException("Item '{$item->name}' is tracked but has no inventory asset account configured.");
             }
@@ -260,7 +260,7 @@ class VendorCreditPoster
             }
 
             $item = $line->item;
-            $cogsId = (int) ($item->cogs_account_id ?? $credit->company->default_cogs_account_id ?? 0);
+            $cogsId = (int) ($item->cogs_account_id ?? $credit->company->cogsAccountId());
             if ($cogsId === 0) {
                 throw new RuntimeException("Item '{$item->name}' is tracked but has no cost of goods sold account configured.");
             }

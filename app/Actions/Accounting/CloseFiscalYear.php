@@ -13,6 +13,7 @@ use App\Models\Company;
 use App\Models\FiscalYearClose;
 use App\Models\JournalEntry;
 use App\Models\User;
+use App\Services\Accounting\SystemAccountProvisioner;
 use App\Services\Audit\AccountingAuditRecorder;
 use App\Services\Posting\EntryNumberGenerator;
 use App\Services\Posting\JournalPoster;
@@ -301,12 +302,18 @@ class CloseFiscalYear
             ? AccountSubtype::UnrestrictedNetAssets
             : AccountSubtype::RetainedEarnings;
 
-        return Account::withoutGlobalScopes()
+        $account = Account::withoutGlobalScopes()
             ->where('company_id', $company->id)
             ->where('subtype', $subtype->value)
             ->whereNull('deleted_at')
             ->orderBy('id')
             ->first();
+
+        if ($account === null && $subtype === AccountSubtype::RetainedEarnings) {
+            return app(SystemAccountProvisioner::class)->ensure($company, $subtype);
+        }
+
+        return $account;
     }
 
     private function missingEquityMessage(Company $company): string

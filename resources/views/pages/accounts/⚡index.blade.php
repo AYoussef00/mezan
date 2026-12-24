@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Accounting\DeleteAccount;
 use App\Actions\Accounting\MergeAccounts;
 use App\Actions\Accounting\PostAccountOpeningBalance;
 use App\Actions\Accounting\SaveAccount;
@@ -461,20 +462,13 @@ new #[Title('Chart of Accounts')] class extends Component {
         $account = Account::findOrFail($this->editingId);
         abort_unless($account->company_id === $this->company->id, 403);
 
-        $refusal = match (true) {
-            $account->is_system => __('System accounts cannot be deleted.'),
-            $account->children()->exists() => __('Delete or move its sub-accounts first.'),
-            $account->journalLines()->exists() => __('This account has transactions; deactivate or freeze it instead.'),
-            default => null,
-        };
+        try {
+            if (! $this->guardEditLockedWrite($account, fn () => app(DeleteAccount::class)->handle($account))) {
+                return;
+            }
+        } catch (ValidationException $e) {
+            Flux::toast(variant: 'danger', text: collect($e->errors())->flatten()->first());
 
-        if ($refusal !== null) {
-            Flux::toast(variant: 'danger', text: $refusal);
-
-            return;
-        }
-
-        if (! $this->guardEditLockedWrite($account, fn () => $account->delete())) {
             return;
         }
 

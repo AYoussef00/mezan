@@ -50,8 +50,8 @@ final class StockTransferLedger
     {
         $loss = $action === 'shortage';
         $other = $loss
-            ? ($item->cogs_account_id ?? $company->default_cogs_account_id)
-            : ($item->inventory_asset_account_id ?? $company->default_inventory_asset_account_id);
+            ? ($item->cogs_account_id ?? $company->cogsAccountId())
+            : ($item->inventory_asset_account_id ?? $company->inventoryAssetAccountId());
 
         if (! $other || (int) $other === $transit || ! Account::query()
             ->where('company_id', $company->id)->whereKey($other)->where('is_active', true)

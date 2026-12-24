@@ -15,6 +15,7 @@ use App\Models\Bill;
 use App\Models\BillLine;
 use App\Models\JournalEntry;
 use App\Models\StockMovement;
+use App\Services\Accounting\SystemAccountProvisioner;
 use App\Services\Audit\AccountingAuditRecorder;
 use App\Services\Audit\AuditMute;
 use App\Services\Currency\ExchangeRateService;
@@ -338,16 +339,7 @@ class BillPoster
         $item = $line->item;
 
         if ($item?->track_inventory) {
-            $assetId = $item->inventory_asset_account_id
-                ?? $line->bill->company->default_inventory_asset_account_id;
-
-            if (! $assetId) {
-                throw new RuntimeException(
-                    "Item '{$item->name}' is tracked but has no inventory asset account configured."
-                );
-            }
-
-            return (int) $assetId;
+            return (int) ($item->inventory_asset_account_id ?? $line->bill->company->inventoryAssetAccountId());
         }
 
         return (int) $line->account_id;
@@ -431,15 +423,6 @@ class BillPoster
             return $this->controlAccounts->resolve($bill->company, AccountSubtype::AccountsPayable, $bill->currency_code);
         }
 
-        $account = Account::withoutGlobalScopes()
-            ->where('company_id', $bill->company_id)
-            ->employeeReimbursementsPayable()
-            ->first();
-
-        if (! $account) {
-            throw new RuntimeException("Missing system control account for bill type [{$bill->bill_type->value}].");
-        }
-
-        return $account;
+        return app(SystemAccountProvisioner::class)->employeeReimbursementsPayable($bill->company);
     }
 }

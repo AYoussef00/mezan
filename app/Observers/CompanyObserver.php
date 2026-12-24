@@ -195,7 +195,13 @@ class CompanyObserver
             ->orderBy('code')
             ->first();
 
-        if (! $taxPayable) {
+        // A company that starts with an empty chart still gets its tax codes; the
+        // payable account is created on the first taxed posting. Otherwise a chart
+        // without the tax-payable account means the company opted out of tax.
+        $startsEmpty = $company->pendingChartAccounts === []
+            && ($company->settings['setup']['charges_tax'] ?? true) !== false;
+
+        if (! $taxPayable && ! $startsEmpty) {
             return;
         }
 
@@ -209,7 +215,7 @@ class CompanyObserver
             $agency = TaxAgency::withoutGlobalScopes()->create([
                 'company_id' => $company->id,
                 'name' => $index === 0 && $regionalAgencyName !== null ? $regionalAgencyName : $row['name'],
-                'payable_account_id' => $taxPayable->id,
+                'payable_account_id' => $taxPayable?->id,
                 'is_active' => true,
             ]);
 

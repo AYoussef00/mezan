@@ -1681,7 +1681,7 @@ components:
         default_tax_code_id: { type: [integer, "null"] }
         description: { type: [string, "null"] }
         cash_flow_activity: { type: [string, "null"], enum: [operating, investing, financing, null] }
-        is_system: { type: boolean, description: "System accounts (control accounts) can be renamed but not otherwise changed or deleted." }
+        is_system: { type: boolean, description: "System accounts (control accounts) can be renamed, recoded, or deleted while they carry no transactions, but their type is fixed. A deleted system account is recreated the next time posting needs it." }
         is_active: { type: boolean }
         balance_cents: { type: integer, description: "Posted balance in the account's normal-balance sense." }
         created_at: { type: [string, "null"], format: date-time }

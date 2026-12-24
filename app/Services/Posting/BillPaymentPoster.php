@@ -16,6 +16,7 @@ use App\Models\BillPayment;
 use App\Models\BillPaymentApplication;
 use App\Models\JournalEntry;
 use App\Scopes\CompanyScope;
+use App\Services\Accounting\SystemAccountProvisioner;
 use App\Services\Audit\AccountingAuditRecorder;
 use App\Services\Audit\AuditMute;
 use App\Services\Currency\ExchangeRateService;
@@ -613,15 +614,6 @@ class BillPaymentPoster
             return $this->controlAccounts->resolve($payment->company, AccountSubtype::AccountsPayable, $payment->currency_code);
         }
 
-        $account = Account::withoutGlobalScopes()
-            ->where('company_id', $payment->company_id)
-            ->employeeReimbursementsPayable()
-            ->first();
-
-        if (! $account) {
-            throw new RuntimeException("Missing system control account for payment type [{$payment->payment_type->value}].");
-        }
-
-        return $account;
+        return app(SystemAccountProvisioner::class)->employeeReimbursementsPayable($payment->company);
     }
 }

@@ -27,25 +27,25 @@ beforeEach(function () {
 test('organization type, industry, tax, and chart labels are translated in French', function () {
     app()->setLocale('fr');
 
-    Livewire::test('pages::welcome.setup-wizard')
+    Livewire::test('pages::welcome.setup-wizard')->set('chartMode', 'standard')
         ->set('step', 2)
         ->assertSee('Entreprise individuelle')
         ->assertSee('Une entreprise non constituée en société, avec un seul propriétaire.')
         ->assertSee('Société de personnes');
 
-    Livewire::test('pages::welcome.setup-wizard')
+    Livewire::test('pages::welcome.setup-wizard')->set('chartMode', 'standard')
         ->set('step', 3)
         ->assertSee('Entreprise générale')
         ->assertSee('Un plan de départ équilibré qui convient à la plupart des petites entreprises.');
 
-    Livewire::test('pages::welcome.setup-wizard')
+    Livewire::test('pages::welcome.setup-wizard')->set('chartMode', 'standard')
         ->set('country', 'CA')
         ->set('region', 'QC')
         ->set('step', 5)
         ->assertSee('TPS/TVH')
         ->assertSee('TVQ');
 
-    Livewire::test('pages::welcome.setup-wizard')
+    Livewire::test('pages::welcome.setup-wizard')->set('chartMode', 'standard')
         ->set('country', 'CA')
         ->set('region', 'ON')
         ->set('step', 8)
@@ -56,7 +56,7 @@ test('organization type, industry, tax, and chart labels are translated in Frenc
 test('a French UI locale keeps stored seeded account and tax-code names in English', function () {
     app()->setLocale('fr');
 
-    Livewire::test('pages::welcome.setup-wizard')
+    Livewire::test('pages::welcome.setup-wizard')->set('chartMode', 'standard')
         ->set('companyName', 'Fr Co')
         ->set('country', 'CA')
         ->set('region', 'QC')
@@ -83,8 +83,29 @@ function seededAccounts(Company $company): Collection
     return Account::withoutGlobalScopes()->where('company_id', $company->id)->get();
 }
 
-test('the minimal chart still seeds the system, tax, and inventory scaffolding when those features are on', function () {
+test('a new company starts with an empty chart by default but keeps its tax codes', function () {
     Livewire::test('pages::welcome.setup-wizard')
+        ->assertSet('chartMode', 'empty')
+        ->set('companyName', 'Blank Co')
+        ->set('country', 'CA')
+        ->set('region', 'ON')
+        ->set('taxNumber', '123456789 RT0001')
+        ->set('featuresInventory', true)
+        ->call('createCompany')
+        ->assertHasNoErrors();
+
+    $company = Company::where('name', 'Blank Co')->firstOrFail();
+    $agency = TaxAgency::withoutGlobalScopes()->where('company_id', $company->id)->where('name', 'Canada Revenue Agency')->first();
+
+    expect(seededAccounts($company))->toHaveCount(0)
+        ->and($agency?->payable_account_id)->toBeNull()
+        ->and($agency?->registration_number)->toBe('123456789 RT0001')
+        ->and(TaxCode::withoutGlobalScopes()->where('company_id', $company->id)->exists())->toBeTrue()
+        ->and($company->default_inventory_asset_account_id)->toBeNull();
+});
+
+test('the minimal chart still seeds the system, tax, and inventory scaffolding when those features are on', function () {
+    Livewire::test('pages::welcome.setup-wizard')->set('chartMode', 'standard')
         ->set('companyName', 'Lean Co')
         ->set('country', 'CA')
         ->set('region', 'BC')
@@ -127,7 +148,7 @@ test('the minimal chart still seeds the system, tax, and inventory scaffolding w
 });
 
 test('unchecking inventory, sales tax, and employees omits their system accounts from the seeded chart', function () {
-    Livewire::test('pages::welcome.setup-wizard')
+    Livewire::test('pages::welcome.setup-wizard')->set('chartMode', 'standard')
         ->set('companyName', 'Bare Co')
         ->set('country', 'CA')
         ->set('region', 'BC')
@@ -163,7 +184,7 @@ test('unchecking inventory, sales tax, and employees omits their system accounts
 
 test('enabling inventory later backfills the Inventory Asset and COGS accounts', function () {
     // Create a company with inventory unchecked, so its chart carries neither account.
-    Livewire::test('pages::welcome.setup-wizard')
+    Livewire::test('pages::welcome.setup-wizard')->set('chartMode', 'standard')
         ->set('companyName', 'Later Co')
         ->set('country', 'CA')
         ->set('region', 'BC')
@@ -189,7 +210,7 @@ test('enabling inventory later backfills the Inventory Asset and COGS accounts',
 
 test('the chart review step relabels the equity section to match the organization type', function () {
     // Sole proprietorship (the default) → "Owner's Equity".
-    Livewire::test('pages::welcome.setup-wizard')
+    Livewire::test('pages::welcome.setup-wizard')->set('chartMode', 'standard')
         ->set('companyName', 'Solo Co')
         ->set('country', 'CA')
         ->set('region', 'BC')
@@ -199,7 +220,7 @@ test('the chart review step relabels the equity section to match the organizatio
 
     // Partnership → "Partners' Equity" (the accounts are "Partner Contributions/Draws",
     // so this heading text only appears as the relabelled section header).
-    Livewire::test('pages::welcome.setup-wizard')
+    Livewire::test('pages::welcome.setup-wizard')->set('chartMode', 'standard')
         ->set('companyName', 'Duo Co')
         ->set('country', 'CA')
         ->set('region', 'BC')
@@ -208,7 +229,7 @@ test('the chart review step relabels the equity section to match the organizatio
         ->assertSee("Partners' Equity");
 
     // Non-profit → "Net Assets".
-    Livewire::test('pages::welcome.setup-wizard')
+    Livewire::test('pages::welcome.setup-wizard')->set('chartMode', 'standard')
         ->set('companyName', 'Good Cause')
         ->set('country', 'CA')
         ->set('region', 'BC')
@@ -218,7 +239,7 @@ test('the chart review step relabels the equity section to match the organizatio
         ->assertSee('Net Assets');
 
     // The other sections keep their generic headings.
-    Livewire::test('pages::welcome.setup-wizard')
+    Livewire::test('pages::welcome.setup-wizard')->set('chartMode', 'standard')
         ->set('companyName', 'Solo Co 2')
         ->set('country', 'CA')
         ->set('region', 'BC')
@@ -230,7 +251,7 @@ test('the chart review step relabels the equity section to match the organizatio
 });
 
 test('an industry chart seeds its industry-specific accounts', function () {
-    Livewire::test('pages::welcome.setup-wizard')
+    Livewire::test('pages::welcome.setup-wizard')->set('chartMode', 'standard')
         ->set('companyName', 'BuildCo')
         ->set('country', 'CA')
         ->set('region', 'BC')
@@ -245,7 +266,7 @@ test('an industry chart seeds its industry-specific accounts', function () {
 });
 
 test('a manufacturing chart seeds the extra inventory accounts without disturbing the system inventory account', function () {
-    Livewire::test('pages::welcome.setup-wizard')
+    Livewire::test('pages::welcome.setup-wizard')->set('chartMode', 'standard')
         ->set('companyName', 'MakeCo')
         ->set('country', 'US')
         ->set('region', 'WA')
@@ -265,7 +286,7 @@ test('a manufacturing chart seeds the extra inventory accounts without disturbin
 });
 
 test('deselecting an optional account omits it from the seeded chart', function () {
-    Livewire::test('pages::welcome.setup-wizard')
+    Livewire::test('pages::welcome.setup-wizard')->set('chartMode', 'standard')
         ->set('companyName', 'TrimCo')
         ->set('country', 'CA')
         ->set('region', 'BC')
@@ -281,7 +302,7 @@ test('deselecting an optional account omits it from the seeded chart', function 
 });
 
 test('a locked system account cannot be deselected even if tampered with', function () {
-    Livewire::test('pages::welcome.setup-wizard')
+    Livewire::test('pages::welcome.setup-wizard')->set('chartMode', 'standard')
         ->set('companyName', 'TamperCo')
         ->set('country', 'CA')
         ->set('region', 'BC')
@@ -295,7 +316,7 @@ test('a locked system account cannot be deselected even if tampered with', funct
 });
 
 test('a non-profit company relabels equity and seeds donation income', function () {
-    Livewire::test('pages::welcome.setup-wizard')
+    Livewire::test('pages::welcome.setup-wizard')->set('chartMode', 'standard')
         ->set('companyName', 'Helping Hands')
         ->set('country', 'CA')
         ->set('region', 'BC')
@@ -313,7 +334,7 @@ test('a non-profit company relabels equity and seeds donation income', function 
 });
 
 test('choosing a registered charity tier derives the org type and persists the tier fields', function () {
-    Livewire::test('pages::welcome.setup-wizard')
+    Livewire::test('pages::welcome.setup-wizard')->set('chartMode', 'standard')
         ->set('companyName', 'Helping Hands Charity')
         ->set('country', 'CA')
         ->set('region', 'BC')
@@ -336,7 +357,7 @@ test('choosing a registered charity tier derives the org type and persists the t
 });
 
 test('a malformed charity registration number is rejected', function () {
-    Livewire::test('pages::welcome.setup-wizard')
+    Livewire::test('pages::welcome.setup-wizard')->set('chartMode', 'standard')
         ->set('companyName', 'Bad RR Co')
         ->set('country', 'CA')
         ->set('region', 'BC')
@@ -348,7 +369,7 @@ test('a malformed charity registration number is rejected', function () {
 });
 
 test('for-profit companies never persist the non-profit tier fields', function () {
-    Livewire::test('pages::welcome.setup-wizard')
+    Livewire::test('pages::welcome.setup-wizard')->set('chartMode', 'standard')
         ->set('companyName', 'Plain Corp')
         ->set('country', 'CA')
         ->set('region', 'BC')
@@ -365,7 +386,7 @@ test('for-profit companies never persist the non-profit tier fields', function (
 });
 
 test('a non-profit chart seeds the net-asset classes and deferred-contribution liabilities', function () {
-    Livewire::test('pages::welcome.setup-wizard')
+    Livewire::test('pages::welcome.setup-wizard')->set('chartMode', 'standard')
         ->set('companyName', 'Shutter Club')
         ->set('country', 'CA')
         ->set('region', 'BC')
@@ -386,7 +407,7 @@ test('a non-profit chart seeds the net-asset classes and deferred-contribution l
 });
 
 test('a club is set up as an unincorporated association on the deferral method with a membership-dues chart', function () {
-    Livewire::test('pages::welcome.setup-wizard')
+    Livewire::test('pages::welcome.setup-wizard')->set('chartMode', 'standard')
         ->set('companyName', 'Shutterbugs Club')
         ->set('country', 'CA')
         ->set('region', 'BC')
@@ -416,7 +437,7 @@ test('a club is set up as an unincorporated association on the deferral method w
 });
 
 test('the registered-charity tier is unavailable in the US and is dropped on a country switch', function () {
-    Livewire::test('pages::welcome.setup-wizard')
+    Livewire::test('pages::welcome.setup-wizard')->set('chartMode', 'standard')
         ->set('companyName', 'Cross Border NPO')
         ->set('country', 'CA')
         ->set('region', 'BC')
@@ -434,7 +455,7 @@ test('the registered-charity tier is unavailable in the US and is dropped on a c
 });
 
 test('feature toggles and setup metadata persist on the company', function () {
-    Livewire::test('pages::welcome.setup-wizard')
+    Livewire::test('pages::welcome.setup-wizard')->set('chartMode', 'standard')
         ->set('companyName', 'Featured Co')
         ->set('country', 'US')
         ->set('region', 'WA')
@@ -467,7 +488,7 @@ test('feature toggles and setup metadata persist on the company', function () {
 });
 
 test('choosing an industry pre-suggests its recommended feature toggles', function () {
-    Livewire::test('pages::welcome.setup-wizard')
+    Livewire::test('pages::welcome.setup-wizard')->set('chartMode', 'standard')
         // General defaults everything off.
         ->assertSet('featuresInventory', false)
         ->assertSet('featuresEstimates', false)
@@ -491,7 +512,7 @@ test('choosing an industry pre-suggests its recommended feature toggles', functi
 test('the wizard can be walked through every step with next() and then create', function () {
     // Steps 4 (features), 7 (review) and 8 (confirm) have no validation rules;
     // calling next() on them must not trip Livewire's MissingRulesException.
-    $component = Livewire::test('pages::welcome.setup-wizard')
+    $component = Livewire::test('pages::welcome.setup-wizard')->set('chartMode', 'standard')
         ->set('companyName', 'Stepwise Co')
         ->set('country', 'CA')
         ->set('region', 'BC');
@@ -509,7 +530,7 @@ test('the wizard can be walked through every step with next() and then create', 
 });
 
 test('step two requires an organization type', function () {
-    Livewire::test('pages::welcome.setup-wizard')
+    Livewire::test('pages::welcome.setup-wizard')->set('chartMode', 'standard')
         ->set('companyName', 'Org Co')
         ->set('country', 'US')
         ->set('region', 'WA')
@@ -542,13 +563,13 @@ test('an unsupported or missing country header leaves country and currency blank
         ->assertSet('country', '')
         ->assertSet('currency', '');
 
-    Livewire::test('pages::welcome.setup-wizard')
+    Livewire::test('pages::welcome.setup-wizard')->set('chartMode', 'standard')
         ->assertSet('country', '')
         ->assertSet('currency', '');
 });
 
 test('the timezone defaults to Eastern and is not clobbered by a country change', function () {
-    Livewire::test('pages::welcome.setup-wizard')
+    Livewire::test('pages::welcome.setup-wizard')->set('chartMode', 'standard')
         ->assertSet('timezone', 'America/New_York')
         ->set('timezone', 'America/Los_Angeles')
         ->set('country', 'CA')
@@ -557,7 +578,7 @@ test('the timezone defaults to Eastern and is not clobbered by a country change'
 });
 
 test('choosing an unsupported country blanks the base currency for explicit selection', function () {
-    Livewire::test('pages::welcome.setup-wizard')
+    Livewire::test('pages::welcome.setup-wizard')->set('chartMode', 'standard')
         ->set('country', 'CA')
         ->assertSet('currency', 'CAD')
         ->set('country', 'XX')
@@ -565,7 +586,7 @@ test('choosing an unsupported country blanks the base currency for explicit sele
 });
 
 test('step one requires a country and base currency to be chosen', function () {
-    Livewire::test('pages::welcome.setup-wizard')
+    Livewire::test('pages::welcome.setup-wizard')->set('chartMode', 'standard')
         ->set('companyName', 'Blank Co')
         ->set('country', '')
         ->set('currency', '')
@@ -583,7 +604,7 @@ test('a default company creation still seeds the full jurisdiction chart', funct
 });
 
 test('detectTimezone autoselects the province from a region-specific browser zone', function () {
-    Livewire::test('pages::welcome.setup-wizard')
+    Livewire::test('pages::welcome.setup-wizard')->set('chartMode', 'standard')
         ->set('country', 'CA')
         ->call('detectTimezone', 'America/Halifax')
         ->assertSet('timezone', 'America/Halifax')
@@ -591,7 +612,7 @@ test('detectTimezone autoselects the province from a region-specific browser zon
 });
 
 test('detectTimezone leaves the province blank for a zone that spans several regions', function () {
-    Livewire::test('pages::welcome.setup-wizard')
+    Livewire::test('pages::welcome.setup-wizard')->set('chartMode', 'standard')
         ->set('country', 'CA')
         ->call('detectTimezone', 'America/New_York')
         ->assertSet('timezone', 'America/New_York')
@@ -599,7 +620,7 @@ test('detectTimezone leaves the province blank for a zone that spans several reg
 });
 
 test('detectTimezone never clobbers a province the owner already picked', function () {
-    Livewire::test('pages::welcome.setup-wizard')
+    Livewire::test('pages::welcome.setup-wizard')->set('chartMode', 'standard')
         ->set('country', 'CA')
         ->set('region', 'ON')
         ->call('detectTimezone', 'America/Vancouver')
@@ -609,7 +630,7 @@ test('detectTimezone never clobbers a province the owner already picked', functi
 });
 
 test('detectTimezone runs once so navigating back never re-detects', function () {
-    Livewire::test('pages::welcome.setup-wizard')
+    Livewire::test('pages::welcome.setup-wizard')->set('chartMode', 'standard')
         ->set('country', 'CA')
         ->call('detectTimezone', 'America/Vancouver')
         ->assertSet('region', 'BC')
@@ -629,7 +650,7 @@ describe('step 4 module groups', function () {
     test('groups the modules under the four subheadings in render order', function () {
         SiteSettings::set('disabled_sections', []);
 
-        Livewire::test('pages::welcome.setup-wizard')
+        Livewire::test('pages::welcome.setup-wizard')->set('chartMode', 'standard')
             ->set('country', 'CA')
             ->set('step', 4)
             // assertSee escapes the needle, so the "&" matches the rendered "&amp;".
@@ -660,7 +681,7 @@ describe('step 4 module groups', function () {
             Section::Fundraising->value,
         ]);
 
-        Livewire::test('pages::welcome.setup-wizard')
+        Livewire::test('pages::welcome.setup-wizard')->set('chartMode', 'standard')
             ->set('country', 'CA')
             ->set('step', 4)
             // The globally-disabled modules drop their toggle entirely...
@@ -677,7 +698,7 @@ describe('step 4 module groups', function () {
 // --- Step 4: fixed-assets gating shapes the chart ---------------------------
 
 test('disabling fixed assets omits the fixed-asset accounts from the seeded chart', function () {
-    Livewire::test('pages::welcome.setup-wizard')
+    Livewire::test('pages::welcome.setup-wizard')->set('chartMode', 'standard')
         ->set('companyName', 'No Assets Co')
         ->set('country', 'CA')
         ->set('region', 'ON') // HST province — keeps PST out of this test
@@ -694,7 +715,7 @@ test('disabling fixed assets omits the fixed-asset accounts from the seeded char
 });
 
 test('enabling fixed assets keeps the fixed-asset accounts in the seeded chart', function () {
-    Livewire::test('pages::welcome.setup-wizard')
+    Livewire::test('pages::welcome.setup-wizard')->set('chartMode', 'standard')
         ->set('companyName', 'Assets Co')
         ->set('country', 'CA')
         ->set('region', 'ON')
@@ -709,7 +730,7 @@ test('enabling fixed assets keeps the fixed-asset accounts in the seeded chart',
 // --- Step 5: provincial sales tax (PST/RST) --------------------------------
 
 test('a BC company charging PST is seeded with the PST account, agency and code', function () {
-    Livewire::test('pages::welcome.setup-wizard')
+    Livewire::test('pages::welcome.setup-wizard')->set('chartMode', 'standard')
         ->set('companyName', 'BC Shop')
         ->set('country', 'CA')
         ->set('region', 'BC')
@@ -742,7 +763,7 @@ test('a BC company charging PST is seeded with the PST account, agency and code'
 });
 
 test('a Manitoba company is seeded with RST terminology', function () {
-    Livewire::test('pages::welcome.setup-wizard')
+    Livewire::test('pages::welcome.setup-wizard')->set('chartMode', 'standard')
         ->set('companyName', 'MB Store')
         ->set('country', 'CA')
         ->set('region', 'MB')
@@ -759,7 +780,7 @@ test('a Manitoba company is seeded with RST terminology', function () {
 });
 
 test('a Quebec company is seeded with the QST account, Revenu Québec agency and a recoverable 9.975% code', function () {
-    Livewire::test('pages::welcome.setup-wizard')
+    Livewire::test('pages::welcome.setup-wizard')->set('chartMode', 'standard')
         ->set('companyName', 'QC Boutique')
         ->set('country', 'CA')
         ->set('region', 'QC')
@@ -782,7 +803,7 @@ test('a Quebec company is seeded with the QST account, Revenu Québec agency and
 });
 
 test('records the GST/HST and PST account numbers on their respective agencies', function () {
-    Livewire::test('pages::welcome.setup-wizard')
+    Livewire::test('pages::welcome.setup-wizard')->set('chartMode', 'standard')
         ->set('companyName', 'BC Numbered')
         ->set('country', 'CA')
         ->set('region', 'BC')
@@ -804,7 +825,7 @@ test('records the GST/HST and PST account numbers on their respective agencies',
 });
 
 test('shows a separate account-number field for GST and for PST', function () {
-    Livewire::test('pages::welcome.setup-wizard')
+    Livewire::test('pages::welcome.setup-wizard')->set('chartMode', 'standard')
         ->set('country', 'CA')
         ->set('region', 'BC')
         ->set('step', 5)
@@ -817,7 +838,7 @@ test('shows a separate account-number field for GST and for PST', function () {
 });
 
 test('a BC company that opts out of PST gets no provincial account, agency or code', function () {
-    Livewire::test('pages::welcome.setup-wizard')
+    Livewire::test('pages::welcome.setup-wizard')->set('chartMode', 'standard')
         ->set('companyName', 'BC No PST')
         ->set('country', 'CA')
         ->set('region', 'BC')
@@ -836,7 +857,7 @@ test('a BC company that opts out of PST gets no provincial account, agency or co
 });
 
 test('an Ontario (HST) company gets no provincial sales-tax scaffolding', function () {
-    Livewire::test('pages::welcome.setup-wizard')
+    Livewire::test('pages::welcome.setup-wizard')->set('chartMode', 'standard')
         ->set('companyName', 'ON Co')
         ->set('country', 'CA')
         ->set('region', 'ON')
@@ -851,7 +872,7 @@ test('an Ontario (HST) company gets no provincial sales-tax scaffolding', functi
 });
 
 test('the PST toggle shows for PST provinces and hides for HST/GST-only ones', function () {
-    Livewire::test('pages::welcome.setup-wizard')
+    Livewire::test('pages::welcome.setup-wizard')->set('chartMode', 'standard')
         ->set('country', 'CA')
         ->set('region', 'BC')
         ->set('step', 5)
@@ -903,7 +924,7 @@ function sourceCompanyWithCustomChart(User $user): Company
 test('copy mode clones an existing chart with names, descriptions, GIFI codes, and parent nesting', function () {
     $source = sourceCompanyWithCustomChart($this->user);
 
-    Livewire::test('pages::welcome.setup-wizard')
+    Livewire::test('pages::welcome.setup-wizard')->set('chartMode', 'standard')
         ->set('companyName', 'Cloned Co')
         ->set('country', 'CA')
         ->set('region', 'BC')
@@ -936,7 +957,7 @@ test('copy mode clones an existing chart with names, descriptions, GIFI codes, a
 test('trimming a parent in review leaves the copied child as a valid top-level account', function () {
     $source = sourceCompanyWithCustomChart($this->user);
 
-    Livewire::test('pages::welcome.setup-wizard')
+    Livewire::test('pages::welcome.setup-wizard')->set('chartMode', 'standard')
         ->set('companyName', 'Trimmed Clone')
         ->set('country', 'CA')
         ->set('region', 'BC')
@@ -958,7 +979,7 @@ test('trimming a parent in review leaves the copied child as a valid top-level a
 });
 
 test('copy mode requires a source organization before advancing past step 3', function () {
-    Livewire::test('pages::welcome.setup-wizard')
+    Livewire::test('pages::welcome.setup-wizard')->set('chartMode', 'standard')
         ->set('companyName', 'Needs Source')
         ->set('country', 'CA')
         ->set('region', 'BC')
@@ -973,7 +994,7 @@ test('copy mode rejects a source company the user is not a member of', function 
     // A company the acting user has no membership in.
     $foreign = Company::factory()->create();
 
-    Livewire::test('pages::welcome.setup-wizard')
+    Livewire::test('pages::welcome.setup-wizard')->set('chartMode', 'standard')
         ->set('companyName', 'Should Not Exist')
         ->set('country', 'CA')
         ->set('region', 'BC')
@@ -1022,7 +1043,7 @@ test('copy mode leaves out accounts the source organization deleted or merged aw
     ]);
     $merged->delete();
 
-    Livewire::test('pages::welcome.setup-wizard')
+    Livewire::test('pages::welcome.setup-wizard')->set('chartMode', 'standard')
         ->set('companyName', 'Clone Without Merged')
         ->set('country', 'CA')
         ->set('region', 'BC')
@@ -1039,7 +1060,7 @@ test('copy mode leaves out accounts the source organization deleted or merged aw
 });
 
 test('contact and branding details are saved when creating an organization', function () {
-    Livewire::test('pages::welcome.setup-wizard')
+    Livewire::test('pages::welcome.setup-wizard')->set('chartMode', 'standard')
         ->set('companyName', 'Contact Co')
         ->set('country', 'SA')
         ->set('region', '01')

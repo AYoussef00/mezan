@@ -35,13 +35,7 @@ final class PostAccountOpeningBalance
             ]);
         }
 
-        $obe = app(OpeningBalanceAccountResolver::class)->resolve((int) $account->company_id);
-
-        if (! $obe) {
-            throw ValidationException::withMessages([
-                'opening_balance' => __("The 'Opening Balance Equity' account is missing, so an opening balance cannot be posted. Recreate it (an Equity account named 'Opening Balance Equity') or record the balance with a journal entry."),
-            ]);
-        }
+        $obe = app(OpeningBalanceAccountResolver::class)->resolveOrFail((int) $account->company_id);
 
         $debitNormal = $account->normal_balance === NormalBalance::Debit;
 

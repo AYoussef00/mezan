@@ -61,11 +61,8 @@ class TaxReturnPaymentPoster
             $this->validate($payment);
             $payment->recalculateTotal();
 
-            $payable = $payment->taxReturn->taxAgency->payableAccount;
-
-            if (! $payable) {
-                throw new RuntimeException('Tax agency has no payable account configured.');
-            }
+            $agency = $payment->taxReturn->taxAgency;
+            $payable = $agency->payableAccount ?? Account::withoutGlobalScopes()->findOrFail($agency->payableAccountIdForPosting());
 
             $entry = JournalEntry::create([
                 'entry_no' => $this->entryNumbers->next($payment->company),

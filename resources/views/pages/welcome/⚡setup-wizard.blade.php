@@ -99,7 +99,7 @@ new #[Layout('layouts.onboarding'), Title('Setup your organization')] class exte
     // Step 3 — industry + chart mode
     public string $industry = Industry::General->value;
 
-    public string $chartMode = 'standard'; // 'standard' | 'copy' | 'minimal'
+    public string $chartMode = 'empty'; // 'empty' | 'standard' | 'copy' | 'minimal'
 
     // Step 3 — when chartMode is 'copy', the existing company to clone the chart
     // of accounts from. Authorized + resolved through sourceCompany().
@@ -356,6 +356,10 @@ new #[Layout('layouts.onboarding'), Title('Setup your organization')] class exte
     #[Computed]
     public function chartPreview(): array
     {
+        if ($this->chartMode === 'empty') {
+            return [];
+        }
+
         if ($this->chartMode === 'copy') {
             $company = $this->sourceCompany();
 
@@ -448,7 +452,14 @@ new #[Layout('layouts.onboarding'), Title('Setup your organization')] class exte
         };
 
         if ($this->normalizedTaxNumber() !== null) {
-            $agencyForPayable('2200')?->update(['registration_number' => $this->normalizedTaxNumber()]);
+            // An empty chart has no 2200 yet: its agencies are seeded without a payable account.
+            $federal = $agencyForPayable('2200') ?? TaxAgency::withoutGlobalScopes()
+                ->where('company_id', $company->id)
+                ->whereNull('payable_account_id')
+                ->orderBy('id')
+                ->first();
+
+            $federal?->update(['registration_number' => $this->normalizedTaxNumber()]);
         }
 
         if ($this->pstNumber !== '') {
@@ -803,7 +814,7 @@ new #[Layout('layouts.onboarding'), Title('Setup your organization')] class exte
             ],
             3 => [
                 'industry' => ['required', Rule::enum(Industry::class)],
-                'chartMode' => ['required', 'in:standard,minimal,copy'],
+                'chartMode' => ['required', 'in:empty,standard,minimal,copy'],
                 'sourceCompanyId' => [
                     Rule::requiredIf($this->chartMode === 'copy'),
                     'nullable',
@@ -993,7 +1004,7 @@ new #[Layout('layouts.onboarding'), Title('Setup your organization')] class exte
         // Likewise the Inventory Asset + COGS accounts when inventory is enabled
         // (the gated chart drops them otherwise), wiring the company defaults
         // posting resolves through.
-        if ($company->usesInventory()) {
+        if ($company->usesInventory() && $this->chartMode !== 'empty') {
             app(\App\Actions\Inventory\EnsureInventoryAccounts::class)->handle($company);
         }
 
@@ -1306,12 +1317,19 @@ new #[Layout('layouts.onboarding'), Title('Setup your organization')] class exte
                     <flux:heading size="lg" class="mb-4">{{ __('Select your industry') }}</flux:heading>
 
                     <flux:radio.group wire:model.live="chartMode" variant="segmented" class="mb-6" data-test="wizard-chart-mode">
+                        <flux:radio value="empty">{{ __('Empty chart') }}</flux:radio>
                         <flux:radio value="standard">{{ __('Standardized accounts') }}</flux:radio>
                         <flux:radio value="copy">{{ __('Copy an existing organization') }}</flux:radio>
                         <flux:radio value="minimal">{{ __("Start minimal — I'll add my own") }}</flux:radio>
                     </flux:radio.group>
 
-                    @if ($this->chartMode === 'standard')
+                    @if ($this->chartMode === 'empty')
+                        <flux:callout icon="information-circle" data-test="wizard-chart-empty-note">
+                            <flux:callout.text>
+                                {{ __('Your organization starts with no accounts. Build your own chart with the codes and names you want; accounts the system needs (receivables, payables, VAT) are created automatically the first time they are used, and you can rename or move them.') }}
+                            </flux:callout.text>
+                        </flux:callout>
+                    @elseif ($this->chartMode === 'standard')
                         <flux:radio.group wire:model="industry" data-test="wizard-industry">
                             @foreach (Industry::options() as $option)
                                 <flux:radio value="{{ $option['value'] }}" :label="$option['label']" :description="$option['description']" />
@@ -1518,6 +1536,11 @@ new #[Layout('layouts.onboarding'), Title('Setup your organization')] class exte
                     @endphp
 
                     <div class="space-y-5" data-test="wizard-chart-preview">
+                        @if ($this->chartPreview === [])
+                            <flux:callout icon="information-circle">
+                                <flux:callout.text>{{ __('No accounts will be created. You will build your chart of accounts after setup.') }}</flux:callout.text>
+                            </flux:callout>
+                        @endif
                         @foreach ($order as $type)
                             @if ($grouped->has($type->value))
                                 <div>
@@ -1586,11 +1609,13 @@ new #[Layout('layouts.onboarding'), Title('Setup your organization')] class exte
                         <div class="flex justify-between border-b border-border pb-2">
                             <dt class="text-muted-foreground">{{ __('Chart of accounts') }}</dt>
                             <dd class="font-medium">
-                                {{ $chartMode === 'minimal'
-                                    ? __('Minimal')
-                                    : ($chartMode === 'copy'
-                                        ? __('Copied from :name', ['name' => $this->sourceCompany()?->name ?? '—'])
-                                        : \App\Enums\Industry::tryFrom($industry)?->label()) }}
+                                {{ $chartMode === 'empty'
+                                    ? __('Empty chart')
+                                    : ($chartMode === 'minimal'
+                                        ? __('Minimal')
+                                        : ($chartMode === 'copy'
+                                            ? __('Copied from :name', ['name' => $this->sourceCompany()?->name ?? '—'])
+                                            : \App\Enums\Industry::tryFrom($industry)?->label())) }}
                                 · {{ trans_choice(':count account|:count accounts', $selectedCount, ['count' => $selectedCount]) }}
                             </dd>
                         </div>

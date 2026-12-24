@@ -367,8 +367,8 @@ class CreditMemoPoster
             $cost = CreditMemoReturns::cost($memo, $line, $memo->sourceInvoice);
             $warehouse = WarehouseAccess::resolve($memo->company_id, $line->warehouse_id, 'receive');
             $item = $line->item;
-            $cogsAccountId = (int) ($item->cogs_account_id ?? $memo->company->default_cogs_account_id ?? 0);
-            $invAccountId = (int) ($item->inventory_asset_account_id ?? $memo->company->default_inventory_asset_account_id ?? 0);
+            $cogsAccountId = (int) ($item->cogs_account_id ?? $memo->company->cogsAccountId());
+            $invAccountId = (int) ($item->inventory_asset_account_id ?? $memo->company->inventoryAssetAccountId());
 
             if (! $cogsAccountId || ! $invAccountId) {
                 throw new RuntimeException("Item '{$item->name}' is tracked but missing COGS or Inventory account configuration.");

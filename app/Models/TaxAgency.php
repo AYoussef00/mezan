@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Concerns\BelongsToCompany;
 use App\Enums\TaxReturnStatus;
+use App\Services\Accounting\SystemAccountProvisioner;
 use App\Support\Locales;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -22,6 +23,18 @@ class TaxAgency extends Model
     public function payableAccount(): BelongsTo
     {
         return $this->belongsTo(Account::class, 'payable_account_id');
+    }
+
+    /**
+     * The payable account id, attaching an account first when the agency has none.
+     */
+    public function payableAccountIdForPosting(): int
+    {
+        if ($this->payable_account_id === null) {
+            $this->payable_account_id = app(SystemAccountProvisioner::class)->taxPayableFor($this)->id;
+        }
+
+        return (int) $this->payable_account_id;
     }
 
     /**

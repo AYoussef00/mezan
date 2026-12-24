@@ -86,10 +86,9 @@ it('resumes a private draft, skips in Arabic and creates the reviewed Saudi book
         ->and($company->settings['setup']['start_date'])->toBe('2026-07-01')
         ->and($company->phone)->toBe('+966 50 123 4567')
         ->and($company->tax_number)->toBe('310123456789013')
-        ->and($company->default_inventory_asset_account_id)->not->toBeNull()
         ->and($user->assistant_setup)->toBeNull()
         ->and($user->ownsCompany($company))->toBeTrue()
-        ->and(Account::withoutGlobalScopes()->where('company_id', $company->id)->count())->toBeGreaterThan(5)
+        ->and(Account::withoutGlobalScopes()->where('company_id', $company->id)->count())->toBe(0)
         ->and(TaxAgency::withoutGlobalScopes()->where('company_id', $company->id)->value('registration_number'))->toBe($company->tax_number);
     $this->actingAs($user);
     Livewire::test('platform-assistant')->assertSet('open', true)->assertSee('تم تسجيل مؤسستك بنجاح');

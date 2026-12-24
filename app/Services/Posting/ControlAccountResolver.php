@@ -7,6 +7,7 @@ use App\Enums\AccountSubtype;
 use App\Models\Account;
 use App\Models\Company;
 use App\Models\CompanyCurrency;
+use App\Services\Accounting\SystemAccountProvisioner;
 use RuntimeException;
 
 /**
@@ -31,19 +32,7 @@ class ControlAccountResolver
 
     private function homeControlAccount(Company $company, AccountSubtype $subtype): Account
     {
-        $account = Account::withoutGlobalScopes()
-            ->where('company_id', $company->id)
-            ->where('subtype', $subtype->value)
-            ->whereNull('currency_code')
-            ->where('is_system', true)
-            ->orderBy('code')
-            ->first();
-
-        if ($account === null) {
-            throw new RuntimeException("Missing system account [{$subtype->value}] on company {$company->id}.");
-        }
-
-        return $account;
+        return app(SystemAccountProvisioner::class)->ensure($company, $subtype);
     }
 
     private function foreignControlAccount(Company $company, AccountSubtype $subtype, string $currencyCode): Account

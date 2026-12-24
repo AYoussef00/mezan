@@ -19,6 +19,7 @@ it('seeds a charity in English under a French UI so name lookups still resolve',
     Locales::apply('fr');
 
     Livewire::test('pages::welcome.setup-wizard')
+        ->set('chartMode', 'standard')
         ->set('companyName', 'Société d’entraide')
         ->set('country', 'CA')
         ->set('region', 'QC')

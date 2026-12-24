@@ -30,11 +30,11 @@ trait SplitsLineTax
                 continue;
             }
 
-            $payableAccountId = $code->agency?->payable_account_id;
-
-            if (! $payableAccountId) {
+            if ($code->agency === null) {
                 continue;
             }
+
+            $payableAccountId = $code->agency->payableAccountIdForPosting();
 
             $grouped[$payableAccountId] = ($grouped[$payableAccountId] ?? 0) + $cents;
         }

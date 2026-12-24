@@ -17,6 +17,7 @@ use App\Models\DepositLine;
 use App\Models\JournalEntry;
 use App\Models\SalesReceipt;
 use App\Scopes\CompanyScope;
+use App\Services\Accounting\SystemAccountProvisioner;
 use App\Services\Audit\AccountingAuditRecorder;
 use App\Services\Audit\AuditMute;
 use App\Services\Currency\ExchangeRateService;
@@ -399,16 +400,6 @@ class DepositPoster
 
     protected function undepositedFundsAccount(Deposit $deposit): Account
     {
-        $account = Account::withoutGlobalScopes()
-            ->where('company_id', $deposit->company_id)
-            ->where('subtype', AccountSubtype::UndepositedFunds->value)
-            ->where('is_system', true)
-            ->first();
-
-        if (! $account) {
-            throw new RuntimeException('Missing system Undeposited Funds account.');
-        }
-
-        return $account;
+        return app(SystemAccountProvisioner::class)->ensure($deposit->company, AccountSubtype::UndepositedFunds);
     }
 }

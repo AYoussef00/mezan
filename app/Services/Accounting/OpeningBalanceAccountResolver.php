@@ -4,7 +4,7 @@ namespace App\Services\Accounting;
 
 use App\Enums\AccountSubtype;
 use App\Models\Account;
-use RuntimeException;
+use App\Models\Company;
 
 /**
  * The one lookup for the Opening Balance Equity account. It is identified by
@@ -19,17 +19,16 @@ class OpeningBalanceAccountResolver
             ->where('company_id', $companyId)
             ->where('subtype', AccountSubtype::Equity->value)
             ->whereIn('name', Account::OPENING_BALANCE_NAMES)
+            ->whereNull('deleted_at')
             ->first();
     }
 
+    /**
+     * The Opening Balance Equity account, created when the company has none.
+     */
     public function resolveOrFail(int $companyId): Account
     {
-        $account = $this->resolve($companyId);
-
-        if (! $account) {
-            throw new RuntimeException("Missing 'Opening Balance Equity' account for company {$companyId}.");
-        }
-
-        return $account;
+        return $this->resolve($companyId)
+            ?? app(SystemAccountProvisioner::class)->openingBalanceEquity(Company::withoutGlobalScopes()->findOrFail($companyId));
     }
 }

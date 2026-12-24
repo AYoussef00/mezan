@@ -128,15 +128,19 @@ it('rejects a negative opening balance', function () {
     expect(Account::query()->where('code', '1450')->exists())->toBeFalse();
 });
 
-it('surfaces a friendly error and creates nothing when Opening Balance Equity is missing', function () {
-    Account::query()->where('name', 'Opening Balance Equity')->firstOrFail()
-        ->update(['name' => 'Founder Equity']);
+it('recreates Opening Balance Equity when it is missing and posts against it', function () {
+    $renamed = Account::query()->where('name', 'Opening Balance Equity')->firstOrFail();
+    $renamed->update(['name' => 'Founder Equity']);
 
     createWithOpeningBalance($this->company)
-        ->assertHasErrors('form_opening_balance');
+        ->assertHasNoErrors();
 
-    expect(Account::query()->where('code', '1450')->exists())->toBeFalse();
-    expect(openingEntry())->toBeNull();
+    $obe = Account::query()->where('name', 'Opening Balance Equity')->firstOrFail();
+
+    expect($obe->id)->not->toBe($renamed->id)
+        ->and($obe->subtype)->toBe(AccountSubtype::Equity)
+        ->and(Account::query()->where('code', '1450')->exists())->toBeTrue()
+        ->and(openingEntry()?->lines->pluck('account_id'))->toContain($obe->id);
 });
 
 it('hides the opening balance fields when editing an account', function () {

@@ -713,9 +713,8 @@ new #[Title('Chart of Accounts')] class extends Component {
      */
     private function descendantIds(int $rootId): array
     {
-        $byParent = Account::query()
+        $byParent = $this->allAccounts
             ->whereNotNull('parent_id')
-            ->get(['id', 'parent_id'])
             ->groupBy('parent_id');
 
         $ids = [];
@@ -735,7 +734,21 @@ new #[Title('Chart of Accounts')] class extends Component {
 
     private function forgetTree(): void
     {
-        unset($this->tree, $this->openIds, $this->selectedAccount, $this->selectedBalance, $this->parentOptions);
+        unset($this->allAccounts, $this->tree, $this->openIds, $this->selectedAccount, $this->selectedBalance, $this->parentOptions, $this->duplicateNameWarning);
+    }
+
+    /**
+     * All accounts for this company, fetched once per request and shared by
+     * tree(), openIds(), parentOptions(), descendantIds(), and duplicateNameWarning().
+     *
+     * @return \Illuminate\Support\Collection<int, Account>
+     */
+    #[Computed]
+    public function allAccounts()
+    {
+        return Account::query()
+            ->orderBy('code')
+            ->get(['id', 'parent_id', 'code', 'name', 'type', 'is_group', 'is_active', 'is_frozen']);
     }
 
     /**
@@ -748,10 +761,9 @@ new #[Title('Chart of Accounts')] class extends Component {
     #[Computed]
     public function tree(): array
     {
-        $accounts = Account::query()
-            ->when(! $this->showInactive, fn ($q) => $q->where('is_active', true))
-            ->orderBy('code')
-            ->get(['id', 'parent_id', 'code', 'name', 'type', 'is_group', 'is_active', 'is_frozen']);
+        $accounts = $this->showInactive
+            ? $this->allAccounts
+            : $this->allAccounts->where('is_active', true)->values();
 
         $byId = $accounts->keyBy('id');
         $byParent = $accounts->groupBy(
@@ -814,15 +826,20 @@ new #[Title('Chart of Accounts')] class extends Component {
     public function openIds(): array
     {
         if (trim($this->search) !== '') {
-            return Account::query()->pluck('id')->mapWithKeys(fn ($id) => [(int) $id => true])->all();
+            return $this->allAccounts->pluck('id')->mapWithKeys(fn ($id) => [(int) $id => true])->all();
         }
 
+        if ($this->editingId === null) {
+            return [];
+        }
+
+        $byId = $this->allAccounts->keyBy('id');
         $open = [];
-        $id = $this->editingId !== null ? Account::query()->whereKey($this->editingId)->value('parent_id') : null;
+        $id = $byId->get($this->editingId)?->parent_id;
 
         while ($id !== null && ! isset($open[$id])) {
             $open[(int) $id] = true;
-            $id = Account::query()->whereKey($id)->value('parent_id');
+            $id = $byId->get($id)?->parent_id;
         }
 
         return $open;
@@ -843,7 +860,7 @@ new #[Title('Chart of Accounts')] class extends Component {
     public function selectedAccount(): ?Account
     {
         return $this->editingId !== null
-            ? Account::query()->with(['parent', 'defaultCostCenter'])->withCount('children')->find($this->editingId)
+            ? Account::query()->with(['parent', 'defaultCostCenter'])->withCount('children')->withExists('journalLines')->find($this->editingId)
             : null;
     }
 
@@ -867,6 +884,11 @@ new #[Title('Chart of Accounts')] class extends Component {
         $calculator = app(ReportCalculator::class);
         $asOf = $this->company->currentDateTime();
         $own = $calculator->reportingBalanceAsOf($this->company, $account, $asOf);
+
+        if ($account->children_count === 0) {
+            return ['own' => $own, 'total' => null];
+        }
+
         $descendants = $this->descendantIds($account->id);
 
         if ($descendants === []) {
@@ -891,12 +913,11 @@ new #[Title('Chart of Accounts')] class extends Component {
         // the list is scoped to the chosen type (an Expense can't nest under a Bank).
         $type = AccountSubtype::tryFrom($this->form_subtype)?->type();
 
-        return Account::query()
-            ->when($this->editingId, fn ($q) => $q->where('id', '!=', $this->editingId))
-            ->when($type !== null, fn ($q) => $q->where('type', $type->value))
-            ->orderBy('code')
-            ->get(['id', 'code', 'name'])
-            ->map(fn (Account $a) => ['value' => $a->id, 'label' => "{$a->code} — {$a->displayName()}"]);
+        return $this->allAccounts
+            ->when($this->editingId, fn ($c) => $c->where('id', '!=', $this->editingId))
+            ->when($type !== null, fn ($c) => $c->where('type', $type))
+            ->map(fn (Account $a) => ['value' => $a->id, 'label' => "{$a->code} — {$a->displayName()}"])
+            ->values();
     }
 
     /**
@@ -1044,8 +1065,7 @@ new #[Title('Chart of Accounts')] class extends Component {
     #[Computed]
     public function subtypeLocked(): bool
     {
-        return $this->editingId !== null
-            && Account::find($this->editingId)?->journalLines()->exists() === true;
+        return (bool) $this->selectedAccount?->journal_lines_exists;
     }
 
     /**
@@ -1054,8 +1074,7 @@ new #[Title('Chart of Accounts')] class extends Component {
     #[Computed]
     public function currencyLocked(): bool
     {
-        return $this->editingId !== null
-            && Account::find($this->editingId)?->journalLines()->exists() === true;
+        return $this->subtypeLocked;
     }
 
     /**
@@ -1090,11 +1109,11 @@ new #[Title('Chart of Accounts')] class extends Component {
             return null;
         }
 
-        $exists = Account::query()
-            ->where('is_active', true)
-            ->whereRaw('LOWER(name) = ?', [$name])
-            ->when($this->editingId, fn ($q) => $q->where('id', '!=', $this->editingId))
-            ->exists();
+        $exists = $this->allAccounts->contains(
+            fn (Account $a) => $a->is_active
+                && $a->id !== $this->editingId
+                && mb_strtolower($a->name) === $name
+        );
 
         return $exists ? __('Another active account already has this name.') : null;
     }
@@ -1121,7 +1140,7 @@ new #[Title('Chart of Accounts')] class extends Component {
 
     public function isSystemBeingEdited(): bool
     {
-        return $this->editingId !== null && Account::find($this->editingId)?->is_system === true;
+        return $this->selectedAccount?->is_system === true;
     }
 
     /**
@@ -1226,7 +1245,12 @@ new #[Title('Chart of Accounts')] class extends Component {
                 <flux:switch wire:model.live="showInactive" :label="__('Show inactive')" />
             </div>
 
-            <ul class="flex-1 space-y-1 overflow-y-auto lg:max-h-[70vh]" data-test="accounts-tree">
+            <ul
+                x-data="{ activeId: @js($editingId) }"
+                x-effect="activeId = $wire.editingId"
+                class="flex-1 space-y-1 overflow-y-auto lg:max-h-[70vh]"
+                data-test="accounts-tree"
+            >
                 @forelse ($this->tree as $root)
                     <li wire:key="{{ $treeKey }}-type-{{ $root['type'] }}" x-data="{ open: true }">
                         <div @class([
@@ -1261,7 +1285,11 @@ new #[Title('Chart of Accounts')] class extends Component {
         </div>
 
         {{-- The selected account --}}
-        <div class="rounded-lg border border-border bg-white p-4 dark:bg-zinc-900">
+        <div
+            wire:loading.class="opacity-60 transition-opacity"
+            wire:target="openEdit,selectType,addNew,addChild"
+            class="rounded-lg border border-border bg-white p-4 dark:bg-zinc-900"
+        >
             <form id="account-form" wire:submit="save" class="space-y-5">
                 @if ($editLockToken)
                     <x-edit-lock.keeper :config="$this->editLockKeeper" :token="$editLockToken" />

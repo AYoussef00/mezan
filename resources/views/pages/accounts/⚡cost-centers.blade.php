@@ -366,7 +366,12 @@ new #[Title('Cost centers')] class extends Component {
                 <flux:switch wire:model.live="showInactive" :label="__('Show inactive')" />
             </div>
 
-            <ul class="flex-1 space-y-1 overflow-y-auto lg:max-h-[70vh]" data-test="cost-centers-tree">
+            <ul
+                x-data="{ activeId: @js($editingId) }"
+                x-effect="activeId = $wire.editingId"
+                class="flex-1 space-y-1 overflow-y-auto lg:max-h-[70vh]"
+                data-test="cost-centers-tree"
+            >
                 @forelse ($this->tree as $node)
                     @include('partials.tree-node', [
                         'node' => $node,

@@ -9,7 +9,7 @@
         "test": "node --test \"tests/js/**/*.test.js\""
     },
     "dependencies": {
-        "@laravel/passkeys": "^0.4.1",
+        "@laravel/passkeys": "^0.4.2",
         "@tailwindcss/vite": "^4.3.5",
         "autoprefixer": "^10.6.2",
         "chart.js": "^4.6.1",

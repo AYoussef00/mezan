@@ -23,7 +23,7 @@
                 @endif
                 <a href="{{ route('documents.show', ['company' => $company->slug, 'folder' => $node['id']]) }}" wire:navigate
                     class="explorer-tree__link" title="{{ $node['name'] }}" @if ($node['id'] === $current) aria-current="page" @endif>
-                    <x-explorer.folder-icon class="size-4 shrink-0" />
+                    <x-explorer.folder-icon class="size-5 shrink-0" />
                     <span class="truncate" dir="auto">{{ $node['name'] }}</span>
                 </a>
             </div>

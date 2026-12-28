@@ -1,16 +1,18 @@
 /**
- * Desktop-style file explorer for the document repository: click selects,
- * double-click opens, right-click shows a menu, files dropped on the pane
- * upload straight away. Markup lives in <x-explorer.window> and friends.
+ * Cloud-drive style browser for the document repository: click selects,
+ * double-click opens, every item has a "more" menu (also on right-click), and
+ * files dropped on the page upload straight away with a progress panel.
+ * Markup lives in <x-explorer.window> and friends.
  *
- * Items are server-rendered links carrying data-* attributes. Sorting, search
+ * Items are server-rendered <li>s carrying data-* attributes. Sorting, filters
  * and selection are written onto those elements by apply(), which runs again
  * after every Livewire morph because the morph restores the server's markup.
  */
 
 const STORAGE_KEY = 'mezan:explorer';
-const SORTS = ['name', 'modified', 'type', 'size'];
-const VIEWS = ['icons', 'details'];
+const SORTS = ['name', 'modified', 'size'];
+const VIEWS = ['grid', 'list'];
+const DAY = 86400;
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
@@ -20,71 +22,92 @@ export function compareItems(a, b, { by = 'name', dir = 'asc' } = {}) {
         return a.kind === 'folder' ? -1 : 1;
     }
 
-    let result = 0;
-    if (by === 'modified' || by === 'size') {
-        result = a[by] - b[by];
-    } else if (by === 'type') {
-        result = collator.compare(a.type, b.type);
-    }
-
-    if (result === 0) {
-        result = collator.compare(a.name, b.name);
-    }
+    const result = (by === 'name' ? 0 : a[by] - b[by]) || collator.compare(a.name, b.name);
 
     return dir === 'desc' ? -result : result;
 }
 
-/** Whether a name contains the search text, ignoring case and outer spaces. */
-export function matchesSearch(name, search) {
-    return name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase());
+/**
+ * Whether an item passes the search text and filter chips. `modified` is a
+ * number of days back; 1 means since midnight. Times are unix seconds.
+ */
+export function passesFilters(item, { search = '', type = '', modified = '' } = {}, now = new Date()) {
+    if (!item.name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())) {
+        return false;
+    }
+
+    if (type && item.group !== type) {
+        return false;
+    }
+
+    if (modified) {
+        const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() / 1000;
+
+        return item.modified >= midnight - (Number(modified) - 1) * DAY;
+    }
+
+    return true;
 }
 
-/** The index an arrow/Home/End key moves to, or null when the key doesn't move. */
-export function nextIndex(key, { index, count, columns = 1, rtl = false }) {
-    if (count === 0) {
+/**
+ * The index an arrow/Home/End key moves to, or null when the key doesn't move.
+ * `boxes` holds each item's { x, y }, so rows of different widths work.
+ */
+export function nextIndex(key, boxes, index, rtl = false) {
+    const last = boxes.length - 1;
+    const vertical = key === 'ArrowDown' || key === 'ArrowUp';
+    const step = { ArrowRight: rtl ? -1 : 1, ArrowLeft: rtl ? 1 : -1 }[key];
+
+    if (last < 0 || (!vertical && !step && key !== 'Home' && key !== 'End')) {
         return null;
     }
 
-    const forward = rtl ? 'ArrowLeft' : 'ArrowRight';
-    const backward = rtl ? 'ArrowRight' : 'ArrowLeft';
-    let target;
-
-    if (key === 'Home') {
-        target = 0;
-    } else if (key === 'End') {
-        target = count - 1;
-    } else if (key === forward) {
-        target = index + 1;
-    } else if (key === backward) {
-        target = index - 1;
-    } else if (key === 'ArrowDown') {
-        target = index + columns;
-    } else if (key === 'ArrowUp') {
-        target = index - columns;
-    } else {
-        return null;
+    if (key === 'End') {
+        return last;
     }
 
-    if (index < 0) {
-        return key === 'End' ? count - 1 : 0;
+    if (key === 'Home' || index < 0) {
+        return 0;
     }
 
-    return target < 0 || target >= count ? index : target;
+    if (step) {
+        return Math.max(0, Math.min(last, index + step));
+    }
+
+    const from = boxes[index];
+    const sign = key === 'ArrowDown' ? 1 : -1;
+    let best = index;
+    let bestScore = Infinity;
+
+    boxes.forEach((box, i) => {
+        const rows = (box.y - from.y) * sign;
+        // Nearest row first, then the nearest column within it.
+        const score = Math.round(rows) * 10000 + Math.abs(box.x - from.x);
+        if (rows > 4 && score < bestScore) {
+            best = i;
+            bestScore = score;
+        }
+    });
+
+    return best;
 }
 
 function readPreferences() {
+    let saved = {};
     try {
-        const saved = JSON.parse(window.localStorage.getItem(STORAGE_KEY)) ?? {};
-
-        return {
-            view: VIEWS.includes(saved.view) ? saved.view : 'icons',
-            by: SORTS.includes(saved.by) ? saved.by : 'name',
-            dir: saved.dir === 'desc' ? 'desc' : 'asc',
-        };
+        saved = JSON.parse(window.localStorage.getItem(STORAGE_KEY)) ?? {};
     } catch (e) {
-        return { view: 'icons', by: 'name', dir: 'asc' };
+        /* storage unavailable or unreadable: use the defaults */
     }
+
+    return {
+        view: VIEWS.includes(saved.view) ? saved.view : 'grid',
+        by: SORTS.includes(saved.by) ? saved.by : 'name',
+        dir: saved.dir === 'desc' ? 'desc' : 'asc',
+    };
 }
+
+const linkOf = (el) => el.querySelector('a');
 
 function describe(el) {
     const data = el.dataset;
@@ -93,33 +116,39 @@ function describe(el) {
         key: data.key,
         id: Number(data.id),
         kind: data.kind,
+        group: data.group,
         name: data.name,
-        type: data.type,
         modified: Number(data.modified),
         size: Number(data.size),
-        sizeLabel: data.sizeLabel ?? '',
         opens: data.opens,
-        href: el.getAttribute('href'),
+        manage: data.manage === '1',
+        href: linkOf(el).getAttribute('href'),
         download: data.download ?? '',
     };
 }
 
-export function fileExplorer({ canManage = false, confirmDelete = '' } = {}) {
+export function fileExplorer({ canUpload = false, confirmFile = '', confirmFolder = '' } = {}) {
+    // Batches dropped while another is still uploading.
+    const waiting = [];
+
     return {
         ...readPreferences(),
         search: '',
+        type: '',
+        modified: '',
         selected: null,
+        shownFolders: 0,
+        shownFiles: 0,
         noMatches: false,
         menu: { open: false, x: 0, y: 0 },
+        viewing: null,
         dragging: false,
-        uploading: false,
-        progress: 0,
-        uploadFailed: false,
-        pressedSelected: false,
+        // state: '' | uploading | done | rejected (by validation) | failed (in transit)
+        transfer: { state: '', progress: 0, files: [] },
 
         init() {
             this.apply();
-            this.$watch('search', () => this.apply());
+            ['search', 'type', 'modified'].forEach((name) => this.$watch(name, () => this.apply()));
             this.unhook = window.Livewire.hook('morphed', ({ component }) => {
                 if (component.id === this.$wire.$id) {
                     this.apply();
@@ -131,38 +160,43 @@ export function fileExplorer({ canManage = false, confirmDelete = '' } = {}) {
             this.unhook?.();
         },
 
-        elements() {
-            return [...this.$root.querySelectorAll('[data-explorer-item]')];
+        isRtl() {
+            return getComputedStyle(this.$root).direction === 'rtl';
         },
 
-        /** Items as displayed: filtered and in sort order. */
-        shown() {
-            return this.elements()
-                .filter((el) => !el.hidden)
-                .sort((a, b) => Number(a.style.order) - Number(b.style.order));
+        elements() {
+            return [...this.$root.querySelectorAll('[data-explorer-item]')];
         },
 
         apply() {
             const items = this.elements().map((el) => ({ el, data: describe(el) }));
             items.sort((a, b) => compareItems(a.data, b.data, { by: this.by, dir: this.dir }));
 
-            let shown = 0;
+            const shown = { folder: 0, file: 0 };
             let selected = null;
 
             items.forEach(({ el, data }, index) => {
-                const visible = matchesSearch(data.name, this.search);
+                const visible = passesFilters(data, this);
                 const isSelected = visible && data.key === this.selected?.key;
 
                 el.style.order = index;
                 el.hidden = !visible;
-                el.setAttribute('aria-selected', String(isSelected));
+                el.toggleAttribute('data-selected', isSelected);
 
-                shown += visible ? 1 : 0;
+                shown[data.kind] += visible ? 1 : 0;
                 selected = isSelected ? data : selected;
             });
 
             this.selected = selected;
-            this.noMatches = items.length > 0 && shown === 0;
+            this.shownFolders = shown.folder;
+            this.shownFiles = shown.file;
+            this.noMatches = items.length > 0 && shown.folder + shown.file === 0;
+        },
+
+        clearFilters() {
+            this.search = '';
+            this.type = '';
+            this.modified = '';
         },
 
         remember() {
@@ -207,12 +241,6 @@ export function fileExplorer({ canManage = false, confirmDelete = '' } = {}) {
             this.apply();
         },
 
-        /** Runs before focus moves, so a tap can tell "already selected" apart. */
-        onPointerDown(event) {
-            const el = this.itemFrom(event);
-            this.pressedSelected = el !== null && el.dataset.key === this.selected?.key;
-        },
-
         onFocus(event) {
             const el = this.itemFrom(event);
             if (el && el.dataset.key !== this.selected?.key) {
@@ -233,15 +261,14 @@ export function fileExplorer({ canManage = false, confirmDelete = '' } = {}) {
             }
             this.select(el);
 
-            // Touch has no double-click: a second tap on a selected item opens it.
-            if (el && event.pointerType === 'touch' && this.pressedSelected) {
+            // Touch opens on a single tap; its actions are behind the "more" button.
+            if (el && event.pointerType === 'touch') {
                 this.open();
             }
         },
 
         onDoubleClick(event) {
-            if (this.itemFrom(event) && event.pointerType !== 'touch') {
-                event.preventDefault();
+            if (this.itemFrom(event) && !event.target.closest('button') && event.pointerType !== 'touch') {
                 this.open();
             }
         },
@@ -254,6 +281,9 @@ export function fileExplorer({ canManage = false, confirmDelete = '' } = {}) {
 
             if (item.opens === 'folder') {
                 window.Livewire.navigate(item.href);
+            } else if (item.opens === 'preview') {
+                this.viewing = item;
+                this.$refs.viewer.showModal();
             } else if (item.opens === 'tab') {
                 window.open(item.href, '_blank', 'noopener');
             } else {
@@ -261,26 +291,38 @@ export function fileExplorer({ canManage = false, confirmDelete = '' } = {}) {
             }
         },
 
-        download() {
-            if (this.selected?.download) {
-                window.location.assign(this.selected.download);
+        download(item = this.selected) {
+            if (item?.download) {
+                window.location.assign(item.download);
             }
         },
 
         rename() {
-            if (canManage && this.selected?.kind === 'file') {
-                this.$wire.openFileModal(this.selected.id);
+            const item = this.selected;
+            if (item?.manage) {
+                item.kind === 'folder' ? this.$wire.openRenameModal(item.id) : this.$wire.openFileModal(item.id);
+            }
+        },
+
+        share() {
+            const item = this.selected;
+            if (item?.manage && item.kind === 'folder') {
+                this.$wire.openShareModal(item.id);
             }
         },
 
         remove() {
-            if (canManage && this.selected?.kind === 'file' && window.confirm(confirmDelete)) {
-                this.$wire.removeFile(this.selected.id);
+            const item = this.selected;
+            if (!item?.manage || !window.confirm(item.kind === 'folder' ? confirmFolder : confirmFile)) {
+                return;
             }
+
+            item.kind === 'folder' ? this.$wire.deleteListedFolder(item.id) : this.$wire.removeFile(item.id);
         },
 
         onKey(event) {
-            if (event.ctrlKey || event.metaKey || event.altKey) {
+            // Keys on an item's "more" button belong to the button.
+            if (event.ctrlKey || event.metaKey || event.altKey || event.target.closest('button')) {
                 return;
             }
 
@@ -300,35 +342,52 @@ export function fileExplorer({ canManage = false, confirmDelete = '' } = {}) {
                 return;
             }
 
-            const items = this.shown();
-            const target = nextIndex(event.key, {
-                index: items.findIndex((el) => el.dataset.key === this.selected?.key),
-                count: items.length,
-                columns: items.filter((el) => el.offsetTop === items[0].offsetTop).length,
-                rtl: getComputedStyle(this.$root).direction === 'rtl',
+            const items = this.elements()
+                .filter((el) => !el.hidden)
+                .sort((a, b) => Number(a.style.order) - Number(b.style.order));
+            const boxes = items.map((el) => {
+                const box = el.getBoundingClientRect();
+
+                return { x: box.left + box.width / 2, y: box.top };
             });
+            const index = items.findIndex((el) => el.dataset.key === this.selected?.key);
+            const target = nextIndex(event.key, boxes, index, this.isRtl());
 
             if (target !== null) {
                 event.preventDefault();
-                items[target].focus();
+                linkOf(items[target]).focus();
             }
         },
 
-        // --- context menu --------------------------------------------------------
+        // --- item menu -------------------------------------------------------------
 
         openMenu(event) {
             event.preventDefault();
             this.select(this.itemFrom(event));
-            this.menu = { open: true, x: event.clientX, y: event.clientY };
+            this.showMenuAt(event.clientX, event.clientY);
+        },
 
-            this.$nextTick(() => {
+        openMenuFrom(button) {
+            const box = button.getBoundingClientRect();
+            this.select(button.closest('[data-explorer-item]'));
+            this.showMenuAt(this.isRtl() ? box.right : box.left, box.bottom + 4);
+        },
+
+        showMenuAt(x, y) {
+            this.menu = { open: true, x, y };
+
+            // Shown a tick later; keep it inside the window once it has a size.
+            const place = () => {
                 const box = this.$refs.menu.getBoundingClientRect();
-                const rtl = getComputedStyle(this.$root).direction === 'rtl';
-                const x = rtl ? event.clientX - box.width : event.clientX;
+                if (box.width === 0) {
+                    return this.menu.open && requestAnimationFrame(place);
+                }
 
-                this.menu.x = Math.max(8, Math.min(x, window.innerWidth - box.width - 8));
-                this.menu.y = Math.max(8, Math.min(event.clientY, window.innerHeight - box.height - 8));
-            });
+                const left = this.isRtl() ? x - box.width : x;
+                this.menu.x = Math.max(8, Math.min(left, window.innerWidth - box.width - 8));
+                this.menu.y = Math.max(8, Math.min(y, window.innerHeight - box.height - 8));
+            };
+            this.$nextTick(place);
         },
 
         closeMenu() {
@@ -337,14 +396,16 @@ export function fileExplorer({ canManage = false, confirmDelete = '' } = {}) {
 
         // --- upload ----------------------------------------------------------------
 
-        hasFiles(event) {
-            return canManage && [...(event.dataTransfer?.types ?? [])].includes('Files');
-        },
-
         onDragOver(event) {
-            if (this.hasFiles(event)) {
-                event.preventDefault();
-                this.dragging = true;
+            if (![...(event.dataTransfer?.types ?? [])].includes('Files')) {
+                return;
+            }
+
+            // Always handled: otherwise the browser would open the dropped file.
+            event.preventDefault();
+            this.dragging = canUpload;
+            if (!canUpload) {
+                event.dataTransfer.dropEffect = 'none';
             }
         },
 
@@ -355,40 +416,47 @@ export function fileExplorer({ canManage = false, confirmDelete = '' } = {}) {
         },
 
         onDrop(event) {
-            if (this.hasFiles(event)) {
-                event.preventDefault();
-                this.dragging = false;
-                this.upload(event.dataTransfer.files);
-            }
+            event.preventDefault();
+            this.dragging = false;
+            this.upload(event.dataTransfer.files);
         },
 
         upload(fileList) {
             const files = [...fileList];
-            if (!canManage || this.uploading || files.length === 0) {
+            if (!canUpload || files.length === 0) {
                 return;
             }
 
-            this.uploading = true;
-            this.uploadFailed = false;
-            this.progress = 0;
+            waiting.push(files);
+            if (this.transfer.state !== 'uploading') {
+                this.sendNext();
+            }
+        },
 
-            const done = () => {
-                this.uploading = false;
+        sendNext() {
+            const files = waiting.shift();
+            this.transfer = { state: 'uploading', progress: 0, files: files.map((file) => file.name) };
+
+            const settle = (state) => {
+                this.transfer.state = state;
+                if (waiting.length > 0) {
+                    this.sendNext();
+                }
             };
 
             // append = false: a rejected batch must not block the next one.
             this.$wire.uploadMultiple(
                 'newFiles',
                 files,
-                () => this.$wire.uploadFiles().finally(done),
-                () => {
-                    done();
-                    this.uploadFailed = true;
-                },
+                () => this.$wire.uploadFiles().then(
+                    (saved) => settle(saved === true ? 'done' : 'rejected'),
+                    () => settle('failed'),
+                ),
+                () => settle('failed'),
                 (event) => {
-                    this.progress = event.detail.progress;
+                    this.transfer.progress = event.detail.progress;
                 },
-                done,
+                () => settle(''),
                 false,
             );
         },

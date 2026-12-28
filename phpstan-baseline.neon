@@ -223,6 +223,12 @@ parameters:
 			path: app/Concerns/HasReportNumberFormat.php
 
 		-
+			message: '#^Trait App\\Concerns\\ManagesDocumentFolders is used zero times and is not analysed\.$#'
+			identifier: trait.unused
+			count: 1
+			path: app/Concerns/ManagesDocumentFolders.php
+
+		-
 			message: '#^Trait App\\Concerns\\ManagesReportGroupSections is used zero times and is not analysed\.$#'
 			identifier: trait.unused
 			count: 1

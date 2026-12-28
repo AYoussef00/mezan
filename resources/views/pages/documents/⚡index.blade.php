@@ -4,6 +4,7 @@ use App\Actions\Documents\SaveDocumentFolder;
 use App\Models\Company;
 use App\Models\DocumentFolder;
 use App\Models\Membership;
+use App\Support\Documents\FolderTree;
 use Flux\Flux;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Computed;
@@ -45,6 +46,17 @@ new #[Title('Documents')] class extends Component {
             ->values();
     }
 
+    /**
+     * @return array<int, array{id: int, name: string, children: array<int, mixed>}>
+     */
+    #[Computed]
+    public function tree(): array
+    {
+        $membership = $this->membership();
+
+        return $membership === null ? [] : FolderTree::visibleTo($membership);
+    }
+
     public function openFolderModal(): void
     {
         $this->folderName = '';
@@ -69,44 +81,31 @@ new #[Title('Documents')] class extends Component {
 }; ?>
 
 <section class="w-full">
-    <div class="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-            <flux:heading size="xl" level="1">{{ __('Documents') }}</flux:heading>
-            <flux:subheading>{{ __('Your company document repository.') }}</flux:subheading>
-        </div>
+    <x-explorer.window :company="$company" :title="__('Documents')" :subtitle="__('Your company document repository.')"
+        :tree="$this->tree" :count="$this->folders->count()"
+        :empty-text="__('No folders yet. Create one to start uploading documents.')">
+        <x-slot:create>
+            <button type="button" class="explorer-btn" wire:click="openFolderModal" data-test="new-folder-button">
+                <flux:icon.folder-plus variant="mini" class="size-4" /> {{ __('New folder') }}
+            </button>
+        </x-slot:create>
 
-        <div class="flex items-center gap-2">
-            <flux:button icon="paper-clip" :href="route('documents.attached-index', ['company' => $company->slug])" wire:navigate data-test="attachment-index-link">
-                {{ __('Attachment index') }}
-            </flux:button>
-            <flux:button variant="primary" icon="folder-plus" wire:click="openFolderModal" data-test="new-folder-button">
-                {{ __('New folder') }}
-            </flux:button>
-        </div>
-    </div>
-
-    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        @forelse ($this->folders as $folder)
-            <a href="{{ route('documents.show', ['company' => $company->slug, 'folder' => $folder->id]) }}" wire:navigate
-                class="flex items-start gap-3 rounded-lg border border-border p-4 hover:bg-muted"
-                data-test="folder-card">
-                <flux:icon name="folder" class="mt-0.5 size-6 text-amber-500" />
-                <div class="min-w-0">
-                    <div class="truncate font-medium">{{ $folder->name }}</div>
-                    <div class="mt-1 text-xs text-muted-foreground">
-                        {{ trans_choice(':count subfolder|:count subfolders', $folder->children_count, ['count' => $folder->children_count]) }}
-                        &middot;
-                        {{ trans_choice(':count file|:count files', $folder->attachments_count, ['count' => $folder->attachments_count]) }}
-                    </div>
-                    @if (! empty($folder->viewer_member_ids))
-                        <flux:badge size="sm" color="zinc" class="mt-2">{{ __('Shared') }}</flux:badge>
-                    @endif
-                </div>
+        <x-slot:manage>
+            <a href="{{ route('documents.attached-index', ['company' => $company->slug]) }}" wire:navigate class="explorer-btn" data-test="attachment-index-link">
+                <flux:icon.paper-clip variant="mini" class="size-4" /> {{ __('Attachment index') }}
             </a>
-        @empty
-            <flux:text class="col-span-full block py-12 text-center text-muted-foreground">{{ __('No folders yet. Create one to start uploading documents.') }}</flux:text>
-        @endforelse
-    </div>
+        </x-slot:manage>
+
+        <x-slot:background>
+            <button type="button" role="menuitem" wire:click="openFolderModal">
+                <flux:icon.folder-plus variant="mini" class="size-4" /> {{ __('New folder') }}
+            </button>
+        </x-slot:background>
+
+        @foreach ($this->folders as $folder)
+            <x-explorer.folder :folder="$folder" :company="$company" data-test="folder-card" />
+        @endforeach
+    </x-explorer.window>
 
     <flux:modal name="new-folder-modal" wire:model="showFolderModal" class="max-w-md">
         <form wire:submit="createFolder" class="space-y-6">

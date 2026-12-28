@@ -1282,6 +1282,478 @@ main .overflow-x-auto.rounded-xl,
     }
 }
 
+/* ─── File explorer (document repository) ────────────────────────────────────
+ * Desktop file-manager look for <x-explorer.window>. One set of item markup
+ * serves both views; [data-view] on the root switches between them. */
+.explorer {
+    --explorer-hover: #e5f3ff;
+    --explorer-selected: #cce8ff;
+    --explorer-selected-border: #99d1ff;
+    --explorer-chrome: color-mix(in srgb, var(--card) 60%, var(--background));
+    --explorer-columns: minmax(0, 1fr) 9.5rem 8rem 5.5rem;
+
+    display: flex;
+    flex-direction: column;
+    height: calc(100dvh - 7rem);
+    min-height: 26rem;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+    background: var(--card);
+    color: var(--card-foreground);
+    font-size: 0.8125rem;
+    box-shadow: 0 8px 24px -16px color-mix(in srgb, var(--mezan-ink) 45%, transparent);
+}
+
+.dark .explorer {
+    --explorer-hover: color-mix(in srgb, #60cdff 12%, transparent);
+    --explorer-selected: color-mix(in srgb, #60cdff 24%, transparent);
+    --explorer-selected-border: color-mix(in srgb, #60cdff 45%, transparent);
+}
+
+.explorer-title,
+.explorer-nav,
+.explorer-commands,
+.explorer-status {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    background: var(--explorer-chrome);
+}
+
+.explorer-title {
+    gap: 0.5rem;
+    padding: 0.6rem 0.85rem 0.35rem;
+}
+
+.explorer-title h1 {
+    font-size: 0.875rem;
+    font-weight: 600;
+}
+
+.explorer-nav {
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    padding: 0.25rem 0.5rem 0.5rem;
+}
+
+.explorer-commands {
+    flex-wrap: wrap;
+    gap: 0.125rem;
+    padding: 0.3rem 0.5rem;
+    border-block: 1px solid var(--border);
+}
+
+.explorer-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.4rem 0.55rem;
+    border-radius: 0.25rem;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.explorer-btn:hover:not(:disabled),
+.explorer-btn[aria-pressed='true'] {
+    background: color-mix(in srgb, var(--foreground) 8%, transparent);
+}
+
+.explorer-btn:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+.explorer :is(a, button):focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
+}
+
+.explorer-divider {
+    width: 1px;
+    height: 1.1rem;
+    margin-inline: 0.3rem;
+    background: var(--border);
+}
+
+.explorer-address,
+.explorer-search {
+    display: flex;
+    align-items: center;
+    height: 2rem;
+    padding-inline: 0.6rem;
+    border: 1px solid var(--border);
+    border-radius: 0.25rem;
+    background: var(--card);
+}
+
+.explorer-address {
+    flex: 1 1 14rem;
+    min-width: 0;
+    gap: 0.15rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.explorer-crumb {
+    padding: 0.15rem 0.35rem;
+    border-radius: 0.2rem;
+    white-space: nowrap;
+}
+
+a.explorer-crumb:hover {
+    background: var(--explorer-hover);
+}
+
+.explorer-search {
+    flex: 0 1 14rem;
+    gap: 0.4rem;
+}
+
+.explorer-search:focus-within {
+    border-color: var(--ring);
+}
+
+.explorer-search input {
+    width: 100%;
+    min-width: 0;
+    background: transparent;
+    outline: none;
+}
+
+.explorer-notice {
+    flex-shrink: 0;
+    padding: 0.45rem 0.85rem;
+    border-bottom: 1px solid var(--border);
+    background: color-mix(in srgb, var(--destructive) 10%, var(--card));
+    color: var(--destructive);
+}
+
+.explorer-body {
+    display: flex;
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+/* Navigation pane */
+.explorer-sidebar {
+    display: none;
+    width: 13rem;
+    flex-shrink: 0;
+    overflow: auto;
+    padding: 0.4rem;
+    border-inline-end: 1px solid var(--border);
+}
+
+@media (min-width: 1024px) {
+    .explorer-sidebar {
+        display: block;
+    }
+}
+
+.explorer-tree .explorer-tree {
+    padding-inline-start: 0.85rem;
+}
+
+.explorer-tree__row {
+    display: flex;
+    align-items: center;
+    border-radius: 0.25rem;
+}
+
+.explorer-tree__row:hover {
+    background: var(--explorer-hover);
+}
+
+.explorer-tree__row[data-current] {
+    background: var(--explorer-selected);
+}
+
+.explorer-tree__toggle {
+    display: grid;
+    width: 1.25rem;
+    height: 1.75rem;
+    flex-shrink: 0;
+    place-items: center;
+    color: var(--muted-foreground);
+}
+
+button.explorer-tree__toggle {
+    cursor: pointer;
+}
+
+.explorer-tree__toggle[aria-expanded='true'] svg {
+    rotate: 90deg;
+}
+
+.explorer-tree__link {
+    display: flex;
+    min-width: 0;
+    flex: 1;
+    align-items: center;
+    gap: 0.4rem;
+    padding-block: 0.3rem;
+    padding-inline-end: 0.4rem;
+}
+
+/* File pane */
+.explorer-pane {
+    position: relative;
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-width: 0;
+    overflow: auto;
+    user-select: none;
+}
+
+.explorer-items {
+    outline: none;
+}
+
+.explorer-item {
+    border: 1px solid transparent;
+    border-radius: 0.25rem;
+    cursor: default;
+    -webkit-touch-callout: none;
+}
+
+.explorer-item[hidden] {
+    display: none;
+}
+
+.explorer-item:hover {
+    background: var(--explorer-hover);
+}
+
+.explorer-item[aria-selected='true'] {
+    border-color: var(--explorer-selected-border);
+    background: var(--explorer-selected);
+}
+
+.explorer-item__main,
+.explorer-item__text {
+    display: flex;
+    min-width: 0;
+}
+
+.explorer-item__text {
+    flex-direction: column;
+}
+
+.explorer-item__icon {
+    flex-shrink: 0;
+}
+
+.explorer-item__note {
+    overflow: hidden;
+    color: var(--muted-foreground);
+    font-size: 0.6875rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Large icons */
+.explorer[data-view='icons'] .explorer-items {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr));
+    align-items: start;
+    gap: 0.35rem;
+    padding: 0.75rem;
+}
+
+.explorer[data-view='icons'] :is(.explorer-columns, .explorer-item__cell) {
+    display: none;
+}
+
+.explorer[data-view='icons'] .explorer-item {
+    display: block;
+    padding: 0.5rem 0.35rem;
+    text-align: center;
+}
+
+.explorer[data-view='icons'] .explorer-item__main {
+    flex-direction: column;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.explorer[data-view='icons'] .explorer-item__text {
+    width: 100%;
+}
+
+.explorer[data-view='icons'] .explorer-item__icon {
+    width: 4rem;
+    height: 4rem;
+}
+
+.explorer[data-view='icons'] .explorer-item__name {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+}
+
+/* Details */
+.explorer[data-view='details'] .explorer-items {
+    display: flex;
+    flex-direction: column;
+    padding: 0.25rem 0.4rem;
+}
+
+.explorer[data-view='details'] .explorer-item,
+.explorer-columns {
+    display: grid;
+    grid-template-columns: var(--explorer-columns);
+    align-items: center;
+}
+
+.explorer-columns {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    flex-shrink: 0;
+    padding-inline: calc(0.4rem + 1px);
+    border-bottom: 1px solid var(--border);
+    background: var(--card);
+    color: var(--muted-foreground);
+    font-size: 0.75rem;
+}
+
+.explorer-columns button {
+    padding: 0.4rem 0.5rem;
+    border-inline-end: 1px solid var(--border);
+    text-align: start;
+    cursor: pointer;
+}
+
+.explorer-columns button:hover {
+    background: var(--explorer-hover);
+}
+
+.explorer[data-view='details'] .explorer-item__main {
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.25rem 0.5rem;
+}
+
+.explorer[data-view='details'] .explorer-item__icon {
+    width: 1.25rem;
+    height: 1.25rem;
+}
+
+.explorer[data-view='details'] .explorer-item__name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.explorer-item__cell {
+    overflow: hidden;
+    padding-inline: 0.5rem;
+    color: var(--muted-foreground);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+@media (max-width: 767px) {
+    .explorer {
+        --explorer-columns: minmax(0, 1fr) 5.5rem;
+    }
+
+    .explorer-columns .explorer-col-modified,
+    .explorer-columns .explorer-col-type,
+    .explorer-item .explorer-col-modified,
+    .explorer-item .explorer-col-type {
+        display: none;
+    }
+}
+
+.explorer-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5rem;
+    margin: auto;
+    padding: 2rem 1rem;
+    color: var(--muted-foreground);
+    text-align: center;
+}
+
+.explorer-drop {
+    position: absolute;
+    inset: 0.5rem;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border: 2px dashed #0078d4;
+    border-radius: 0.375rem;
+    background: color-mix(in srgb, #0078d4 12%, var(--card));
+    font-weight: 600;
+    pointer-events: none;
+}
+
+.explorer-status {
+    min-height: 1.75rem;
+    gap: 0.25rem;
+    padding-inline: 0.85rem;
+    border-top: 1px solid var(--border);
+    color: var(--muted-foreground);
+    font-size: 0.75rem;
+}
+
+.explorer-progress {
+    display: block;
+    width: 7rem;
+    height: 0.3rem;
+    overflow: hidden;
+    border-radius: 999px;
+    background: var(--muted);
+}
+
+.explorer-progress > span {
+    display: block;
+    height: 100%;
+    background: #0078d4;
+    transition: width 150ms ease;
+}
+
+.explorer-menu {
+    position: fixed;
+    z-index: 50;
+    min-width: 12rem;
+    padding: 0.25rem;
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+    background: var(--card);
+    box-shadow: 0 12px 28px -10px color-mix(in srgb, var(--mezan-ink) 45%, transparent);
+}
+
+.explorer-menu button {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.45rem 0.6rem;
+    border-radius: 0.25rem;
+    text-align: start;
+    cursor: pointer;
+}
+
+.explorer-menu button:hover {
+    background: color-mix(in srgb, var(--foreground) 8%, transparent);
+}
+
+.explorer-menu hr {
+    margin-block: 0.25rem;
+    border-color: var(--border);
+}
+
 /* Marketing home styles: resources/css/marketing.css */
 
 /* \[:where(&)\]:size-4 {

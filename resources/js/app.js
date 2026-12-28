@@ -5,6 +5,7 @@ import { installAccountCombo } from './account-combo.js';
 import { installEscapeBack } from './escape-back.js';
 import { installDatePicker } from './date-picker.js';
 import { resizableColumnsDirective } from './resizable-columns.js';
+import { fileExplorer } from './file-explorer.js';
 
 /** Escape goes back to the previous page. See ./escape-back.js. */
 installEscapeBack();
@@ -32,6 +33,9 @@ document.addEventListener('alpine:init', () => {
      * in each resizable <th>. See ./resizable-columns.js.
      */
     window.Alpine.directive('resizable-columns', resizableColumnsDirective);
+
+    /** Document repository explorer. See ./file-explorer.js and <x-explorer.window>. */
+    window.Alpine.data('fileExplorer', fileExplorer);
 
     /**
      * Guest country-switcher banner (CA / US / GB twins). Mirrors the marketing

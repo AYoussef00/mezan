@@ -7,6 +7,7 @@ use App\Models\Company;
 use App\Models\DocumentFolder;
 use App\Models\Membership;
 use App\Services\AttachmentService;
+use App\Support\Documents\FolderTree;
 use Flux\Flux;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Computed;
@@ -98,6 +99,17 @@ new #[Title('Folder')] class extends Component {
         return $chain;
     }
 
+    /**
+     * @return array<int, array{id: int, name: string, children: array<int, mixed>}>
+     */
+    #[Computed]
+    public function tree(): array
+    {
+        $membership = $this->membership();
+
+        return $membership === null ? [] : FolderTree::visibleTo($membership);
+    }
+
     #[Computed]
     public function subfolders()
     {
@@ -118,7 +130,7 @@ new #[Title('Folder')] class extends Component {
     #[Computed]
     public function files()
     {
-        return $this->folder->attachments()->with('uploadedBy')->get();
+        return $this->folder->attachments()->get();
     }
 
     /**
@@ -283,101 +295,50 @@ new #[Title('Folder')] class extends Component {
 }; ?>
 
 <section class="w-full">
-    <nav class="mb-2 flex flex-wrap items-center gap-1 text-sm text-muted-foreground" aria-label="{{ __('Breadcrumb') }}">
-        <a href="{{ route('documents.index', ['company' => $company->slug]) }}" wire:navigate class="hover:underline">{{ __('Documents') }}</a>
-        @foreach ($this->breadcrumb as $crumb)
-            <flux:icon name="chevron-right" class="size-4" />
-            @if ($crumb['visible'])
-                <a href="{{ route('documents.show', ['company' => $company->slug, 'folder' => $crumb['id']]) }}" wire:navigate class="hover:underline">{{ $crumb['name'] }}</a>
-            @else
-                <span>{{ $crumb['name'] }}</span>
-            @endif
-        @endforeach
-    </nav>
-
-    <div class="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div class="flex items-center gap-3">
-            <flux:icon name="folder-open" class="size-7 text-amber-500" />
-            <flux:heading size="xl" level="1">{{ $folder->name }}</flux:heading>
-            @if (! empty($folder->viewer_member_ids))
-                <flux:badge color="zinc">{{ __('Shared') }}</flux:badge>
-            @endif
-        </div>
-
+    <x-explorer.window :company="$company" :title="$folder->name" :shared="! empty($folder->viewer_member_ids)"
+        :tree="$this->tree" :current="$folder->id" :crumbs="$this->breadcrumb" :can-manage="$canManage"
+        :count="$this->subfolders->count() + $this->files->count()" :empty-text="__('No documents in this folder yet.')">
         @if ($canManage)
-            <div class="flex flex-wrap items-center gap-2">
-                <flux:button icon="folder-plus" wire:click="openSubfolderModal" data-test="new-subfolder-button">{{ __('New subfolder') }}</flux:button>
+            <x-slot:create>
+                <button type="button" class="explorer-btn" wire:click="openSubfolderModal" data-test="new-subfolder-button">
+                    <flux:icon.folder-plus variant="mini" class="size-4" /> {{ __('New subfolder') }}
+                </button>
+            </x-slot:create>
+
+            <x-slot:manage>
                 <flux:dropdown align="end">
-                    <flux:button icon:trailing="chevron-down" data-test="folder-actions-menu">{{ __('Actions') }}</flux:button>
+                    <button type="button" class="explorer-btn" data-test="folder-actions-menu">
+                        {{ __('Actions') }} <flux:icon.chevron-down variant="micro" class="size-4" />
+                    </button>
                     <flux:menu>
-                        <flux:menu.item icon="pencil" wire:click="openRenameModal" data-test="rename-folder-button">{{ __('Rename') }}</flux:menu.item>
-                        <flux:menu.item icon="user-group" wire:click="openShareModal" data-test="share-folder-button">{{ __('Share') }}</flux:menu.item>
+                        <flux:menu.item icon="pencil" wire:click="openRenameModal" data-test="rename-folder-button">{{ __('Rename folder') }}</flux:menu.item>
+                        <flux:menu.item icon="user-group" wire:click="openShareModal" data-test="share-folder-button">{{ __('Share folder') }}</flux:menu.item>
                         <flux:menu.separator />
                         <flux:menu.item icon="trash" variant="danger" wire:click="deleteFolder" wire:confirm="{{ __('Delete this folder and everything inside it? This cannot be undone.') }}" data-test="delete-folder-button">{{ __('Delete folder') }}</flux:menu.item>
                     </flux:menu>
                 </flux:dropdown>
-            </div>
+            </x-slot:manage>
+
+            <x-slot:background>
+                <button type="button" role="menuitem" wire:click="openSubfolderModal">
+                    <flux:icon.folder-plus variant="mini" class="size-4" /> {{ __('New subfolder') }}
+                </button>
+            </x-slot:background>
         @endif
-    </div>
 
-    {{-- Subfolders --}}
-    @if ($this->subfolders->isNotEmpty())
-        <div class="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            @foreach ($this->subfolders as $child)
-                <a href="{{ route('documents.show', ['company' => $company->slug, 'folder' => $child->id]) }}" wire:navigate
-                    class="flex items-start gap-3 rounded-lg border border-border p-4 hover:bg-muted"
-                    data-test="subfolder-card">
-                    <flux:icon name="folder" class="mt-0.5 size-6 text-amber-500" />
-                    <div class="min-w-0">
-                        <div class="truncate font-medium">{{ $child->name }}</div>
-                        <div class="mt-1 text-xs text-muted-foreground">
-                            {{ trans_choice(':count file|:count files', $child->attachments_count, ['count' => $child->attachments_count]) }}
-                        </div>
-                    </div>
-                </a>
-            @endforeach
-        </div>
-    @endif
+        @error('newFiles.*')
+            <x-slot:notice>
+                <p class="explorer-notice" role="alert">{{ $message }}</p>
+            </x-slot:notice>
+        @enderror
 
-    {{-- Files --}}
-    <div class="space-y-3 rounded-lg border border-border p-4" data-test="folder-files">
-        <flux:heading size="sm">{{ __('Documents') }}</flux:heading>
-
-        @forelse ($this->files as $file)
-            <div class="flex items-center justify-between gap-2 rounded-md border border-border px-3 py-2" wire:key="file-{{ $file->id }}" data-test="document-row">
-                <x-attachment-link :attachment="$file" :company="$company" />
-                @if ($canManage)
-                    <div class="flex shrink-0 items-center">
-                        <flux:button variant="ghost" size="sm" icon="pencil-square"
-                            wire:click="openFileModal({{ $file->id }})"
-                            data-test="document-edit" />
-                        <flux:button variant="ghost" size="sm" icon="x-mark"
-                            wire:click="removeFile({{ $file->id }})"
-                            wire:confirm="{{ __('Remove this document?') }}"
-                            data-test="document-remove" />
-                    </div>
-                @endif
-            </div>
-        @empty
-            <flux:text class="text-sm text-muted-foreground">{{ __('No documents in this folder yet.') }}</flux:text>
-        @endforelse
-
-        @if ($canManage)
-            <flux:heading size="sm" class="pt-2">{{ __('Add documents') }}</flux:heading>
-            <x-attachment-dropzone model="newFiles"
-                accept=".pdf,image/*,.doc,.docx,.xls,.xlsx,.csv,.txt,.ppt,.pptx,.odt,.ods"
-                :description="__('PDF, images, Office or text files up to 10 MB each.')"
-                data-test="document-input" />
-
-            @error('newFiles.*') <flux:text class="text-sm text-red-600">{{ $message }}</flux:text> @enderror
-
-            @if (count($newFiles) > 0)
-                <flux:button variant="filled" wire:click="uploadFiles" data-test="document-upload">
-                    {{ __('Upload :count file(s)', ['count' => count($newFiles)]) }}
-                </flux:button>
-            @endif
-        @endif
-    </div>
+        @foreach ($this->subfolders as $child)
+            <x-explorer.folder :folder="$child" :company="$company" data-test="subfolder-card" />
+        @endforeach
+        @foreach ($this->files as $file)
+            <x-explorer.file :file="$file" :company="$company" data-test="document-row" />
+        @endforeach
+    </x-explorer.window>
 
     {{-- New subfolder modal --}}
     <flux:modal name="subfolder-modal" wire:model="showSubfolderModal" class="max-w-md">

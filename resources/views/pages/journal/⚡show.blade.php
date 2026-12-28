@@ -9,20 +9,25 @@ use App\Exceptions\Posting\TaxPeriodFiledException;
 use App\Exceptions\Posting\PostedRecordLockedException;
 use App\Livewire\Attributes\GuardsEditLock;
 use App\Livewire\Concerns\ShowsEditLock;
+use App\Models\Attachment;
 use App\Models\Company;
 use App\Models\JournalEntry;
 use App\Models\TaxCode;
+use App\Services\AttachmentService;
 use App\Services\Posting\JournalPoster;
 use App\Support\Reporting\SourceLinkResolver;
 use Carbon\CarbonImmutable;
 use Flux\Flux;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Title;
 use Livewire\Component;
+use Livewire\WithFileUploads;
 
 new #[Title('Journal entry')] class extends Component {
     use ShowsEditLock;
+    use WithFileUploads;
 
     public Company $company;
 
@@ -35,6 +40,9 @@ new #[Title('Journal entry')] class extends Component {
     public string $sourceLabel = '';
 
     public ?string $duplicateUrl = null;
+
+    /** @var array<int, mixed> */
+    public array $newAttachments = [];
 
     protected function editLockRecord(): ?Model
     {
@@ -89,6 +97,44 @@ new #[Title('Journal entry')] class extends Component {
         }
 
         return TaxCode::query()->whereIn('id', $ids)->pluck('code', 'id')->all();
+    }
+
+    /**
+     * @return \Illuminate\Support\Collection<int, Attachment>
+     */
+    #[Computed]
+    public function attachments()
+    {
+        return $this->entry->attachments()->get();
+    }
+
+    /**
+     * Attaching a file doesn't change the ledger, so posted entries take files
+     * too. A source-linked entry's files belong on its originating document.
+     */
+    public function uploadAttachments(AttachmentService $service): void
+    {
+        abort_if($this->isSourceLinked(), 403);
+
+        $this->validate(AttachmentService::uploadRules());
+
+        $service->upload($this->entry, $this->newAttachments, Auth::id());
+
+        $this->newAttachments = [];
+        unset($this->attachments);
+
+        Flux::toast(variant: 'success', text: __('Attachments uploaded.'));
+    }
+
+    public function removeAttachment(int $id, AttachmentService $service): void
+    {
+        abort_if($this->isSourceLinked(), 403);
+
+        $service->remove(Attachment::findOrFail($id), $this->entry);
+
+        unset($this->attachments);
+
+        Flux::toast(variant: 'success', text: __('Attachment removed.'));
     }
 
     #[GuardsEditLock]
@@ -342,6 +388,38 @@ new #[Title('Journal entry')] class extends Component {
             </tfoot>
         </table>
     </div>
+
+    {{-- Supporting documents --}}
+    @unless ($this->isSourceLinked())
+        <div class="mt-6 space-y-3 rounded-lg border border-border p-4" data-test="journal-attachments">
+            <flux:heading size="sm">{{ __('Attachments') }}</flux:heading>
+
+            @forelse ($this->attachments as $att)
+                <div class="flex items-center justify-between rounded-md border border-border px-3 py-2" wire:key="journal-att-{{ $att->id }}" data-test="journal-attachment-row">
+                    <x-attachment-link :attachment="$att" :company="$company" />
+                    <flux:button variant="ghost" size="sm" icon="x-mark"
+                        wire:click="removeAttachment({{ $att->id }})"
+                        wire:confirm="{{ __('Remove this attachment?') }}"
+                        data-test="journal-attachment-remove" />
+                </div>
+            @empty
+                <flux:text class="text-sm text-muted-foreground">{{ __('No attachments yet.') }}</flux:text>
+            @endforelse
+
+            <x-attachment-dropzone model="newAttachments"
+                accept=".pdf,image/*,.doc,.docx,.xls,.xlsx"
+                :description="__('PDF, images, or Office docs up to 10 MB each.')"
+                data-test="journal-attachment-input" />
+
+            @error('newAttachments.*') <flux:text class="text-sm text-red-600">{{ $message }}</flux:text> @enderror
+
+            @if (count($newAttachments) > 0)
+                <flux:button variant="filled" wire:click="uploadAttachments" data-test="journal-attachment-upload">
+                    {{ __('Upload :count file(s)', ['count' => count($newAttachments)]) }}
+                </flux:button>
+            @endif
+        </div>
+    @endunless
 
     <div class="mt-6">
         <livewire:audit-trail

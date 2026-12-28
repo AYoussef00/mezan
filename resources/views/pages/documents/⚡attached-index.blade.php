@@ -7,6 +7,7 @@ use App\Models\Company;
 use App\Models\CreditMemo;
 use App\Models\DocumentFolder;
 use App\Models\Invoice;
+use App\Models\JournalEntry;
 use App\Models\TaxReturn;
 use App\Models\VendorCredit;
 use App\Services\AttachmentService;
@@ -91,6 +92,7 @@ new #[Title('Attachment index')] class extends Component {
             CreditMemo::class => ['type' => __('Credit memo'), 'label' => $model?->credit_memo_no ?? "#{$id}", 'url' => route('credit-memos.show', ['company' => $slug, 'credit_memo' => $id])],
             VendorCredit::class => ['type' => __('Vendor credit'), 'label' => $model?->vendor_credit_no ?? "#{$id}", 'url' => route('vendor-credits.show', ['company' => $slug, 'vendor_credit' => $id])],
             Asset::class => ['type' => __('Fixed asset'), 'label' => $model?->name ?? "#{$id}", 'url' => route('assets.show', ['company' => $slug, 'asset' => $id])],
+            JournalEntry::class => ['type' => __('Journal entry'), 'label' => $model?->entry_no ?? "#{$id}", 'url' => route('journal.show', ['company' => $slug, 'entry' => $id])],
             TaxReturn::class => ['type' => __('Tax return'), 'label' => "#{$id}", 'url' => route('tax-returns.show', ['company' => $slug, 'tax_return' => $id])],
             Company::class => ['type' => __('Company'), 'label' => $model?->name ?? "#{$id}", 'url' => route('companies.edit', ['company' => $slug])],
             default => ['type' => class_basename((string) $attachment->attachable_type), 'label' => $model?->display_name ?? "#{$id}", 'url' => null],

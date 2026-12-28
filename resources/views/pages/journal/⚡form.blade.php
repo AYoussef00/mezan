@@ -13,6 +13,7 @@ use App\Livewire\Concerns\GuardsEditLockedForm;
 use App\Livewire\Concerns\HandlesPeriodLockOverride;
 use App\Livewire\Concerns\ManagesLineContacts;
 use App\Models\Account;
+use App\Models\Attachment;
 use App\Models\Classification;
 use App\Models\Company;
 use App\Models\CostCenter;
@@ -23,6 +24,7 @@ use App\Models\JournalEntryTemplateLine;
 use App\Models\Location;
 use App\Models\TaxCode;
 use App\Rules\MoneyString;
+use App\Services\AttachmentService;
 use App\Services\Currency\ExchangeRateService;
 use App\Services\Currency\MissingExchangeRateException;
 use App\Services\Posting\BackdatedEntryWarnings;
@@ -39,6 +41,7 @@ use Carbon\Exceptions\InvalidFormatException;
 use Flux\Flux;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Unique;
@@ -48,12 +51,14 @@ use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
 use Livewire\Component;
+use Livewire\WithFileUploads;
 
 new #[Title('Journal entry')] class extends Component
 {
     use GuardsEditLockedForm;
     use HandlesPeriodLockOverride;
     use ManagesLineContacts;
+    use WithFileUploads;
 
     public Company $company;
 
@@ -119,6 +124,9 @@ new #[Title('Journal entry')] class extends Component
      * @var array<int, array{account_id: ?int, contact_id: ?int, contact_query: string, contact_creating: bool, new_contact_name: string, debit: string, credit: string, memo: ?string, tax_code_id: ?int, class_id: ?int, location_id: ?int, cost_center_id: ?int, fund_id: ?int, foreign_debit: string, foreign_credit: string, fx_rate: string, fx_currency: ?string, fx_rate_auto: bool, fx_home_fixed: bool}>
      */
     public array $lines = [];
+
+    /** @var array<int, mixed> */
+    public array $newAttachments = [];
 
     /**
      * Rates looked up during this request, by "CUR|date" ('' when none is on file).
@@ -1074,6 +1082,7 @@ new #[Title('Journal entry')] class extends Component
             'lines.*.cost_center_id' => ['nullable', 'integer', Rule::exists('cost_centers', 'id')->where('company_id', $companyId)->whereNull('deleted_at')],
             'lines.*.fund_id' => ['nullable', 'integer', Rule::exists('funds', 'id')->where('company_id', $companyId)],
             ...$this->foreignLineRules(),
+            ...AttachmentService::uploadRules(),
         ], [...$this->entryNoMessages(), ...$this->foreignLineMessages()]);
 
         $this->resolveNewLineContacts();
@@ -1122,6 +1131,50 @@ new #[Title('Journal entry')] class extends Component
         }
 
         $this->entryNo = $this->entry->entry_no;
+
+        if ($this->newAttachments !== []) {
+            app(AttachmentService::class)->upload($this->entry, $this->newAttachments, Auth::id());
+            $this->newAttachments = [];
+            unset($this->attachments);
+        }
+    }
+
+    /**
+     * @return \Illuminate\Support\Collection<int, Attachment>
+     */
+    #[Computed]
+    public function attachments()
+    {
+        return $this->entry?->exists ? $this->entry->attachments()->get() : collect();
+    }
+
+    public function uploadAttachments(AttachmentService $service): void
+    {
+        if (! $this->entry?->exists) {
+            return;
+        }
+
+        $this->validate(AttachmentService::uploadRules());
+
+        $service->upload($this->entry, $this->newAttachments, Auth::id());
+
+        $this->newAttachments = [];
+        unset($this->attachments);
+
+        Flux::toast(variant: 'success', text: __('Attachments uploaded.'));
+    }
+
+    public function removeAttachment(int $id, AttachmentService $service): void
+    {
+        if (! $this->entry?->exists) {
+            return;
+        }
+
+        $service->remove(Attachment::findOrFail($id), $this->entry);
+
+        unset($this->attachments);
+
+        Flux::toast(variant: 'success', text: __('Attachment removed.'));
     }
 
     /**
@@ -1460,6 +1513,38 @@ new #[Title('Journal entry')] class extends Component
                     </span>
                 </div>
             </div>
+        </div>
+
+        {{-- Supporting documents --}}
+        <div class="space-y-3 rounded-lg border border-border p-4" data-test="journal-attachments">
+            <flux:heading size="sm">{{ __('Attachments') }}</flux:heading>
+
+            @foreach ($this->attachments as $att)
+                <div class="flex items-center justify-between rounded-md border border-border px-3 py-2" wire:key="journal-att-{{ $att->id }}" data-test="journal-attachment-row">
+                    <x-attachment-link :attachment="$att" :company="$company" />
+                    <flux:button variant="ghost" size="sm" icon="x-mark" type="button"
+                        wire:click="removeAttachment({{ $att->id }})"
+                        wire:confirm="{{ __('Remove this attachment?') }}"
+                        data-test="journal-attachment-remove" />
+                </div>
+            @endforeach
+
+            <x-attachment-dropzone model="newAttachments"
+                accept=".pdf,image/*,.doc,.docx,.xls,.xlsx"
+                :description="__('PDF, images, or Office docs up to 10 MB each.')"
+                data-test="journal-attachment-input" />
+
+            @error('newAttachments.*') <flux:text class="text-sm text-red-600">{{ $message }}</flux:text> @enderror
+
+            @if (count($newAttachments) > 0)
+                @if ($entry?->exists)
+                    <flux:button variant="filled" type="button" wire:click="uploadAttachments" data-test="journal-attachment-upload">
+                        {{ __('Upload :count file(s)', ['count' => count($newAttachments)]) }}
+                    </flux:button>
+                @else
+                    <flux:text class="text-sm text-muted-foreground">{{ __(':count file(s) will be attached when you save.', ['count' => count($newAttachments)]) }}</flux:text>
+                @endif
+            @endif
         </div>
 
         <div class="flex items-center justify-between">

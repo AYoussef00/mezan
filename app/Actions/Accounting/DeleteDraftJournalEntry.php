@@ -7,6 +7,7 @@ use App\Models\JournalEntry;
 use App\Services\Posting\JournalPoster;
 use App\Services\Posting\PostingGuard;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * Permanently removes a manual journal entry that was never posted. Shared by
@@ -32,8 +33,18 @@ final class DeleteDraftJournalEntry
                 throw LinkedJournalEntryException::for($entry);
             }
 
+            $attachments = $entry->attachments()->get();
+            $attachments->each->delete();
+
             $entry->lines()->get()->each->delete();
             $entry->delete();
+
+            // Files can't be rolled back, so they go only once the rows are gone.
+            DB::afterCommit(function () use ($attachments): void {
+                foreach ($attachments as $attachment) {
+                    Storage::disk($attachment->disk)->delete($attachment->path);
+                }
+            });
         });
     }
 }

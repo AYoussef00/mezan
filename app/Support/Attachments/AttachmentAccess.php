@@ -14,6 +14,7 @@ use App\Models\CreditMemo;
 use App\Models\Expense;
 use App\Models\InboxItem;
 use App\Models\Invoice;
+use App\Models\JournalEntry;
 use App\Models\SalesReceipt;
 use App\Models\TaxReturn;
 use App\Models\TaxReturnPayment;
@@ -51,6 +52,7 @@ final class AttachmentAccess
         Cheque::class => [Section::Banking],
         BankReconciliation::class => [Section::Banking],
         Asset::class => [Section::Accounting],
+        JournalEntry::class => [Section::Accounting],
         InboxItem::class => [Section::Inbox],
         TaxReturn::class => [Section::Reports],
         TaxReturnPayment::class => [Section::Reports],

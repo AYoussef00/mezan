@@ -348,28 +348,19 @@ new #[Title('Journal entry')] class extends Component {
             </thead>
             <tbody class="divide-y divide-border">
                 @foreach ($entry->lines as $line)
-                    <tr data-test="entry-show-line" class="group">
+                    <tr data-test="entry-show-line">
                         <td class="px-4 py-2">
                             @php($accountLabel = $line->account->code.' — '.$line->account->displayName())
-                            <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                            <div>
                                 @if ($canViewLedger)
-                                    {{-- Hovering the account reveals a shortcut to its statement. Touch and keyboard can always reach it. --}}
+                                    {{-- The account name opens that account's General Ledger. --}}
                                     <a
                                         href="{{ route('reports.general-ledger', ['company' => $company->slug, 'account' => $line->account_id]) }}"
                                         wire:navigate
                                         class="hover:underline"
-                                        title="{{ __('Account statement') }}"
+                                        title="{{ __('General Ledger') }}"
+                                        data-test="line-account-ledger"
                                     >{{ $accountLabel }}</a>
-                                    <a
-                                        href="{{ route('reports.general-ledger', ['company' => $company->slug, 'account' => $line->account_id]) }}"
-                                        wire:navigate
-                                        class="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-accent-content transition hover:bg-muted focus-visible:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100"
-                                        aria-label="{{ __('Account statement') }}: {{ $accountLabel }}"
-                                        data-test="line-account-statement"
-                                    >
-                                        <flux:icon name="book-open-text" class="size-3.5" />
-                                        {{ __('Account statement') }}
-                                    </a>
                                 @else
                                     <span>{{ $accountLabel }}</span>
                                 @endif

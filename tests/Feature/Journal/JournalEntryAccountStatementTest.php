@@ -34,18 +34,19 @@ afterEach(function () {
     app()->forgetInstance('current_company');
 });
 
-it('offers each account on a journal entry a shortcut to its statement', function () {
+it('links each account name on a journal entry to that account General Ledger', function () {
     $page = Livewire::test('pages::journal.show', ['company' => $this->company, 'entry' => $this->entry->fresh('lines')]);
 
     foreach ([$this->expense, $this->bank] as $account) {
         $url = route('reports.general-ledger', ['company' => $this->company->slug, 'account' => $account->id]);
 
-        $page->assertSeeHtml('data-test="line-account-statement"')
-            ->assertSeeHtml('href="'.$url.'"');
+        $page->assertSeeHtml('data-test="line-account-ledger"')
+            ->assertSeeHtml('href="'.$url.'"')
+            ->assertDontSee(__('Account statement'));
     }
 });
 
-it('hides the account statement shortcut from a member without reports access', function () {
+it('does not link account names to the General Ledger when the member cannot open reports', function () {
     $member = User::factory()->create();
     $this->company->members()->attach($member, ['role' => CompanyRole::Accountant->value]);
     $this->company->memberships()->where('user_id', $member->id)->firstOrFail()
@@ -54,5 +55,6 @@ it('hides the account statement shortcut from a member without reports access', 
     $this->actingAs($member);
 
     Livewire::test('pages::journal.show', ['company' => $this->company, 'entry' => $this->entry->fresh('lines')])
-        ->assertDontSeeHtml('data-test="line-account-statement"');
+        ->assertDontSeeHtml('data-test="line-account-ledger"')
+        ->assertDontSeeHtml('href="'.route('reports.general-ledger', ['company' => $this->company->slug, 'account' => $this->bank->id]).'"');
 });

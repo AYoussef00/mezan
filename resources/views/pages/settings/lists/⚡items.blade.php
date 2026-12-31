@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\MasterData\SaveItem;
+use App\Actions\MasterData\SaveItemCategory;
 use App\Enums\AccountSubtype;
 use App\Enums\ItemType;
 use App\Enums\Section;
@@ -93,6 +94,11 @@ new #[Title('Items')] class extends Component {
 
     public ?int $f_item_category_id = null;
 
+    /** True while the category field is swapped for the inline "new category" input. */
+    public bool $addingCategory = false;
+
+    public string $f_new_category = '';
+
     public ?int $f_income_account_id = null;
 
     public ?int $f_expense_account_id = null;
@@ -146,7 +152,7 @@ new #[Title('Items')] class extends Component {
 
         $this->editingId = $i->id;
         $this->resetValidation();
-        $this->reset(['f_barcode', 'f_barcode_type', 'f_opening_warehouse_id']);
+        $this->reset(['f_barcode', 'f_barcode_type', 'f_opening_warehouse_id', 'addingCategory', 'f_new_category']);
         $this->f_base_unit = $i->units->isEmpty() ? '' : $i->baseUnitName();
         $this->f_name = $i->name;
         $this->f_sku = $i->sku ?? '';
@@ -182,10 +188,49 @@ new #[Title('Items')] class extends Component {
         $this->f_components = array_values($this->f_components);
     }
 
+    public function startNewCategory(): void
+    {
+        $this->resetValidation('f_new_category');
+        $this->f_new_category = '';
+        $this->addingCategory = true;
+    }
+
+    public function cancelNewCategory(): void
+    {
+        $this->resetValidation('f_new_category');
+        $this->reset(['addingCategory', 'f_new_category']);
+    }
+
+    /**
+     * Adds a category without leaving the item form and selects it. A name that
+     * already exists is selected rather than duplicated.
+     */
+    public function createCategory(): void
+    {
+        $this->f_new_category = trim($this->f_new_category);
+        $this->validate(
+            ['f_new_category' => ['required', 'string', 'max:255']],
+            attributes: ['f_new_category' => __('Category')],
+        );
+
+        $category = $this->itemCategoryOptions->first(
+            fn (ItemCategory $c) => mb_strtolower($c->name) === mb_strtolower($this->f_new_category)
+        ) ?? app(SaveItemCategory::class)->handle(['name' => $this->f_new_category]);
+
+        unset($this->itemCategoryOptions);
+        $this->f_item_category_id = $category->id;
+        $this->reset(['addingCategory', 'f_new_category']);
+    }
+
     public function save(): void
     {
         if ($this->editingId !== null && ! $this->ensureEditLockForSave(Item::class, $this->editingId)) {
             return;
+        }
+
+        // A category typed but not confirmed would otherwise be dropped silently.
+        if ($this->addingCategory && trim($this->f_new_category) !== '') {
+            $this->createCategory();
         }
 
         $companyId = $this->company->id;
@@ -379,6 +424,7 @@ new #[Title('Items')] class extends Component {
             'f_income_account_id', 'f_expense_account_id', 'f_default_tax_code_ids', 'f_price',
             'f_inventory_asset_account_id', 'f_cogs_account_id',
             'f_reorder_point', 'f_opening_qty', 'f_opening_cost', 'f_components',
+            'addingCategory', 'f_new_category',
         ]);
         $this->f_is_active = true;
     }
@@ -501,12 +547,37 @@ new #[Title('Items')] class extends Component {
                     @endforeach
                 </flux:select>
 
-                <flux:select wire:model="f_item_category_id" :label="__('Category')" data-test="item-category">
-                    <flux:select.option value="">{{ __('— None —') }}</flux:select.option>
-                    @foreach ($this->itemCategoryOptions as $c)
-                        <flux:select.option :value="$c->id">{{ $c->name }}</flux:select.option>
-                    @endforeach
-                </flux:select>
+                <flux:field>
+                    <flux:label>{{ __('Category') }}</flux:label>
+                    @if ($addingCategory)
+                        <div class="flex items-center gap-2" wire:key="item-category-new">
+                            <flux:input
+                                wire:model="f_new_category"
+                                wire:keydown.enter.prevent="createCategory"
+                                x-init="$nextTick(() => $el.focus())"
+                                :placeholder="__('New category')"
+                                :aria-label="__('New category')"
+                                maxlength="255"
+                                class="flex-1"
+                                data-test="item-new-category-name"
+                            />
+                            <flux:button type="button" variant="primary" icon="check" wire:click="createCategory" :aria-label="__('Add')" data-test="item-create-category" />
+                            <flux:button type="button" variant="ghost" icon="x-mark" wire:click="cancelNewCategory" :aria-label="__('Cancel')" data-test="item-cancel-category" />
+                        </div>
+                    @else
+                        <div class="flex items-center gap-2" wire:key="item-category-pick">
+                            <flux:select wire:model="f_item_category_id" class="flex-1" :aria-label="__('Category')" data-test="item-category">
+                                <flux:select.option value="">{{ __('— None —') }}</flux:select.option>
+                                @foreach ($this->itemCategoryOptions as $c)
+                                    <flux:select.option :value="$c->id">{{ $c->name }}</flux:select.option>
+                                @endforeach
+                            </flux:select>
+                            <flux:button type="button" icon="plus" wire:click="startNewCategory" :aria-label="__('New category')" :title="__('New category')" data-test="item-add-category" />
+                        </div>
+                    @endif
+                    <flux:error name="f_item_category_id" />
+                    <flux:error name="f_new_category" />
+                </flux:field>
             </div>
 
             <flux:textarea wire:model="f_description" :label="__('Description')" rows="2" />

@@ -53,6 +53,63 @@ it('saves an item with a type and category', function () {
         ->and($item->track_inventory)->toBeFalse();
 });
 
+it('adds a category from the item form and selects it', function () {
+    $component = Livewire::test('pages::settings.lists.items', ['company' => $this->company])
+        ->call('openCreate')
+        ->set('f_name', 'Pen')
+        ->call('startNewCategory')
+        ->assertSeeHtml('data-test="item-new-category-name"')
+        ->set('f_new_category', ' عدد ')
+        ->call('createCategory')
+        ->assertHasNoErrors()
+        ->assertSet('addingCategory', false)
+        ->assertSet('f_name', 'Pen')
+        ->assertSee('عدد');
+
+    $category = ItemCategory::query()->where('name', 'عدد')->sole();
+
+    expect($category->company_id)->toBe($this->company->id)
+        ->and($component->get('f_item_category_id'))->toBe($category->id);
+});
+
+it('selects an existing category instead of duplicating it', function () {
+    $existing = ItemCategory::create(['name' => 'Widgets']);
+
+    Livewire::test('pages::settings.lists.items', ['company' => $this->company])
+        ->call('openCreate')
+        ->call('startNewCategory')
+        ->set('f_new_category', 'widgets')
+        ->call('createCategory')
+        ->assertSet('f_item_category_id', $existing->id);
+
+    expect(ItemCategory::query()->count())->toBe(1);
+});
+
+it('requires a name for a new category', function () {
+    Livewire::test('pages::settings.lists.items', ['company' => $this->company])
+        ->call('openCreate')
+        ->call('startNewCategory')
+        ->set('f_new_category', '  ')
+        ->call('createCategory')
+        ->assertHasErrors('f_new_category')
+        ->assertSet('addingCategory', true);
+
+    expect(ItemCategory::query()->count())->toBe(0);
+});
+
+it('keeps an unconfirmed new category when the item is saved', function () {
+    Livewire::test('pages::settings.lists.items', ['company' => $this->company])
+        ->call('openCreate')
+        ->set('f_name', 'Pen')
+        ->set('f_income_account_id', $this->income->id)
+        ->call('startNewCategory')
+        ->set('f_new_category', 'عدد')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect(Item::query()->where('name', 'Pen')->sole()->category?->name)->toBe('عدد');
+});
+
 it('derives inventory tracking from the Inventory type', function () {
     $item = app(SaveItem::class)->handle([
         'name' => 'Widget',

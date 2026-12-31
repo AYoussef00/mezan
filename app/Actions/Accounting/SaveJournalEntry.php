@@ -4,6 +4,7 @@ namespace App\Actions\Accounting;
 
 use App\Exceptions\Posting\LineNotPostableException;
 use App\Exceptions\Posting\LinkedJournalEntryException;
+use App\Exceptions\Posting\PostedRecordLockedException;
 use App\Models\Account;
 use App\Models\Company;
 use App\Models\JournalEntry;
@@ -11,6 +12,7 @@ use App\Services\Currency\ExchangeRateService;
 use App\Services\Currency\MissingExchangeRateException;
 use App\Services\Posting\EntryNumberGenerator;
 use App\Services\Posting\JournalPoster;
+use App\Services\Posting\PostedJournalEdit;
 use App\Services\Posting\PostingGuard;
 use App\Support\Accounting\ForeignJournalLines;
 use App\Support\Currency;
@@ -20,10 +22,12 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Builds or rebuilds a draft journal entry header and its lines. Shared by the
+ * Builds or rebuilds a journal entry header and its lines. Shared by the
  * Livewire journal form, the API, the MCP write tools and the generators
  * (recurring entries, depreciation, …). Does NOT post — balance enforcement,
  * period locking and the draft → posted flip stay in JournalPoster.
+ * Pass $overwritePosted only from the journal form's in-place correction of a
+ * posted manual entry; every other caller stays draft-only.
  *
  * Lines with nothing on them (no home and no foreign amount) are dropped,
  * matching the form.
@@ -71,79 +75,95 @@ final class SaveJournalEntry
      *
      * @throws ValidationException
      */
-    public function handle(array $data, ?JournalEntry $entry = null): JournalEntry
+    public function handle(array $data, ?JournalEntry $entry = null, bool $overwritePosted = false): JournalEntry
     {
-        return DB::transaction(function () use ($data, $entry): JournalEntry {
+        return DB::transaction(function () use ($data, $entry, $overwritePosted): JournalEntry {
             if ($entry?->exists) {
-                PostingGuard::lockDraft($entry);
+                if ($overwritePosted) {
+                    PostingGuard::lock($entry);
+
+                    if ($entry->isVoided()) {
+                        throw new PostedRecordLockedException;
+                    }
+                } else {
+                    PostingGuard::lockDraft($entry);
+                }
 
                 if ($entry->source_type !== null) {
                     throw LinkedJournalEntryException::for($entry);
                 }
             }
 
-            $company = app('current_company');
-            $entryDate = CarbonImmutable::parse($data['entry_date'])->toDateString();
-            $lines = array_values($data['lines']);
-            $amounts = $this->resolveLines($lines, $entryDate);
+            $write = function () use ($data, $entry): JournalEntry {
+                $company = app('current_company');
+                $entryDate = CarbonImmutable::parse($data['entry_date'])->toDateString();
+                $lines = array_values($data['lines']);
+                $amounts = $this->resolveLines($lines, $entryDate);
 
-            $header = [
-                'entry_date' => $entryDate,
-                'memo' => $data['memo'] ?? null,
-            ];
+                $header = [
+                    'entry_date' => $entryDate,
+                    'memo' => $data['memo'] ?? null,
+                ];
 
-            if ($entry?->exists) {
-                if (! empty($data['entry_no'])) {
-                    $header['entry_no'] = $data['entry_no'];
-                }
-                $entry->update($header);
-            } else {
-                $entry = JournalEntry::create($header + [
-                    'entry_no' => $data['entry_no'] ?? $this->numbers->next($company),
-                ]);
-            }
-
-            $entry->lines()->delete();
-
-            $order = 0;
-            foreach ($lines as $i => $line) {
-                $money = $amounts[$i];
-
-                if ($money['debit_cents'] === 0 && $money['credit_cents'] === 0
-                    && $money['foreign_debit_cents'] === 0 && $money['foreign_credit_cents'] === 0) {
-                    continue;
+                if ($entry?->exists) {
+                    if (! empty($data['entry_no'])) {
+                        $header['entry_no'] = $data['entry_no'];
+                    }
+                    $entry->update($header);
+                } else {
+                    $entry = JournalEntry::create($header + [
+                        'entry_no' => $data['entry_no'] ?? $this->numbers->next($company),
+                    ]);
                 }
 
-                $entry->lines()->create([
-                    'account_id' => $line['account_id'],
-                    'contact_id' => $line['contact_id'] ?? null,
-                    'debit_cents' => $money['debit_cents'],
-                    'credit_cents' => $money['credit_cents'],
-                    'memo' => $line['memo'] ?? null,
-                    'tax_code_id' => $line['tax_code_id'] ?? null,
-                    'line_order' => $order++,
-                    'class_id' => $line['class_id'] ?? null,
-                    'location_id' => $line['location_id'] ?? null,
-                    'cost_center_id' => $line['cost_center_id'] ?? null,
-                    'fund_id' => $line['fund_id'] ?? null,
-                    ...Currency::lineMemo(
-                        $money['currency_code'],
-                        $money['fx_rate'],
-                        $money['foreign_debit_cents'],
-                        $money['foreign_credit_cents'],
-                    ),
-                ]);
+                $entry->lines()->delete();
+
+                $order = 0;
+                foreach ($lines as $i => $line) {
+                    $money = $amounts[$i];
+
+                    if ($money['debit_cents'] === 0 && $money['credit_cents'] === 0
+                        && $money['foreign_debit_cents'] === 0 && $money['foreign_credit_cents'] === 0) {
+                        continue;
+                    }
+
+                    $entry->lines()->create([
+                        'account_id' => $line['account_id'],
+                        'contact_id' => $line['contact_id'] ?? null,
+                        'debit_cents' => $money['debit_cents'],
+                        'credit_cents' => $money['credit_cents'],
+                        'memo' => $line['memo'] ?? null,
+                        'tax_code_id' => $line['tax_code_id'] ?? null,
+                        'line_order' => $order++,
+                        'class_id' => $line['class_id'] ?? null,
+                        'location_id' => $line['location_id'] ?? null,
+                        'cost_center_id' => $line['cost_center_id'] ?? null,
+                        'fund_id' => $line['fund_id'] ?? null,
+                        ...Currency::lineMemo(
+                            $money['currency_code'],
+                            $money['fx_rate'],
+                            $money['foreign_debit_cents'],
+                            $money['foreign_credit_cents'],
+                        ),
+                    ]);
+                }
+
+                try {
+                    $this->poster->ensureLineAccountsInCompany($entry);
+                } catch (LineNotPostableException $e) {
+                    throw ValidationException::withMessages(['lines' => $e->getMessage()]);
+                }
+
+                $entry->refresh();
+
+                return $entry;
+            };
+
+            if ($overwritePosted && $entry?->exists && $entry->isPosted()) {
+                return PostedJournalEdit::run($write);
             }
 
-            try {
-                $this->poster->ensureLineAccountsInCompany($entry);
-            } catch (LineNotPostableException $e) {
-                throw ValidationException::withMessages(['lines' => $e->getMessage()]);
-            }
-
-            $entry->refresh();
-
-            return $entry;
+            return $write();
         });
     }
 

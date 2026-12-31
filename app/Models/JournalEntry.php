@@ -118,13 +118,13 @@ class JournalEntry extends Model
     }
 
     /**
-     * Whether the general journal may edit this entry at all: manual entries,
-     * plus the source-linked types listed in {@see JOURNAL_EDITABLE_SOURCES}.
+     * Whether the general journal may edit this entry at all: manual entries
+     * (draft or posted), plus the source-linked types listed in
+     * {@see JOURNAL_EDITABLE_SOURCES}. Voided entries stay locked.
      */
     public function isEditableInJournal(): bool
     {
-        return ! $this->isPosted()
-            && ! $this->isVoided()
+        return ! $this->isVoided()
             && ($this->source_type === null
                 || in_array($this->source_type, self::JOURNAL_EDITABLE_SOURCES, true));
     }

@@ -526,6 +526,69 @@ class ReportCalculator
      */
     public function trialBalance(Company $company, CarbonInterface $asOf): Collection
     {
+        return $this->trialBalanceSnapshot($company, $asOf);
+    }
+
+    /**
+     * Period trial balance: opening balances the day before $start, gross
+     * debit/credit activity in [$start, $end], and closing balances as of $end.
+     *
+     * Opening P&L uses the fiscal year that contains $start, so a range that
+     * begins on the fiscal-year start opens income and expense at zero and
+     * rolls prior-year profit into Retained Earnings.
+     *
+     * @return Collection<int, array{account: Account, opening: int, period_debit: int, period_credit: int, closing: int}>
+     */
+    public function trialBalancePeriod(Company $company, CarbonInterface $start, CarbonInterface $end): Collection
+    {
+        $start = CarbonImmutable::parse($start)->startOfDay();
+        $end = CarbonImmutable::parse($end)->startOfDay();
+
+        $opening = $this->trialBalanceSnapshot($company, $start->subDay(), $start, includeZero: true)
+            ->keyBy(fn (array $row) => $row['account']->id);
+        $closing = $this->trialBalanceSnapshot($company, $end, includeZero: true)
+            ->keyBy(fn (array $row) => $row['account']->id);
+
+        $movements = JournalLine::query()
+            ->join('accounts as a', 'a.id', '=', 'journal_lines.account_id')
+            ->where('a.company_id', $company->id)
+            ->where('journal_lines.is_posted', true)
+            ->whereBetween('journal_lines.entry_date', [$start, $end])
+            ->groupBy('journal_lines.account_id')
+            ->selectRaw('journal_lines.account_id, SUM(journal_lines.debit_cents) as debit, SUM(journal_lines.credit_cents) as credit')
+            ->toBase()
+            ->get()
+            ->keyBy(fn ($row) => (int) $row->account_id);
+
+        return $closing->map(function (array $row) use ($opening, $movements) {
+            $account = $row['account'];
+            $movement = $movements->get($account->id);
+
+            return [
+                'account' => $account,
+                'opening' => (int) ($opening->get($account->id)['balance'] ?? 0),
+                'period_debit' => (int) ($movement->debit ?? 0),
+                'period_credit' => (int) ($movement->credit ?? 0),
+                'closing' => (int) $row['balance'],
+            ];
+        })->filter(fn (array $row) => $row['opening'] !== 0
+            || $row['period_debit'] !== 0
+            || $row['period_credit'] !== 0
+            || $row['closing'] !== 0)->values();
+    }
+
+    /**
+     * @return Collection<int, array{account: Account, balance: int}>
+     */
+    private function trialBalanceSnapshot(
+        Company $company,
+        CarbonInterface $asOf,
+        ?CarbonInterface $fiscalAnchor = null,
+        bool $includeZero = false,
+    ): Collection {
+        $asOf = CarbonImmutable::parse($asOf);
+        $anchor = CarbonImmutable::parse($fiscalAnchor ?? $asOf);
+
         $accounts = Account::withoutGlobalScopes()
             ->where('company_id', $company->id)
             ->orderBy('code')
@@ -536,7 +599,8 @@ class ReportCalculator
         // current fiscal year. A posted close already moved that profit, and the
         // prior-earnings sum includes the close, so the roll-in is zero.
         $retainedEarnings = $accounts->first(fn (Account $a) => $a->subtype === AccountSubtype::RetainedEarnings);
-        $priorEarnings = $this->priorRetainedEarnings($company, $asOf);
+        $priorEarnings = $this->priorRetainedEarnings($company, $anchor);
+        $fiscalYearStart = $this->fiscalYearStart($company, $anchor);
 
         // Keep closing entries here: the trial balance is a ledger view, unlike the P&L.
         $balances = JournalLine::query()
@@ -545,12 +609,12 @@ class ReportCalculator
             ->where('journal_lines.is_posted', true)
             ->where('journal_lines.entry_date', '<=', $asOf)
             ->where(fn ($q) => $q->whereNotIn('a.type', [AccountType::Income->value, AccountType::Expense->value])
-                ->orWhere('journal_lines.entry_date', '>=', $this->fiscalYearStart($company, $asOf)))
+                ->orWhere('journal_lines.entry_date', '>=', $fiscalYearStart))
             ->groupBy('journal_lines.account_id')
             ->selectRaw('journal_lines.account_id, SUM(journal_lines.debit_cents - journal_lines.credit_cents) as net')
             ->toBase()->pluck('net', 'account_id');
 
-        return $accounts->map(function (Account $a) use ($balances, $retainedEarnings, $priorEarnings) {
+        $rows = $accounts->map(function (Account $a) use ($balances, $retainedEarnings, $priorEarnings) {
             $balance = $this->signedToNatural($a, (int) $balances->get($a->id, 0));
 
             if ($retainedEarnings !== null && $a->id === $retainedEarnings->id) {
@@ -558,7 +622,13 @@ class ReportCalculator
             }
 
             return ['account' => $a, 'balance' => $balance];
-        })->filter(fn ($row) => $row['balance'] !== 0)->values();
+        });
+
+        if (! $includeZero) {
+            $rows = $rows->filter(fn ($row) => $row['balance'] !== 0);
+        }
+
+        return $rows->values();
     }
 
     /**

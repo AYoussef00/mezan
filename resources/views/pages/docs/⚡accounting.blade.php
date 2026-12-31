@@ -259,7 +259,7 @@ new #[Title('Documentation — Accounting')] class extends Component {}; ?>
         <x-docs.figure
             src="{{ asset('docs/screenshots/accounting/journal-duplicate.png') }}"
             alt="{{ __('A posted manual journal entry with no Source badge, its Actions menu open showing Duplicate, Memorize, Reverse, and Void') }}"
-            caption="{{ __('The Actions menu on a posted manual entry: Duplicate, Memorize, Reverse, and Void. On a source-linked entry Reverse and Void are absent, and Duplicate appears only when the source is a bill or a deposit.') }}"
+            caption="{{ __('The Actions menu on a posted manual entry: Edit, Duplicate, Memorize, Reverse, and Void. On a source-linked entry Reverse and Void are absent, and Duplicate appears only when the source is a bill or a deposit.') }}"
         />
 
         {{-- ───────────────────────── Reversing an entry ───────────────────────── --}}

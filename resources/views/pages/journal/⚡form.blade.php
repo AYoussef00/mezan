@@ -2,6 +2,9 @@
 
 use App\Actions\Accounting\SaveJournalEntry;
 use App\Actions\Accounting\SaveJournalEntryTemplate;
+use App\Actions\Accounting\UpdateJournalEntryHeader;
+use App\Enums\AuditAction;
+use App\Exceptions\Posting\LineNotPostableException;
 use App\Exceptions\Posting\LinkedJournalEntryException;
 use App\Exceptions\Posting\PeriodLockedException;
 use App\Exceptions\Posting\TaxPeriodFiledException;
@@ -25,6 +28,7 @@ use App\Models\Location;
 use App\Models\TaxCode;
 use App\Rules\MoneyString;
 use App\Services\AttachmentService;
+use App\Services\Audit\AccountingAuditRecorder;
 use App\Services\Currency\ExchangeRateService;
 use App\Services\Currency\MissingExchangeRateException;
 use App\Services\Posting\BackdatedEntryWarnings;
@@ -32,6 +36,8 @@ use App\Services\Posting\EntryNumberGenerator;
 use App\Services\Posting\JournalPoster;
 use App\Services\Posting\PeriodLockOverride;
 use App\Services\Posting\PostingGuard;
+use App\Services\Reconciliation\BankReconciliationLockGuard;
+use App\Services\Tax\TaxPeriodLockGuard;
 use App\Support\Accounting\ForeignJournalLines;
 use App\Support\Currency;
 use App\Support\Reporting\SourceLinkResolver;
@@ -78,8 +84,23 @@ new #[Title('Journal entry')] class extends Component
 
     public string $memo = '';
 
+    #[Locked]
+    public bool $isPosted = false;
+
     /**
-     * Reasons to pause before a back-dated post (see
+     * True for a source-linked entry the journal may edit header-only (see
+     * JournalEntry::hasLockedLines()): date, number and memo are editable, the
+     * lines are shown read-only and saved through UpdateJournalEntryHeader.
+     */
+    #[Locked]
+    public bool $linesLocked = false;
+
+    public ?string $sourceUrl = null;
+
+    public string $sourceLabel = '';
+
+    /**
+     * Reasons to pause before a back-dated post or save (see
      * BackdatedEntryWarnings), listed in the confirm dialog.
      *
      * @var list<string>
@@ -145,30 +166,40 @@ new #[Title('Journal entry')] class extends Component
         $this->company = $company;
 
         if ($entry && $entry->exists) {
-            $this->entry = $entry;
+            $this->entry = $entry->load('lines.account');
 
-            if ($entry->isPosted() || $entry->isVoided() || ($entry->source_type === null && ! $entry->isEditableInJournal())) {
+            if ($entry->isVoided() || ! $entry->isEditableInJournal()) {
+                if ($entry->source_type !== null && ! $entry->hasLockedLines()) {
+                    $resolver = app(SourceLinkResolver::class);
+                    $url = $resolver->urlFor($entry, $company)
+                        ?? route('journal.show', ['company' => $company->slug, 'entry' => $entry->id]);
+                    Flux::toast(text: __('This entry is managed by :source. Edit it there.', ['source' => $resolver->label($entry)]));
+                    $this->redirect($url, navigate: true);
+
+                    return;
+                }
+
                 $this->redirectLockedEntry();
 
                 return;
             }
 
-            if ($entry->source_type !== null) {
+            if ($entry->hasLockedLines()) {
                 $resolver = app(SourceLinkResolver::class);
-                $url = $resolver->urlFor($entry, $company)
-                    ?? route('journal.show', ['company' => $company->slug, 'entry' => $entry->id]);
-                Flux::toast(text: __('This entry is managed by :source. Edit it there.', ['source' => $resolver->label($entry)]));
-                $this->redirect($url, navigate: true);
-
-                return;
+                $this->linesLocked = true;
+                $this->sourceLabel = $resolver->label($entry);
+                $this->sourceUrl = $resolver->urlFor($entry, $company);
             }
 
+            $this->isPosted = $entry->isPosted();
             $this->entryNo = $entry->entry_no;
             $this->entryDate = $entry->entry_date->toDateString();
             $this->memo = $entry->memo ?? '';
             $this->lines = $this->mapEntryLines($entry);
 
-            $this->hydrateForeignLines();
+            if (! $this->linesLocked) {
+                $this->hydrateForeignLines();
+            }
 
             return;
         }
@@ -1003,7 +1034,7 @@ new #[Title('Journal entry')] class extends Component
         $this->backdateWarnings = [];
         Flux::modal('backdate-warning')->close();
 
-        $this->postEntry($poster);
+        $this->isPosted ? $this->saveChanges($poster) : $this->postEntry($poster);
     }
 
     /**
@@ -1030,7 +1061,19 @@ new #[Title('Journal entry')] class extends Component
             return false;
         }
 
-        $accountIds = collect($this->lines)->pluck('account_id');
+        // A posted entry carrying a reconciled line can't be saved at all; let
+        // the action report that rather than warn about it first.
+        if ($this->isPosted && $this->entry) {
+            try {
+                app(BankReconciliationLockGuard::class)->ensureLinesNotReconciled((int) $this->company->id, $this->entry->lines);
+            } catch (ReconciliationLockedException) {
+                return false;
+            }
+        }
+
+        $accountIds = $this->linesLocked && $this->entry
+            ? $this->entry->lines->pluck('account_id')
+            : collect($this->lines)->pluck('account_id');
 
         $this->backdateWarnings = app(BackdatedEntryWarnings::class)->for($this->company, $accountIds, $date);
 
@@ -1045,19 +1088,143 @@ new #[Title('Journal entry')] class extends Component
 
     private function redirectLockedEntry(): void
     {
-        Flux::toast(variant: 'danger', text: __('This journal entry is locked. Only manual drafts can be edited.'));
+        Flux::toast(variant: 'danger', text: __('This journal entry cannot be edited.'));
         $this->redirectRoute('journal.show', ['company' => $this->company->slug, 'entry' => $this->entry->id], navigate: true);
     }
 
     /**
-     * Reject direct submissions from the retired posted-entry form.
+     * Save edits to an already-posted entry in place. The entry stays posted, so it
+     * must remain balanced, out of any locked period and free of reconciled lines;
+     * affected account balances are recomputed and the overwrite is recorded to the
+     * audit trail.
      */
-    public function saveChanges(): void
+    public function saveChanges(JournalPoster $poster): void
     {
-        abort(409, __('Posted journal entries are locked.'));
+        abort_unless($this->entry && $this->isPosted, 403);
+        abort_unless($this->entry->isEditableInJournal(), 403);
+
+        if ($this->entry->hasLockedLines()) {
+            if (! $this->holdForBackdateWarnings()) {
+                $this->saveHeaderOnly();
+            }
+
+            return;
+        }
+
+        if ($this->differenceCents !== 0 || $this->totalDebitsCents === 0) {
+            $this->addError('lines', __('A posted entry must balance before saving.'));
+
+            return;
+        }
+
+        try {
+            $poster->ensurePostedEntryEditable($this->entry, CarbonImmutable::parse($this->entryDate));
+        } catch (PeriodLockedException $e) {
+            if (! $this->offerPeriodLockOverride($e, 'saveChanges')) {
+                $this->addError('lines', $e->getMessage());
+            }
+
+            return;
+        } catch (TaxPeriodFiledException|ReconciliationLockedException $e) {
+            $this->addError('lines', $e->getMessage());
+
+            return;
+        }
+
+        if ($this->holdForBackdateWarnings()) {
+            return;
+        }
+
+        $originalLines = $this->lines;
+
+        try {
+            DB::transaction(function () use ($poster): void {
+                PostingGuard::lock($this->entry);
+
+                if (! $this->entry->isPosted() || $this->entry->isVoided() || $this->entry->source_type !== null) {
+                    throw new PostedRecordLockedException;
+                }
+
+                $affectedAccountIds = $this->entry->lines()->pluck('account_id')->all();
+
+                $this->persist(overwritePosted: true);
+
+                $this->entry->load('lines');
+
+                app(TaxPeriodLockGuard::class)->ensureNotFiled(
+                    (int) $this->entry->company_id,
+                    $this->entry->lines->pluck('tax_code_id')->all(),
+                    CarbonImmutable::parse($this->entry->entry_date),
+                );
+
+                $affectedAccountIds = array_merge($affectedAccountIds, $this->entry->lines->pluck('account_id')->all());
+                $poster->recomputeAccounts($affectedAccountIds);
+
+                $fresh = $this->entry->fresh('lines.account');
+
+                app(AccountingAuditRecorder::class)->record(
+                    (int) $this->entry->company_id,
+                    AuditAction::JournalEntryUpdated,
+                    $this->entry,
+                    AccountingAuditRecorder::snapshotJournalEntry($fresh),
+                    $fresh,
+                );
+            });
+        } catch (PostedRecordLockedException|LinkedJournalEntryException) {
+            $this->redirectLockedEntry();
+
+            return;
+        } catch (TaxPeriodFiledException|PostingValidationException|LineNotPostableException $e) {
+            $this->lines = $originalLines;
+            $this->addError('lines', $e->getMessage());
+
+            return;
+        } catch (ValidationException $e) {
+            $this->lines = $originalLines;
+
+            throw $e;
+        }
+
+        Flux::toast(variant: 'success', text: __('Entry updated.'));
+        $this->redirectRoute('journal.show', ['company' => $this->company->slug, 'entry' => $this->entry->id], navigate: true);
     }
 
-    private function persist(): void
+    /**
+     * Header-only save for an entry whose lines belong to another document (a
+     * reconciliation's service charge / interest): the date, number and memo
+     * change in place, the lines — and the bank line's cleared flag — survive.
+     */
+    protected function saveHeaderOnly(): void
+    {
+        $validated = $this->validate([
+            'entryNo' => ['required', 'string', 'max:40', $this->entryNoIsFree()],
+            'entryDate' => ['required', 'date'],
+            'memo' => ['nullable', 'string'],
+        ], $this->entryNoMessages());
+
+        try {
+            $this->entry = app(UpdateJournalEntryHeader::class)->handle($this->entry, [
+                'entry_no' => $validated['entryNo'],
+                'entry_date' => $validated['entryDate'],
+                'memo' => $validated['memo'] ?: null,
+            ]);
+        } catch (PeriodLockedException $e) {
+            if (! $this->offerPeriodLockOverride($e, 'saveChanges')) {
+                $this->addError('entryDate', $e->getMessage());
+            }
+
+            return;
+        } catch (TaxPeriodFiledException|ReconciliationLockedException $e) {
+            $this->addError('entryDate', $e->getMessage());
+
+            return;
+        }
+
+        Flux::toast(variant: 'success', text: __('Entry updated.'));
+        $this->redirectRoute('journal.show', ['company' => $this->company->slug, 'entry' => $this->entry->id], navigate: true);
+    }
+
+    private function persist(bool $overwritePosted = false): void
     {
         $companyId = $this->company->id;
 
@@ -1117,7 +1284,7 @@ new #[Title('Journal entry')] class extends Component
                 'entry_date' => $validated['entryDate'],
                 'memo' => $validated['memo'] ?: null,
                 'lines' => $lines,
-            ], $this->entry);
+            ], $this->entry, $overwritePosted);
         } catch (ValidationException $e) {
             throw ValidationException::withMessages($this->formLineErrors($e->errors(), array_keys($validatedLines)));
         } catch (UniqueConstraintViolationException $e) {
@@ -1292,7 +1459,23 @@ new #[Title('Journal entry')] class extends Component
 
     <flux:heading size="xl" level="1" class="mb-6">{{ $entry?->id ? __('Edit journal entry') : __('New journal entry') }}</flux:heading>
 
-    <form wire:submit="postEntry" class="space-y-6">
+    @if ($linesLocked)
+        <flux:callout variant="secondary" icon="link" class="mb-6" data-test="locked-lines-callout">
+            <flux:callout.heading>{{ __('Created by :source', ['source' => $sourceLabel]) }}</flux:callout.heading>
+            <flux:callout.text>
+                {{ __('You can change the date, entry number, and memo here. The accounts and amounts belong to the reconciliation — change those from the reconciliation itself.') }}
+                @if ($sourceUrl)
+                    <a href="{{ $sourceUrl }}" wire:navigate class="underline" data-test="locked-lines-source-link">{{ __('Open :source', ['source' => $sourceLabel]) }}</a>
+                @endif
+            </flux:callout.text>
+        </flux:callout>
+    @elseif ($isPosted)
+        <flux:callout variant="warning" icon="exclamation-triangle" class="mb-6">
+            {{ __('This entry is posted. Saving overwrites it in place and changes already-reported balances.') }}
+        </flux:callout>
+    @endif
+
+    <form wire:submit="{{ $isPosted ? 'saveChanges' : 'postEntry' }}" class="space-y-6">
         @unless ($entry?->id)
             @if ($this->templateOptions->isNotEmpty())
                 <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
@@ -1313,6 +1496,45 @@ new #[Title('Journal entry')] class extends Component
             <flux:input wire:model="memo" :label="__('Memo')" data-test="entry-memo-input" />
         </div>
 
+        @if ($linesLocked)
+            <div class="overflow-x-auto rounded-lg border border-border" data-test="locked-lines">
+                <table class="w-full text-sm">
+                    <thead class="bg-muted">
+                        <tr>
+                            <th class="px-4 py-2 text-left font-medium">{{ __('Account') }}</th>
+                            <th class="px-4 py-2 text-left font-medium">{{ __('Line memo') }}</th>
+                            <th class="px-4 py-2 text-right font-medium">{{ __('Debit') }}</th>
+                            <th class="px-4 py-2 text-right font-medium">{{ __('Credit') }}</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-border">
+                        @foreach ($entry->lines as $line)
+                            <tr data-test="locked-line-row">
+                                <td class="px-4 py-2">{{ $line->account->code }} — {{ $line->account->displayName() }}</td>
+                                <td class="px-4 py-2 text-muted-foreground">{{ $line->memo }}</td>
+                                <td class="px-4 py-2 text-right font-mono">{{ $line->debit_cents > 0 ? number_format($line->debit_cents / 100, 2) : '' }}</td>
+                                <td class="px-4 py-2 text-right font-mono">{{ $line->credit_cents > 0 ? number_format($line->credit_cents / 100, 2) : '' }}</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                    <tfoot class="bg-muted">
+                        <tr>
+                            <td colspan="2" class="px-4 py-2 text-right font-medium">{{ __('Totals') }}</td>
+                            <td class="px-4 py-2 text-right font-mono">{{ number_format($entry->totalDebitsCents() / 100, 2) }}</td>
+                            <td class="px-4 py-2 text-right font-mono">{{ number_format($entry->totalCreditsCents() / 100, 2) }}</td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+
+            <div class="flex items-center justify-end gap-2">
+                @error('entryDate')
+                    <flux:text class="me-auto text-red-600">{{ $message }}</flux:text>
+                @enderror
+                <flux:button variant="ghost" type="button" :href="route('journal.show', ['company' => $company->slug, 'entry' => $entry->id])" wire:navigate>{{ __('Cancel') }}</flux:button>
+                <flux:button variant="primary" type="submit" data-test="save-changes-button">{{ __('Save changes') }}</flux:button>
+            </div>
+        @else
         @php($lineGrid = 'lg:grid lg:grid-cols-[minmax(0,1fr)_8rem_7rem_7rem_minmax(0,1.1fr)_2.75rem] lg:items-start lg:gap-3')
         <div class="overflow-hidden rounded-lg border border-border text-sm">
             {{-- Column headers (desktop): the line fields below align to these columns. --}}
@@ -1558,10 +1780,15 @@ new #[Title('Journal entry')] class extends Component
 
             <div class="flex gap-2">
                 <flux:button variant="ghost" type="button" icon="document-duplicate" x-on:click="$flux.modal('save-as-je-template').show()" data-test="save-as-je-template-button">{{ __('Save as template') }}</flux:button>
-                <flux:button variant="filled" type="button" wire:click="saveDraft" data-test="save-draft-button">{{ __('Save draft') }}</flux:button>
-                <flux:button variant="primary" type="submit" data-test="post-entry-button">{{ __('Post entry') }}</flux:button>
+                @if ($isPosted)
+                    <flux:button variant="primary" type="submit" data-test="save-changes-button">{{ __('Save changes') }}</flux:button>
+                @else
+                    <flux:button variant="filled" type="button" wire:click="saveDraft" data-test="save-draft-button">{{ __('Save draft') }}</flux:button>
+                    <flux:button variant="primary" type="submit" data-test="post-entry-button">{{ __('Post entry') }}</flux:button>
+                @endif
             </div>
         </div>
+        @endif
     </form>
 
     <flux:modal name="save-as-je-template" class="max-w-md">
@@ -1596,7 +1823,7 @@ new #[Title('Journal entry')] class extends Component
             <div class="flex justify-end gap-2">
                 <flux:modal.close><flux:button variant="filled" type="button">{{ __('Cancel') }}</flux:button></flux:modal.close>
                 <flux:button variant="primary" type="button" wire:click="confirmBackdated" data-test="backdate-confirm-button">
-                    {{ __('Post anyway') }}
+                    {{ $isPosted ? __('Save anyway') : __('Post anyway') }}
                 </flux:button>
             </div>
         </div>

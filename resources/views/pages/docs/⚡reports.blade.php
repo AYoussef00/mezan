@@ -50,7 +50,7 @@ new #[Title('Documentation — Reports')] class extends Component {}; ?>
         </flux:text>
 
         <ul class="list-disc ps-6 space-y-1">
-            <li>{{ __('Period — a quick picker for common ranges like This Fiscal Year-to-date, This Month, or Last Fiscal Quarter. Choosing Custom lets you set the dates by hand. Activity reports (Income Statement, Cash Flow, Transactions) take a Start and End date; point-in-time reports (Balance Sheet, aging, Trial Balance, Cash on Hand) take a single As of date. A click anywhere in a date field opens the calendar.') }}</li>
+            <li>{{ __('Period — a quick picker for common ranges like This Fiscal Year-to-date, This Month, or Last Fiscal Quarter. Choosing Custom lets you set the dates by hand. Activity reports (Income Statement, Cash Flow, Transactions, Trial Balance) take a From and To date; point-in-time reports (Balance Sheet, aging, Cash on Hand) take a single As of date. A click anywhere in a date field opens the calendar.') }}</li>
             <li>{{ __('Compare — Off, Prior period, or Prior year. Picking either adds a side-by-side column, and the report subtitle prints both date ranges so every export is explicit. Prior period is the immediately preceding range of the same length (last month beside this month); Prior year is the same dates one calendar year earlier. The question-mark beside the control repeats this explanation. Offered on the Balance Sheet, Income Statement, Cash Flow Statement, Profit Insights, Sales by Customer, Sales by Item, Sales by Rep (and the Accounts only view of a rep’s own report), Purchases by Vendor, Purchases by Item, and, for non-profits, the Statement of Financial Position and Statement of Operations.') }}</li>
             <li>{{ __('Basis — Accrual or Cash, on the Income Statement only. See Accrual or cash basis below.') }}</li>
             <li>{{ __('Negatives and Numbers — how figures print on the four core statements. Negatives offers -1,234.56, (1,234.56), or -1,234.56 in red. Numbers shows cents (1,234.56), whole dollars (1,235), or thousands; choosing thousands stamps “$ in thousands” into the subtitle. These only change the display — totals are still computed to the cent, and Excel exports keep full precision.') }}</li>
@@ -112,7 +112,7 @@ new #[Title('Documentation — Reports')] class extends Component {}; ?>
         />
 
         <x-docs.callout type="tip" heading="{{ __('Drill from an account to its transactions') }}">
-            {{ __('Account names on the Balance Sheet, Income Statement, and Cash Flow Statement are links. Select one to open the Transactions report scoped to that account so you can see the exact journal-entry lines behind the figure, and from there open any transaction in place. On the Income Statement and Cash Flow Statement the drill covers the same date range; on the Balance Sheet it runs from the beginning of your books to the As of date, because a balance is the sum of everything ever posted. On the Trial Balance, account names open the General Ledger for that account from the start of the fiscal year to the As of date.') }}
+            {{ __('Account names on the Balance Sheet, Income Statement, and Cash Flow Statement are links. Select one to open the Transactions report scoped to that account so you can see the exact journal-entry lines behind the figure, and from there open any transaction in place. On the Income Statement and Cash Flow Statement the drill covers the same date range; on the Balance Sheet it runs from the beginning of your books to the As of date, because a balance is the sum of everything ever posted. On the Trial Balance, account names open the General Ledger for that account over the same From and To dates.') }}
         </x-docs.callout>
 
         <x-docs.figure
@@ -161,7 +161,7 @@ new #[Title('Documentation — Reports')] class extends Component {}; ?>
 
         <flux:heading size="md" class="mt-6">{{ __('Trial Balance') }}</flux:heading>
         <flux:text>
-            {{ __('Every account with its debit or credit balance as of a chosen date. Total debits should equal total credits — the trial balance is the accountant’s first check that the books are internally consistent. Use the Type filter to show only one account type, and select an account to open its General Ledger for the fiscal year to date.') }}
+            {{ __('Every account with opening debit and credit, period movement, and closing debit and credit for the From and To dates you choose. Each pair of totals should balance — the trial balance is the accountant’s first check that the books are internally consistent. Use the Type filter to show only one account type, and select an account to open its General Ledger for the same dates.') }}
         </flux:text>
 
         <flux:heading size="md" class="mt-6">{{ __('General Ledger') }}</flux:heading>

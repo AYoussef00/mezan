@@ -244,17 +244,65 @@ class XlsxExporter
     /**
      * @param  array{rows: array<int, array{code: string, name: string, type: string, debit: int, credit: int}>, totals: array{debit: int, credit: int}}  $report
      */
-    public function trialBalance(string $filename, Company $company, array $report, string $asOf, ?string $moneyFormat = null): BinaryFileResponse
+    public function trialBalance(string $filename, Company $company, array $report, string $asOf, ?string $moneyFormat = null, ?string $startDate = null): BinaryFileResponse
     {
         $money = $moneyFormat ?? self::MONEY_FORMAT;
+        $isPeriod = $startDate !== null && $startDate !== '';
 
-        return $this->buildAndStream($filename, function (Writer $writer) use ($company, $report, $asOf, $money) {
+        return $this->buildAndStream($filename, function (Writer $writer) use ($company, $report, $asOf, $money, $startDate, $isPeriod) {
             $sheet = $writer->getCurrentSheet();
             $sheet->setName('Trial Balance');
 
             $sheet->setColumnWidth(10, 1);  // Code
             $sheet->setColumnWidth(38, 2);  // Account
             $sheet->setColumnWidth(18, 3);  // Type
+
+            if ($isPeriod) {
+                $sheet->setColumnWidth(14, 4, 5, 6, 7, 8, 9);
+
+                $headerRowsUsed = $this->writeReportHeader($writer, 'Trial Balance', $company->name, [
+                    $startDate.' to '.$asOf,
+                ], totalColumns: 9);
+
+                $writer->addRow(Row::fromValuesWithStyle(
+                    ['Code', 'Account', 'Type', 'Opening debit', 'Opening credit', 'Period debit', 'Period credit', 'Closing debit', 'Closing credit'],
+                    $this->makeStyle(bold: true, backgroundColor: self::HEADER_FILL),
+                ));
+                $columnHeaderRow = $headerRowsUsed + 1;
+                $sheet->setSheetView((new SheetView)->withFreezeRow($columnHeaderRow + 1));
+
+                $moneyStyle = $this->makeStyle(format: $money);
+                $firstDataRow = $columnHeaderRow + 1;
+
+                foreach ($report['rows'] as $row) {
+                    $writer->addRow(new Row([
+                        $this->text($row['code']),
+                        $this->text($row['name']),
+                        $this->text($row['type']),
+                        Cell::fromValue(! empty($row['opening_debit']) ? $row['opening_debit'] / 100 : null, $moneyStyle),
+                        Cell::fromValue(! empty($row['opening_credit']) ? $row['opening_credit'] / 100 : null, $moneyStyle),
+                        Cell::fromValue(! empty($row['period_debit']) ? $row['period_debit'] / 100 : null, $moneyStyle),
+                        Cell::fromValue(! empty($row['period_credit']) ? $row['period_credit'] / 100 : null, $moneyStyle),
+                        Cell::fromValue($row['debit'] ? $row['debit'] / 100 : null, $moneyStyle),
+                        Cell::fromValue($row['credit'] ? $row['credit'] / 100 : null, $moneyStyle),
+                    ]));
+                }
+
+                $lastDataRow = $columnHeaderRow + count($report['rows']);
+
+                $this->writeTotalsRow($writer, [
+                    'Total', '', '',
+                    $this->sumFormula('D', $firstDataRow, $lastDataRow),
+                    $this->sumFormula('E', $firstDataRow, $lastDataRow),
+                    $this->sumFormula('F', $firstDataRow, $lastDataRow),
+                    $this->sumFormula('G', $firstDataRow, $lastDataRow),
+                    $this->sumFormula('H', $firstDataRow, $lastDataRow),
+                    $this->sumFormula('I', $firstDataRow, $lastDataRow),
+                ], moneyColumns: [4, 5, 6, 7, 8, 9]);
+
+                return;
+            }
+
             $sheet->setColumnWidth(16, 4, 5); // Debit, Credit
 
             $headerRowsUsed = $this->writeReportHeader($writer, 'Trial Balance', $company->name, [

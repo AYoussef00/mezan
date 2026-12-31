@@ -3,7 +3,7 @@
 use App\Actions\Accounting\UpdateJournalEntryHeader;
 use App\Enums\AccountSubtype;
 use App\Enums\CompanyRole;
-use App\Exceptions\Posting\PostedRecordLockedException;
+use App\Exceptions\Posting\PeriodLockedException;
 use App\Models\Account;
 use App\Models\BankReconciliation;
 use App\Models\Company;
@@ -131,7 +131,11 @@ it('refuses to save changes to a posted entry whose bank line is reconciled', fu
     $before = JournalSnapshot::capture();
 
     Livewire::test('pages::journal.form', ['company' => $this->company, 'entry' => $entry->fresh()])
-        ->assertRedirect(route('journal.show', ['company' => $this->company->slug, 'entry' => $entry->id]));
+        ->assertNoRedirect()
+        ->set('memo', 'Should not save')
+        ->call('saveChanges')
+        ->assertHasErrors('lines')
+        ->assertNoRedirect();
 
     expect(JournalSnapshot::capture())->toBe($before);
 });
@@ -142,12 +146,16 @@ it('refuses to move a posted entry even with a closed-period override', function
     $before = JournalSnapshot::capture();
 
     Livewire::test('pages::journal.form', ['company' => $this->company->fresh(), 'entry' => $entry->fresh()])
+        ->assertNoRedirect()
+        ->set('entryDate', '2026-09-15')
+        ->call('saveChanges')
+        ->assertHasErrors('lines')
         ->assertSet('periodLockRetryAction', null)
-        ->assertRedirect(route('journal.show', ['company' => $this->company->slug, 'entry' => $entry->id]));
+        ->assertNoRedirect();
 
     expect(fn () => PeriodLockOverride::run($this->company, fn () => app(UpdateJournalEntryHeader::class)->handle(
         $entry, ['entry_date' => '2026-09-15'],
-    )))->toThrow(PostedRecordLockedException::class);
+    )))->toThrow(PeriodLockedException::class);
 
     expect(JournalSnapshot::capture())->toBe($before);
 });

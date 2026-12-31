@@ -39,7 +39,7 @@ it('opens a journal entry by its id or by its entry number', function () {
     $this->get(route('journal.show', ['company' => $this->company->slug, 'entry' => $entry->id]))->assertOk();
     $this->get(route('journal.show', ['company' => $this->company->slug, 'entry' => 'JE-007748']))->assertOk();
     $this->get(route('journal.edit', ['company' => $this->company->slug, 'entry' => 'JE-007748']))
-        ->assertRedirect(route('journal.show', ['company' => $this->company->slug, 'entry' => $entry->id]));
+        ->assertOk();
 });
 
 it('will not resolve another company\'s entry number', function () {

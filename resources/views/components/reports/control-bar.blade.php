@@ -16,6 +16,8 @@
     'memorizable' => false,
     'printUrl' => null,
     'emailable' => false,
+    'startLabel' => null,
+    'endLabel' => null,
 ])
 
 {{--
@@ -46,8 +48,8 @@
                     <flux:select.option value="{{ $value }}">{{ __($label) }}</flux:select.option>
                 @endforeach
             </flux:select>
-            <flux:input type="date" wire:model.live="startDate" :label="__('Start')" class="max-w-[180px]" />
-            <flux:input type="date" wire:model.live="endDate" :label="__('End')" class="max-w-[180px]" />
+            <flux:input type="date" wire:model.live="startDate" :label="$startLabel ?? __('Start')" class="max-w-[180px]" data-test="report-start" />
+            <flux:input type="date" wire:model.live="endDate" :label="$endLabel ?? __('End')" class="max-w-[180px]" data-test="report-end" />
         @elseif ($mode === 'single')
             <flux:select wire:model.live="asOfPreset" :label="__('Period')" class="max-w-[200px]" data-test="report-preset">
                 @foreach ($this->asOfPresetOptions() as $value => $label)

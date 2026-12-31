@@ -127,7 +127,13 @@ it('keeps a posted entry immutable inside a locked period', function () {
 
     Livewire::actingAs($this->owner)
         ->test('pages::journal.form', ['company' => $this->company->fresh(), 'entry' => $entry->fresh()])
-        ->assertRedirect(route('journal.show', ['company' => $this->company->slug, 'entry' => $entry->id]));
+        ->assertNoRedirect()
+        ->set('lines.0.debit', '60.00')
+        ->set('lines.1.credit', '60.00')
+        ->call('saveChanges')
+        ->assertHasErrors('lines')
+        ->assertSet('periodLockRetryAction', null)
+        ->assertNoRedirect();
 
     expect(fn () => PeriodLockOverride::run($this->company, fn () => app(SaveJournalEntry::class)->handle([
         'entry_date' => '2026-07-20',

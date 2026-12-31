@@ -700,13 +700,15 @@ it('keeps every line’s foreign memo when a draft carrying one is posted from t
         ->and($this->usdBank->fresh()->foreignBalanceCents())->toBe(0);
 });
 
-it('redirects a posted foreign entry and preserves every memo in a new draft copy', function () {
+it('opens a posted foreign entry and preserves every memo in a new draft copy', function () {
     $entry = fxjeSeedMemoEntry($this->company, $this->usdBank, $this->obe, ['entry_no' => 'JE-MEMO']);
     app(JournalPoster::class)->post($entry);
     $before = fxjeMemos($entry);
 
     Livewire::test('pages::journal.form', ['company' => $this->company, 'entry' => $entry->fresh()])
-        ->assertRedirect(route('journal.show', ['company' => $this->company->slug, 'entry' => $entry->id]));
+        ->assertNoRedirect()
+        ->assertSet('isPosted', true)
+        ->assertSeeHtml('data-test="line-foreign-memo"');
 
     Livewire::withQueryParams(['from' => $entry->id])
         ->test('pages::journal.form', ['company' => $this->company])

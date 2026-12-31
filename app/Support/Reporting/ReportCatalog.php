@@ -212,7 +212,7 @@ class ReportCatalog
             [
                 'label' => __('Accountant & Taxes'),
                 'reports' => [
-                    ['key' => 'reports.trial-balance', 'label' => __('Trial Balance'), 'description' => __('Debit and credit balance of every account on a date.'), 'icon' => 'scale', 'route' => 'reports.trial-balance', 'companyScoped' => true],
+                    ['key' => 'reports.trial-balance', 'label' => __('Trial Balance'), 'description' => __('Opening, period, and closing debit and credit balances for every account.'), 'icon' => 'scale', 'route' => 'reports.trial-balance', 'companyScoped' => true],
                     ['key' => 'reports.statutory-accounts', 'label' => __('Statutory Accounts'), 'description' => __('Year-end accounts to file — FRS 102 Section 1A or FRS 105 micro-entity — with notes, as a PDF.'), 'icon' => 'document-text', 'route' => 'reports.statutory-accounts', 'companyScoped' => true],
                     ['key' => 'reports.gifi', 'label' => __('GIFI Statement'), 'description' => __('CRA T2 balance sheet (S100) and income statement (S125) by GIFI code.'), 'icon' => 'document-chart-bar', 'route' => 'reports.gifi', 'companyScoped' => true],
                     ['key' => 'reports.t5013', 'label' => __('T5013 Partnership'), 'description' => __('Partnership GIFI Schedules 100/125 plus the partner income allocation.'), 'icon' => 'document-chart-bar', 'route' => 'reports.t5013', 'companyScoped' => true],

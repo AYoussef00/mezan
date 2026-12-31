@@ -65,7 +65,7 @@ it('redirects posted source edits to read-only detail with the source still avai
     [$entry, $deposit] = makeSourceLinkedEntry();
 
     Livewire::test('pages::journal.form', ['company' => $this->company, 'entry' => $entry])
-        ->assertRedirect(route('journal.show', ['company' => $this->company->slug, 'entry' => $entry->id]));
+        ->assertRedirect(route('deposits.show', ['company' => $this->company->slug, 'deposit' => $deposit->id]));
 
     Livewire::test('pages::journal.show', ['company' => $this->company, 'entry' => $entry])
         ->assertSet('sourceUrl', route('deposits.show', ['company' => $this->company->slug, 'deposit' => $deposit->id]));
@@ -117,16 +117,17 @@ it('hides Duplicate for a source-linked entry whose document has no duplicate fl
         ->assertDontSeeHtml('data-test="duplicate-entry-button"');
 });
 
-it('hides both edit links but retains explicit reversal actions on a posted manual entry', function () {
+it('offers edit and explicit reversal actions on a posted manual entry', function () {
     $entry = app(JournalPoster::class)->post(makeJournalSourceDraft());
 
     Livewire::test('pages::journal.form', ['company' => $this->company, 'entry' => $entry])
-        ->assertRedirect(route('journal.show', ['company' => $this->company->slug, 'entry' => $entry->id]))
-        ->assertSet('editLockToken', null);
+        ->assertNoRedirect()
+        ->assertSet('isPosted', true)
+        ->assertSeeHtml('data-test="save-changes-button"');
 
     Livewire::test('pages::journal.show', ['company' => $this->company, 'entry' => $entry])
-        ->assertDontSeeHtml('data-test="edit-entry-button"')
-        ->assertDontSeeHtml('data-test="edit-entry-menu-item"')
+        ->assertSeeHtml('data-test="edit-entry-button"')
+        ->assertSeeHtml('data-test="edit-entry-menu-item"')
         ->assertSeeHtml('data-test="void-entry-button"')
         ->assertSeeHtml('data-test="reverse-entry-button"')
         ->assertDontSeeHtml('data-test="view-source-button"');

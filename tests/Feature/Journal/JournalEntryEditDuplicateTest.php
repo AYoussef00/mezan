@@ -147,7 +147,47 @@ it('saves a draft header without rebuilding lines and posts edited amounts once'
         ->and($this->income->fresh()->balance_cents)->toBe(20000);
 });
 
-it('refuses the retired saveChanges action even on a stale form', function () {
+it('edits a posted entry in place and recomputes balances', function () {
+    $entry = makePostedEntry();
+
+    Livewire::test('pages::journal.form', ['company' => $this->company, 'entry' => $entry])
+        ->assertSet('isPosted', true)
+        ->assertSeeHtml('data-test="save-changes-button"')
+        ->set('lines.0.debit', '200.00')
+        ->set('lines.1.credit', '200.00')
+        ->call('saveChanges')
+        ->assertHasNoErrors()
+        ->assertRedirect();
+
+    $entry->refresh();
+
+    expect($entry->is_posted)->toBeTrue()
+        ->and($entry->totalDebitsCents())->toBe(20000)
+        ->and($entry->totalCreditsCents())->toBe(20000);
+
+    expect($this->bank->fresh()->balance_cents)->toBe(20000)
+        ->and($this->income->fresh()->balance_cents)->toBe(20000)
+        ->and($entry->lines()->where('is_posted', true)->count())->toBe(2);
+
+    expect(fn () => $entry->lines()->first()->update(['memo' => 'tampered']))
+        ->toThrow(PostedRecordLockedException::class);
+});
+
+it('refuses to save a posted entry that no longer balances', function () {
+    $entry = makePostedEntry();
+
+    Livewire::test('pages::journal.form', ['company' => $this->company, 'entry' => $entry])
+        ->set('lines.0.debit', '250.00')
+        ->call('saveChanges')
+        ->assertHasErrors('lines');
+
+    $entry->refresh();
+
+    expect($entry->totalDebitsCents())->toBe(10000)
+        ->and($entry->totalCreditsCents())->toBe(10000);
+});
+
+it('refuses saveChanges on a stale draft form after the entry was posted', function () {
     config(['edit_locks.enabled' => false]);
     $entry = makeJournalEditDraft();
     $form = Livewire::test('pages::journal.form', ['company' => $this->company, 'entry' => $entry])
@@ -156,7 +196,7 @@ it('refuses the retired saveChanges action even on a stale form', function () {
 
     app(JournalPoster::class)->post($entry->fresh());
     $before = JournalSnapshot::capture();
-    $form->call('saveChanges')->assertStatus(409);
+    $form->call('saveChanges')->assertStatus(403);
 
     expect(JournalSnapshot::capture())->toBe($before);
 });
@@ -205,11 +245,14 @@ it('rechecks a stale draft under lock before each journal action', function () {
     expect(fn () => app(SaveJournalEntry::class)->handle($data, $entry))->toThrow(PostedRecordLockedException::class);
     expect(JournalSnapshot::capture())->toBe($before);
 
-    expect(fn () => app(UpdateJournalEntryHeader::class)->handle($staleHeader, $data))->toThrow(PostedRecordLockedException::class);
-    expect(JournalSnapshot::capture())->toBe($before);
+    $updated = app(UpdateJournalEntryHeader::class)->handle($staleHeader, $data);
+    expect($updated->isPosted())->toBeTrue()
+        ->and($updated->memo)->toBe('Do not save')
+        ->and($updated->totalDebitsCents())->toBe(10000);
 
     expect(fn () => app(DeleteDraftJournalEntry::class)->handle($staleDelete))->toThrow(PostedRecordLockedException::class);
-    expect(JournalSnapshot::capture())->toBe($before);
+    expect($entry->fresh()->isPosted())->toBeTrue()
+        ->and($entry->fresh()->lines)->toHaveCount(2);
 });
 
 it('keeps the explicit draft reversal workflow available without editing posted lines', function () {

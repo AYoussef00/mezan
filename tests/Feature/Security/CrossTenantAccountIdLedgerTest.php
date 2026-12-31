@@ -104,7 +104,7 @@ it('still posts a journal entry on the organization\'s own accounts', function (
     expect(JournalLine::query()->where('account_id', $this->income->id)->where('is_posted', true)->count())->toBe(1);
 });
 
-it('rejects another organization’s account on a draft and redirects edits after posting', function () {
+it('rejects another organization’s account on a draft and on a posted entry', function () {
     $entry = app(SaveJournalEntry::class)->handle([
         'entry_date' => '2026-06-15',
         'lines' => [
@@ -123,7 +123,10 @@ it('rejects another organization’s account on a draft and redirects edits afte
 
     $posted = app(JournalPoster::class)->post($entry->fresh());
     Livewire::test('pages::journal.form', ['company' => $this->company, 'entry' => $posted])
-        ->assertRedirect(route('journal.show', ['company' => $this->company->slug, 'entry' => $entry->id]));
+        ->assertNoRedirect()
+        ->set('lines.1.account_id', $this->otherIncome->id)
+        ->call('saveChanges')
+        ->assertHasErrors('lines.1.account_id');
 
     expect(($this->linesOnOtherAccounts)())->toBe(0)
         ->and((int) $this->otherIncome->fresh()->balance_cents)->toBe(0)

@@ -2,17 +2,34 @@
 
 namespace App\Actions\Accounting;
 
+use App\Enums\AuditAction;
 use App\Exceptions\Posting\LinkedJournalEntryException;
+use App\Exceptions\Posting\PeriodLockedException;
+use App\Exceptions\Posting\PostedRecordLockedException;
 use App\Models\BankReconciliation;
 use App\Models\JournalEntry;
+use App\Services\Audit\AccountingAuditRecorder;
+use App\Services\Posting\PostedJournalEdit;
 use App\Services\Posting\PostingGuard;
+use App\Services\Reconciliation\BankReconciliationLockGuard;
 use App\Services\Reconciliation\BankReconciliationService;
+use App\Services\Tax\TaxPeriodLockGuard;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Edits a draft's date, number and memo without replacing its lines.
- * Posted headers are locked even for reconciliation adjustments.
+ * Edits only the header of a journal entry — date, number, memo — leaving its
+ * lines untouched. This is the one edit path open to source-linked entries the
+ * journal is allowed to touch ({@see JournalEntry::JOURNAL_EDITABLE_SOURCES}):
+ * a bank-reconciliation service charge or interest adjustment keeps its
+ * accounts and amounts, but its date can be corrected without undoing the
+ * reconciliation. Manual entries may use it too.
+ *
+ * Because the lines are kept (not rebuilt), the bank line's cleared flag and
+ * reconciliation link survive, so the reconciliation's marked set stays valid.
+ * A date move re-runs the period-lock check on both the old and the new date,
+ * is refused if a completed reconciliation has ticked one of the lines, and is
+ * recorded to the audit trail.
  *
  * Expected $data shape:
  *   entry_no:   ?string  (empty → unchanged)
@@ -22,6 +39,9 @@ use Illuminate\Support\Facades\DB;
 final class UpdateJournalEntryHeader
 {
     public function __construct(
+        private readonly BankReconciliationLockGuard $reconciliationLockGuard,
+        private readonly TaxPeriodLockGuard $taxLockGuard,
+        private readonly AccountingAuditRecorder $auditRecorder,
         private readonly BankReconciliationService $reconciliations,
     ) {}
 
@@ -31,14 +51,44 @@ final class UpdateJournalEntryHeader
     public function handle(JournalEntry $entry, array $data): JournalEntry
     {
         return DB::transaction(function () use ($entry, $data): JournalEntry {
-            PostingGuard::lockDraft($entry);
+            PostingGuard::lock($entry);
+
+            if ($entry->isVoided()) {
+                throw new PostedRecordLockedException;
+            }
 
             if (! $entry->isEditableInJournal()) {
                 throw LinkedJournalEntryException::for($entry);
             }
 
+            $entry->loadMissing('lines', 'company');
+
+            $company = $entry->company;
+            $originalDate = CarbonImmutable::parse($entry->entry_date);
+            $newDate = CarbonImmutable::parse($data['entry_date']);
+
+            if ($entry->isPosted()) {
+                foreach ([$originalDate, $newDate] as $date) {
+                    if ($company->isLockedFor($date)) {
+                        throw PeriodLockedException::for($date, CarbonImmutable::parse($company->lock_date));
+                    }
+
+                    $this->taxLockGuard->ensureNotFiled(
+                        (int) $entry->company_id,
+                        $entry->lines->pluck('tax_code_id')->all(),
+                        $date,
+                    );
+                }
+
+                // Re-dating a line a completed reconciliation has ticked would
+                // move it out of (or within) the period it was reconciled in.
+                if (! $newDate->isSameDay($originalDate)) {
+                    $this->reconciliationLockGuard->ensureLinesNotReconciled((int) $entry->company_id, $entry->lines);
+                }
+            }
+
             $header = [
-                'entry_date' => CarbonImmutable::parse($data['entry_date'])->toDateString(),
+                'entry_date' => $newDate->toDateString(),
                 'memo' => ($data['memo'] ?? null) ?: null,
             ];
 
@@ -46,13 +96,34 @@ final class UpdateJournalEntryHeader
                 $header['entry_no'] = (string) $data['entry_no'];
             }
 
-            $entry->update($header);
+            $write = function () use ($entry, $header): JournalEntry {
+                // JournalEntry's saved hook pushes the new entry_date onto the lines.
+                $entry->update($header);
 
-            if ($entry->source_type === BankReconciliation::class) {
-                $this->reconciliations->syncAdjustmentEntry($entry);
+                if ($entry->source_type === BankReconciliation::class) {
+                    $this->reconciliations->syncAdjustmentEntry($entry);
+                }
+
+                $fresh = $entry->fresh(['lines.account']);
+
+                if ($fresh->isPosted()) {
+                    $this->auditRecorder->record(
+                        (int) $fresh->company_id,
+                        AuditAction::JournalEntryUpdated,
+                        $fresh,
+                        AccountingAuditRecorder::snapshotJournalEntry($fresh),
+                        $fresh,
+                    );
+                }
+
+                return $fresh;
+            };
+
+            if ($entry->isPosted()) {
+                return PostedJournalEdit::run($write);
             }
 
-            return $entry->fresh(['lines.account']);
+            return $write();
         });
     }
 }

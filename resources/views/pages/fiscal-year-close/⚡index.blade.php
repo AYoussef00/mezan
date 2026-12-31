@@ -519,7 +519,7 @@ new #[Title('Close fiscal year')] class extends Component {
                 @endif
                 <div class="mt-3 flex flex-wrap gap-2">
                     <flux:button size="sm" variant="ghost" :href="route('reports.income-statement', ['company' => $company->slug, 'start' => $year['start'], 'end' => $year['end']])" wire:navigate>{{ __('Income statement') }}</flux:button>
-                    <flux:button size="sm" variant="ghost" :href="route('reports.trial-balance', ['company' => $company->slug, 'as_of' => $year['end']])" wire:navigate>{{ __('Trial balance') }}</flux:button>
+                    <flux:button size="sm" variant="ghost" :href="route('reports.trial-balance', ['company' => $company->slug, 'end' => $year['end']])" wire:navigate>{{ __('Trial balance') }}</flux:button>
                     <flux:button size="sm" variant="ghost" :href="route('reports.balance-sheet', ['company' => $company->slug, 'as_of' => $year['end']])" wire:navigate>{{ __('Balance sheet') }}</flux:button>
                     @if ($year['can_close'])
                         <flux:button size="sm" variant="primary" wire:click="confirm('{{ $year['start'] }}', 'close')" data-test="close-fiscal-year">{{ __('Close') }}</flux:button>
@@ -575,7 +575,7 @@ new #[Title('Close fiscal year')] class extends Component {
                         <td class="px-4 py-3">
                             <div class="flex flex-wrap gap-2">
                                 <flux:link :href="route('reports.income-statement', ['company' => $company->slug, 'start' => $year['start'], 'end' => $year['end']])" wire:navigate>{{ __('Income statement') }}</flux:link>
-                                <flux:link :href="route('reports.trial-balance', ['company' => $company->slug, 'as_of' => $year['end']])" wire:navigate>{{ __('Trial balance') }}</flux:link>
+                                <flux:link :href="route('reports.trial-balance', ['company' => $company->slug, 'end' => $year['end']])" wire:navigate>{{ __('Trial balance') }}</flux:link>
                                 <flux:link :href="route('reports.balance-sheet', ['company' => $company->slug, 'as_of' => $year['end']])" wire:navigate>{{ __('Balance sheet') }}</flux:link>
                             </div>
                         </td>

@@ -3,6 +3,7 @@
 use App\Actions\Accounting\DeleteDraftJournalEntry;
 use App\Actions\Accounting\ReverseJournalEntry;
 use App\Enums\AccountSubtype;
+use App\Enums\Section;
 use App\Exceptions\Posting\LinkedJournalEntryException;
 use App\Exceptions\Posting\PeriodLockedException;
 use App\Exceptions\Posting\TaxPeriodFiledException;
@@ -235,7 +236,7 @@ new #[Title('Journal entry')] class extends Component {
             </div>
         </div>
 
-        @php($canEdit = $entry->source_type === null && $entry->isEditableInJournal() && ! $entry->isVoided())
+        @php($canEdit = $entry->isEditableInJournal())
         <div class="flex flex-wrap items-center gap-2">
             @if ($entry->source_type !== null && $sourceUrl)
                 <flux:button
@@ -269,7 +270,7 @@ new #[Title('Journal entry')] class extends Component {
                         </flux:menu.item>
                     @endif
                     @if ($canEdit)
-                        <flux:menu.item class="lg:hidden" icon="pencil" :href="route('journal.edit', ['company' => $company->slug, 'entry' => $entry->id])" wire:navigate data-test="edit-entry-menu-item">
+                        <flux:menu.item icon="pencil" :href="route('journal.edit', ['company' => $company->slug, 'entry' => $entry->id])" wire:navigate data-test="edit-entry-menu-item">
                             {{ __('Edit') }}
                         </flux:menu.item>
                     @endif
@@ -291,7 +292,7 @@ new #[Title('Journal entry')] class extends Component {
                         <flux:menu.item icon="x-circle" variant="danger" wire:click="void" wire:confirm="{{ __('Void this entry? A reversing entry will be posted.') }}" data-test="void-entry-button">
                             {{ __('Void') }}
                         </flux:menu.item>
-                    @elseif ($canEdit)
+                    @elseif ($canEdit && ! $entry->isPosted())
                         <flux:menu.separator />
                         <flux:menu.item icon="trash" variant="danger" wire:click="deleteDraft" wire:confirm="{{ __('Delete this draft entry? It has not been posted, so nothing is reversed — it is removed permanently.') }}" data-test="delete-entry-button">
                             {{ __('Delete draft') }}
@@ -329,6 +330,8 @@ new #[Title('Journal entry')] class extends Component {
     @endif
 
     @php($showTaxCodes = $this->lineTaxCodes !== [])
+    {{-- The ledger is a report, so the shortcut only appears for members who can open reports. --}}
+    @php($canViewLedger = $company->sectionEnabled(Section::Reports) && (bool) auth()->user()?->canAccessSection($company, Section::Reports))
     <div class="overflow-x-auto rounded-lg border border-border">
         <table class="w-full text-sm">
             <thead class="bg-muted">
@@ -345,9 +348,32 @@ new #[Title('Journal entry')] class extends Component {
             </thead>
             <tbody class="divide-y divide-border">
                 @foreach ($entry->lines as $line)
-                    <tr data-test="entry-show-line">
+                    <tr data-test="entry-show-line" class="group">
                         <td class="px-4 py-2">
-                            {{ $line->account->code }} — {{ $line->account->displayName() }}
+                            @php($accountLabel = $line->account->code.' — '.$line->account->displayName())
+                            <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                @if ($canViewLedger)
+                                    {{-- Hovering the account reveals a shortcut to its statement. Touch and keyboard can always reach it. --}}
+                                    <a
+                                        href="{{ route('reports.general-ledger', ['company' => $company->slug, 'account' => $line->account_id]) }}"
+                                        wire:navigate
+                                        class="hover:underline"
+                                        title="{{ __('Account statement') }}"
+                                    >{{ $accountLabel }}</a>
+                                    <a
+                                        href="{{ route('reports.general-ledger', ['company' => $company->slug, 'account' => $line->account_id]) }}"
+                                        wire:navigate
+                                        class="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-accent-content transition hover:bg-muted focus-visible:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100"
+                                        aria-label="{{ __('Account statement') }}: {{ $accountLabel }}"
+                                        data-test="line-account-statement"
+                                    >
+                                        <flux:icon name="book-open-text" class="size-3.5" />
+                                        {{ __('Account statement') }}
+                                    </a>
+                                @else
+                                    <span>{{ $accountLabel }}</span>
+                                @endif
+                            </div>
                             @if ($line->currency_code !== null)
                                 {{-- The foreign memo: what the line moved in its currency, at its rate. --}}
                                 @php($foreignCents = abs((int) $line->foreign_debit_cents - (int) $line->foreign_credit_cents))

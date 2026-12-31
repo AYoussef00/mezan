@@ -31,6 +31,7 @@ use App\Models\TaxReturnPayment;
 use App\Models\Transfer;
 use App\Models\VendorCredit;
 use App\Models\VendorCreditLine;
+use App\Services\Posting\PostedJournalEdit;
 use App\Services\Posting\PostingGuard;
 use Illuminate\Database\Eloquent\Model;
 
@@ -113,13 +114,17 @@ final class PostedRecordObserver
     public function updating(Model $model): void
     {
         if ($model instanceof JournalEntry) {
-            $this->guardJournalUpdate($model);
+            if (! PostedJournalEdit::allowed()) {
+                $this->guardJournalUpdate($model);
+            }
 
             return;
         }
 
         if ($model instanceof JournalLine) {
-            $this->guardJournalLineUpdate($model);
+            if (! PostedJournalEdit::allowed()) {
+                $this->guardJournalLineUpdate($model);
+            }
 
             return;
         }
@@ -138,7 +143,7 @@ final class PostedRecordObserver
     public function creating(Model $model): void
     {
         if ($model instanceof JournalLine) {
-            if ($this->journalPosted((int) $model->journal_entry_id)) {
+            if (! PostedJournalEdit::allowed() && $this->journalPosted((int) $model->journal_entry_id)) {
                 throw new PostedRecordLockedException;
             }
 
@@ -161,6 +166,10 @@ final class PostedRecordObserver
         }
 
         if ($model instanceof JournalLine) {
+            if (PostedJournalEdit::allowed()) {
+                return;
+            }
+
             $persisted = JournalLine::query()->whereKey($model->getKey())->first();
             if ($persisted !== null && ((bool) $persisted->is_posted || $this->journalPosted((int) $persisted->journal_entry_id))) {
                 throw new PostedRecordLockedException;

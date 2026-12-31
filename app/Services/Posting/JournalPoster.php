@@ -6,7 +6,6 @@ use App\Enums\AuditAction;
 use App\Exceptions\Posting\AlreadyPostedException;
 use App\Exceptions\Posting\LineNotPostableException;
 use App\Exceptions\Posting\PeriodLockedException;
-use App\Exceptions\Posting\PostedRecordLockedException;
 use App\Exceptions\Posting\PostingValidationException;
 use App\Exceptions\Posting\UnbalancedJournalException;
 use App\Models\Account;
@@ -26,7 +25,9 @@ use Illuminate\Support\Facades\DB;
  * The single chokepoint for committing journal entries to the ledger.
  * Posting is atomic, balanced, respects the company lock date, and keeps every
  * line on the entry's own organization's accounts.
- * After post, the entry is immutable; corrections happen via void().
+ * After post, a manual entry can still be corrected in place from the journal
+ * form; source-linked entries stay owned by their document. Void remains the
+ * way to cancel a posted entry.
  */
 class JournalPoster
 {
@@ -260,16 +261,18 @@ class JournalPoster
      */
     public function ensurePostedEntryEditable(JournalEntry $entry, CarbonImmutable $newDate): void
     {
-        if ($entry->isPosted()) {
-            throw new PostedRecordLockedException;
-        }
-
         $entry->loadMissing('lines', 'company');
 
         foreach ([CarbonImmutable::parse($entry->entry_date), $newDate] as $date) {
             if ($entry->company->isLockedFor($date)) {
                 throw PeriodLockedException::for($date, CarbonImmutable::parse($entry->company->lock_date));
             }
+
+            $this->taxLockGuard->ensureNotFiled(
+                (int) $entry->company_id,
+                $entry->lines->pluck('tax_code_id')->all(),
+                $date,
+            );
         }
 
         $this->reconciliationLockGuard->ensureLinesNotReconciled((int) $entry->company_id, $entry->lines);

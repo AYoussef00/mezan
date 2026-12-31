@@ -77,6 +77,12 @@ new #[Title('General Ledger')] class extends Component
     /** Changing any filter or page size returns to the first page. */
     public function updated(string $property): void
     {
+        // The searchable picker clears to '' the same way a line Account box
+        // does; the ledger treats that as "all accounts".
+        if ($property === 'accountId' && $this->accountId === '') {
+            $this->accountId = self::ALL_ACCOUNTS;
+        }
+
         if (in_array($property, ['accountId', 'startDate', 'endDate', 'perPage', 'classId', 'locationId'], true)) {
             $this->resetPage();
         }
@@ -84,7 +90,7 @@ new #[Title('General Ledger')] class extends Component
 
     public function isAllAccounts(): bool
     {
-        return $this->accountId === self::ALL_ACCOUNTS;
+        return $this->accountId === self::ALL_ACCOUNTS || $this->accountId === '';
     }
 
     /** Clamp to an allowed page size so a crafted ?per= can't load an unbounded result. */
@@ -123,10 +129,23 @@ new #[Title('General Ledger')] class extends Component
         return app(ReportCalculator::class)->generalLedgerPaginated($this->account, $start, $end, $this->pageSize(), $classId, $locationId);
     }
 
+    /**
+     * Chart for the searchable Account box: type a name or a GL number.
+     *
+     * @return list<array{id: string, code: string, name: string}>
+     */
     #[Computed]
-    public function accountOptions()
+    public function accountOptions(): array
     {
-        return Account::query()->orderBy('code')->get(['id', 'code', 'name']);
+        return Account::query()
+            ->orderBy('code')
+            ->get(['id', 'code', 'name'])
+            ->map(fn (Account $account) => [
+                'id' => (string) $account->id,
+                'code' => (string) $account->code,
+                'name' => $account->displayName(),
+            ])
+            ->all();
     }
 
     public function exportCsv()
@@ -267,12 +286,16 @@ new #[Title('General Ledger')] class extends Component
     </div>
 
     <div class="mb-4 grid grid-cols-1 gap-4 md:grid-cols-4">
-        <flux:select wire:model.live="accountId" :label="__('Account')" data-test="gl-account-select">
-            <flux:select.option value="all">{{ __('— All accounts —') }}</flux:select.option>
-            @foreach ($this->accountOptions as $opt)
-                <flux:select.option :value="(string) $opt->id">{{ $opt->code }} — {{ $opt->displayName() }}</flux:select.option>
-            @endforeach
-        </flux:select>
+        <flux:field>
+            <flux:label>{{ __('Account') }}</flux:label>
+            <x-account-combo.options key="glAccounts" :options="$this->accountOptions" />
+            <x-account-combo
+                model="accountId"
+                options="glAccounts"
+                :placeholder="__('— All accounts —')"
+                data-test="gl-account-select"
+            />
+        </flux:field>
         <flux:input type="date" wire:model.live="startDate" :label="__('Start')" />
         <flux:input type="date" wire:model.live="endDate" :label="__('End')" />
         <flux:select wire:model.live="perPage" :label="__('Rows per page')" data-test="gl-per-page">
